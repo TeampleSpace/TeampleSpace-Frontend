@@ -49,7 +49,7 @@ test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결�
   expect((screen.getByLabelText('자료 이름') as HTMLInputElement).value).toBe('대학생 AI 활용')
   fireEvent.click(screen.getByRole('button', { name: '자료로 추가' }))
   await vi.waitFor(() => expect(props.onDone).toHaveBeenCalledWith(created))
-  expect(createMemo).toHaveBeenCalledWith('project', { title: '대학생 AI 활용', markdown: researchMarkdown(result) }, expect.any(String))
+  expect(createMemo).toHaveBeenCalledWith('project', { title: '대학생 AI 활용', markdown: researchMarkdown(result), createdFrom: 'research' }, expect.any(String))
 })
 
 test('조사가 실패해도 주제를 남기고 다시 조사하며 결과를 두고 닫으면 확인한다', async () => {

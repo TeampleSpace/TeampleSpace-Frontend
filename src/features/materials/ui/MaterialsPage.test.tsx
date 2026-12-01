@@ -83,6 +83,22 @@ test('목록과 유형별 개수, 선택한 자료의 작성자와 출처, 링�
   expect(await row('다회용컵 인터뷰')).toBeTruthy()
 })
 
+test('AI 자료 조사로 저장한 메모는 메모 탭이 아니라 AI 탭에 모인다', async () => {
+  mock.seed('memo', '직접 쓴 회의록', { markdown: '회의 내용' })
+  mock.seed('memo', '대학생 AI 활용 조사', { markdown: '조사 결과', createdFrom: 'research' })
+  mount()
+  const filters = within(await screen.findByRole('navigation', { name: '자료 유형' }))
+  expect(filters.getByRole('link', { name: '전체 2' })).toBeTruthy()
+  await detailTitle('대학생 AI 활용 조사')
+  expect(screen.getByText(/AI 조사 · 팀원 1 님이 추가/)).toBeTruthy()
+  fireEvent.click(filters.getByRole('link', { name: '메모 1' }))
+  await waitFor(() => expect(screen.queryByRole('link', { name: /대학생 AI 활용 조사/ })).toBeNull())
+  expect(await row('직접 쓴 회의록')).toBeTruthy()
+  fireEvent.click(filters.getByRole('link', { name: 'AI 1' }))
+  await waitFor(() => expect(screen.queryByRole('link', { name: /직접 쓴 회의록/ })).toBeNull())
+  expect(await row('대학생 AI 활용 조사')).toBeTruthy()
+})
+
 test('자료가 없는 프로젝트와 검색 결과가 없는 경우를 구분한다', async () => {
   const view = mount()
   expect(await screen.findByRole('heading', { name: '아직 자료가 없어요' })).toBeTruthy()
