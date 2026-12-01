@@ -23,8 +23,8 @@ import { TeamComments } from './TeamComments.tsx'
 import { MemoPad } from './MemoPad.tsx'
 import { MaterialJob } from './MaterialJob.tsx'
 import { MaterialAiSummary } from './MaterialAiSummary.tsx'
-import { formatWhen, kindLabels, kindLine, materialKindSchema, statusLabel } from '../../../entities/material/model.ts'
-import type { Material, MaterialKind, MaterialList, MaterialSummary } from '../../../entities/material/model.ts'
+import { formatWhen, kindLine, materialTabSchema, statusLabel, tabLabels } from '../../../entities/material/model.ts'
+import type { Material, MaterialList, MaterialSummary, MaterialTab } from '../../../entities/material/model.ts'
 import styles from './Materials.module.css'
 
 // 프로젝트를 확인한 뒤 자료 화면을 연다. 접근 권한이 사라지면 기존 내용을 가린다
@@ -68,14 +68,14 @@ export default function MaterialsPage() {
   return <Materials key={current.id} project={current} onError={onError} />
 }
 
-const kinds: (MaterialKind | '')[] = ['', 'file', 'link', 'memo']
-const summaryOf = ({ id, projectId, kind, title, status, version, pageCount, createdBy, createdAt, updatedAt }: Material): MaterialSummary =>
-  ({ id, projectId, kind, title, status, version, pageCount, createdBy, createdAt, updatedAt })
+const kinds: (MaterialTab | '')[] = ['', 'file', 'link', 'memo', 'research']
+const summaryOf = ({ id, projectId, kind, createdFrom, title, status, version, pageCount, createdBy, createdAt, updatedAt }: Material): MaterialSummary =>
+  ({ id, projectId, kind, createdFrom, title, status, version, pageCount, createdBy, createdAt, updatedAt })
 
 function Materials({ project, onError }: { project: Project; onError: (reason: unknown, scope?: 'project') => void }) {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
-  const kind = materialKindSchema.safeParse(params.get('kind')).data ?? ''
+  const kind = materialTabSchema.safeParse(params.get('kind')).data ?? ''
   const paramId = params.get('material')
   const key = `${q}\n${kind}`
   const [input, setInput] = useState(q)
@@ -344,7 +344,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
         <nav className={styles.filters} aria-label="자료 유형">
           {kinds.map((value) => <Link key={value} replace aria-current={kind === value ? 'true' : undefined}
             to={searchWith((next) => { if (value) next.set('kind', value); else next.delete('kind'); next.delete('material') })}>
-            {value ? kindLabels[value] : '전체'} {shown.counts[value || 'all']}
+            {value ? tabLabels[value] : '전체'} {shown.counts[value || 'all'] ?? 0}
           </Link>)}
         </nav>
         <RequestError error={listError} action={<Button variant="text" onClick={() => setListRevision((value) => value + 1)}>다시 불러오기</Button>} />

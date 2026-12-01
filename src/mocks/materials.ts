@@ -11,7 +11,7 @@ type Revision = {
   text: string; createdBy: string; createdAt: string
 }
 type Stored = {
-  id: string; kind: MaterialKind; title: string; description: string | null; status: Material['status']; version: number
+  id: string; kind: MaterialKind; createdFrom?: 'research'; title: string; description: string | null; status: Material['status']; version: number
   createdBy: string; createdAt: string; updatedAt: string; deleted: boolean
   fileId: string | null; fileName: string | null; sizeBytes: number | null; url: string | null
   revisions: Revision[]; jobIds: string[]; note: MaterialNote
@@ -124,7 +124,7 @@ export function createMaterialsMock(options: {
 
   function summary(item: Stored) {
     return {
-      id: item.id, projectId, kind: item.kind, title: item.title, status: item.status, version: item.version,
+      id: item.id, projectId, kind: item.kind, createdFrom: item.createdFrom ?? ('direct' as const), title: item.title, status: item.status, version: item.version,
       pageCount: item.revisions.at(-1)?.pageCount ?? null, createdBy: person(item.createdBy),
       createdAt: item.createdAt, updatedAt: item.updatedAt,
     }
@@ -330,12 +330,13 @@ export function createMaterialsMock(options: {
     const limit = Number(url.searchParams.get('limit') ?? 30)
     const offset = Number(url.searchParams.get('cursor') ?? 0)
     const matched = [...materials.values()].filter((item) => !item.deleted && (!q || item.title.includes(q))).reverse()
-    const filtered = matched.filter((item) => (!kind || item.kind === kind) && (!status || item.status === status))
-    const count = (value: MaterialKind) => matched.filter((item) => item.kind === value).length
+    const tab = (item: Stored) => item.createdFrom ?? item.kind
+    const filtered = matched.filter((item) => (!kind || tab(item) === kind) && (!status || item.status === status))
+    const count = (value: string) => matched.filter((item) => tab(item) === value).length
     return json(200, {
       items: filtered.slice(offset, offset + limit).map(summary),
       nextCursor: offset + limit < filtered.length ? String(offset + limit) : null,
-      counts: { all: matched.length, file: count('file'), link: count('link'), memo: count('memo') },
+      counts: { all: matched.length, file: count('file'), link: count('link'), memo: count('memo'), research: count('research') },
     })
   }
 
@@ -376,7 +377,7 @@ export function createMaterialsMock(options: {
     const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim() : null
     if (kind === 'memo') {
       if (typeof body.markdown !== 'string' || body.markdown.length > 100000) return invalid('markdown')
-      const item = create(actorId, 'memo', title, { status: 'ready' })
+      const item = create(actorId, 'memo', title, { status: 'ready', ...(body.createdFrom === 'research' ? { createdFrom: 'research' as const } : {}) })
       addRevision(item, actorId, body.markdown)
       return json(201, { material: detail(item, actorId), job: null })
     }
@@ -486,11 +487,11 @@ export function createMaterialsMock(options: {
   return {
     fetchAs, faults, calls, projectId, ownerId, names,
     // 준비된 자료를 바로 넣는다
-    seed(kind: MaterialKind, title: string, fields: { createdBy?: string; status?: Material['status']; markdown?: string; text?: string; pageCount?: number; url?: string; description?: string } = {}) {
+    seed(kind: MaterialKind, title: string, fields: { createdBy?: string; status?: Material['status']; markdown?: string; text?: string; pageCount?: number; url?: string; description?: string; createdFrom?: 'research' } = {}) {
       const actor = fields.createdBy ?? ownerId
       const item = create(actor, kind, title, {
         status: fields.status ?? 'ready', url: fields.url ?? (kind === 'link' ? 'https://example.com/reuse-cup' : null),
-        description: fields.description ?? null,
+        description: fields.description ?? null, createdFrom: fields.createdFrom,
         fileName: kind === 'file' ? title : null, sizeBytes: kind === 'file' ? 482113 : null,
       })
       // 파일과 링크 자료는 항상 분석 작업을 가진다

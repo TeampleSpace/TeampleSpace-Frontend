@@ -7,10 +7,10 @@ import {
   materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
-import type { MaterialKind, MaterialSummary, UploadTicket } from './model.ts'
+import type { MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
 
 const segment = encodeURIComponent
-export type MaterialQuery = { q?: string; kind?: MaterialKind | ''; status?: MaterialSummary['status']; cursor?: string; limit?: number }
+export type MaterialQuery = { q?: string; kind?: MaterialTab | ''; status?: MaterialSummary['status']; cursor?: string; limit?: number }
 
 export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = (input, init) => fetch(input, init)) {
   const created = (path: string, body: unknown, key: string) =>
@@ -71,7 +71,7 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
     // 등록 요청은 응답을 받지 못하면 같은 키와 본문으로 다시 보낸다
     createFile: (projectId: string, body: { uploadId: string; title?: string }, key: string) => created(`/projects/${segment(projectId)}/materials/file`, body, key),
     createLink: (projectId: string, body: { url: string; title?: string; description?: string }, key: string) => created(`/projects/${segment(projectId)}/materials/link`, body, key),
-    createMemo: (projectId: string, body: { title: string; markdown: string }, key: string) => created(`/projects/${segment(projectId)}/materials/memo`, body, key),
+    createMemo: (projectId: string, body: { title: string; markdown: string; createdFrom?: 'research' }, key: string) => created(`/projects/${segment(projectId)}/materials/memo`, body, key),
     cancelJob: (id: string) => client.request(`/jobs/${segment(id)}/cancel`, jobSchema, { method: 'POST', timeoutMs: 15000 }),
   }
 }
