@@ -6,6 +6,11 @@ import { z } from 'zod'
 const version = z.number().int().min(1)
 export const materialKindSchema = z.enum(['file', 'link', 'memo'])
 export type MaterialKind = z.infer<typeof materialKindSchema>
+// research는 AI 자료 조사 결과를 저장한 메모다
+export const materialCreatedFromSchema = z.enum(['direct', 'research'])
+// 목록 탭. research 탭은 AI 자료 조사로 저장한 메모만 모은다
+export const materialTabSchema = z.enum(['file', 'link', 'memo', 'research'])
+export type MaterialTab = z.infer<typeof materialTabSchema>
 export const materialStatusSchema = z.enum(['processing', 'ready', 'failed'])
 const personSchema = z.object({ userId: z.string(), name: z.string() })
 const pageCount = z.number().int().min(1).nullable()
@@ -24,14 +29,15 @@ export const jobSchema = z.object({
 export type Job = z.infer<typeof jobSchema>
 
 const summaryFields = {
-  id: z.string(), projectId: z.string(), kind: materialKindSchema, title: z.string(), status: materialStatusSchema,
+  id: z.string(), projectId: z.string(), kind: materialKindSchema, createdFrom: materialCreatedFromSchema.optional(),
+  title: z.string(), status: materialStatusSchema,
   version, pageCount, createdBy: personSchema, createdAt: z.string(), updatedAt: z.string(),
 }
 export const materialSummarySchema = z.object(summaryFields)
 export type MaterialSummary = z.infer<typeof materialSummarySchema>
 export const materialListSchema = z.object({
   items: z.array(materialSummarySchema), nextCursor: z.string().nullable(),
-  counts: z.object({ all: z.number().int(), file: z.number().int(), link: z.number().int(), memo: z.number().int() }),
+  counts: z.object({ all: z.number().int(), file: z.number().int(), link: z.number().int(), memo: z.number().int(), research: z.number().int().optional() }),
 })
 export type MaterialList = z.infer<typeof materialListSchema>
 
@@ -102,6 +108,7 @@ export const materialCommentDeletedSchema = z.object({ id: z.string(), materialI
 export const limits = { title: 255, description: 2000, markdown: 100000, note: 20000, comment: 2000, url: 2048 }
 
 export const kindLabels: Record<MaterialKind, string> = { file: 'PDF', link: '링크', memo: '메모' }
+export const tabLabels: Record<MaterialTab, string> = { ...kindLabels, research: 'AI' }
 const statusLabels: Record<MaterialSummary['status'], string> = {
   processing: '처리 중', ready: '분석 완료', failed: '분석 실패',
 }
@@ -114,7 +121,8 @@ export function statusLabel(item: Pick<MaterialSummary, 'kind' | 'status'>) {
 }
 
 // 목록과 상세의 유형 줄. PDF는 실제 쪽수를 함께 보여 준다
-export function kindLine(item: Pick<MaterialSummary, 'kind' | 'pageCount'>) {
+export function kindLine(item: Pick<MaterialSummary, 'kind' | 'pageCount'> & { createdFrom?: MaterialSummary['createdFrom'] }) {
+  if (item.createdFrom === 'research') return 'AI 조사'
   return item.pageCount ? `${kindLabels[item.kind]} · ${item.pageCount}쪽` : kindLabels[item.kind]
 }
 

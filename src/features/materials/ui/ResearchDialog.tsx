@@ -107,7 +107,7 @@ export function ResearchDialog({ project, onClose, onDone, onDirtyChange, onErro
   // 같은 본문이면 결과를 모르는 저장 요청의 키를 다시 쓴다
   const save = () => guarded(async () => {
     if (!result || !title.trim()) return
-    const body = { title: title.trim(), markdown: researchMarkdown(result) }
+    const body = { title: title.trim(), markdown: researchMarkdown(result), createdFrom: 'research' as const }
     const serialized = JSON.stringify(body)
     if (saveRetry.current?.body !== serialized) saveRetry.current = { key: crypto.randomUUID(), body: serialized }
     try {
@@ -181,7 +181,7 @@ export function ResearchDialog({ project, onClose, onDone, onDirtyChange, onErro
           </ol>
         </section>
         <Field label="자료 이름" maxLength={limits.title} value={title} disabled={busy}
-          description="메모 자료로 추가되고 출처 목록도 본문 끝에 함께 남아요." onChange={(event) => setTitle(event.target.value)} />
+          description="자료 목록의 AI 탭에 메모로 추가되고 출처 목록도 본문 끝에 함께 남아요." onChange={(event) => setTitle(event.target.value)} />
         <RequestError error={error} />
       </div>}
     </Modal>
