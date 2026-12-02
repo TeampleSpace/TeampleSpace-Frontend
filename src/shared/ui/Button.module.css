@@ -22,21 +22,6 @@
     color var(--motion-fast) ease-out;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .button {
-    transition:
-      background-color var(--motion-fast) ease-out,
-      border-color var(--motion-fast) ease-out,
-      box-shadow var(--motion-fast) ease-out,
-      color var(--motion-fast) ease-out,
-      transform var(--motion-normal) var(--motion-spring);
-  }
-
-  .button:not(:disabled, [aria-disabled='true']):active {
-    transform: scale(0.98);
-  }
-}
-
 .primary {
   min-height: var(--button-height-primary);
   font: var(--text-button);
@@ -46,7 +31,6 @@
 
 .primary:not(:disabled, [aria-disabled='true']):hover {
   background: var(--color-primary-hover);
-  box-shadow: 0 6px 16px rgb(28 28 26 / 0.18);
 }
 
 .primary:not(:disabled, [aria-disabled='true']):active {
@@ -79,6 +63,10 @@
   font: var(--text-button);
   background: var(--color-danger);
   color: var(--color-surface);
+}
+
+.danger:not(:disabled, [aria-disabled='true']):active {
+  background: color-mix(in srgb, var(--color-danger) 84%, var(--color-ink));
 }
 
 .dangerOutline {
@@ -162,9 +150,13 @@
   }
 }
 
-/* 동작 줄이기에서도 진행 중임을 알 수 있게 느리게 돌린다 */
+/* 동작을 줄이면 같은 자리에 세 점으로 대기를 표시한다 */
 @media (prefers-reduced-motion: reduce) {
   .spinner {
-    animation: spin 1.6s linear infinite !important;
+    width: 15px;
+    height: 0;
+    border: 0;
+    border-radius: 0;
+    border-top: 3px dotted currentColor;
   }
 }

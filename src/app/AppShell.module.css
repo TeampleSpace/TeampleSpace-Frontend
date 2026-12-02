@@ -2,16 +2,14 @@
 .sidebar { width: 256px; flex-shrink: 0; background: var(--color-surface); border-right: 1px solid var(--color-border); padding: var(--space-20); display: flex; gap: var(--space-20); flex-direction: column; position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
 .brand { display: flex; gap: var(--space-8); align-items: center; padding-left: 4px; color: var(--color-ink); font: var(--text-subsection); letter-spacing: var(--tracking-heading); text-decoration: none; }
 .brand { font-family: var(--font-title); }
-.brand span { color: #fff; background: var(--color-accent-bright); width: 26px; height: 26px; border-radius: var(--radius-md); display: grid; place-items: center; font: 800 16px/26px var(--font-title); transition: rotate var(--motion-slow) var(--motion-spring); }
-.brand:hover span { rotate: -12deg; }
+.brand span { color: #fff; background: var(--color-accent-bright); width: 26px; height: 26px; border-radius: var(--radius-md); display: grid; place-items: center; font: 800 16px/26px var(--font-title); }
 .navigation { display: flex; flex-direction: column; gap: 2px; }
 .navigation a, .account, .managementLinks a { display: flex; gap: var(--space-8); align-items: center; color: var(--color-ink); text-decoration: none; padding: 10px 12px; min-height: 44px; border-radius: var(--radius-md); font: var(--text-nav); color: var(--color-secondary); }
 .navigation a:hover, .account:hover { background: var(--color-subtle); color: var(--color-ink); }
 .navigation a[aria-current='page']:not(.search), .account[aria-current='page'] { color: var(--color-ink); background: var(--color-subtle); font-weight: 700; }
-/* 선택 메뉴 왼쪽에 주황 막대를 늘려 보인다 */
+/* 현재 메뉴는 왼쪽 막대로 표시한다 */
 .navigation a:not(.search), .account, .managementLinks a, .projectChildren a { position: relative; }
-.navigation a[aria-current='page']:not(.search)::before, .account[aria-current='page']::before, .managementLinks a[aria-current='page']::before, .projectChildren a[aria-current='page']::before { content: ''; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--color-accent-bright); animation: nav-mark var(--motion-slow) var(--motion-spring); }
-@keyframes nav-mark { from { scale: 1 0; } to { scale: 1 1; } }
+.navigation a[aria-current='page']:not(.search)::before, .account[aria-current='page']::before, .managementLinks a[aria-current='page']::before, .projectChildren a[aria-current='page']::before { content: ''; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--color-accent-bright); }
 .navigation .search { margin-bottom: var(--space-12); background: var(--color-surface); border: 1px solid var(--color-border-strong); min-height: 40px; padding: var(--space-8) var(--space-12); color: var(--color-tertiary); }
 .navigation .search:hover { background: var(--color-surface); border-color: var(--color-border-control); color: var(--color-secondary); }
 .management { margin-top: auto; display: flex; flex-direction: column; gap: 20px; }
@@ -27,7 +25,7 @@
 .projectRow a { flex: 1; min-width: 0; padding: 11px 4px; text-decoration: none; color: var(--color-ink); border-radius: var(--radius-md); }
 .chevron { width: 18px; height: 18px; color: var(--color-secondary); background: currentColor; mask: url('/assets/navigation/chevron-down.svg') center / 18px no-repeat; transform: rotate(-90deg); transition: transform var(--motion-fast) var(--motion-ease-out); }
 .projectRow button[aria-expanded='true'] .chevron { transform: rotate(0); }
-.projectChildren { display: flex; flex-direction: column; gap: 4px; padding-left: 32px; animation: var(--motion-feedback-enter); }
+.projectChildren { display: flex; flex-direction: column; gap: 4px; padding-left: 32px; }
 .projectChildren a, .projectChildren > span { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 8px; text-decoration: none; color: var(--color-ink); border-radius: var(--radius-md); }
 .projectChildren a { padding-left: 14px; }
 .projectChildren a[aria-current='page'] { background: var(--color-subtle); color: var(--color-ink); font-weight: 700; }

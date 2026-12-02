@@ -8,9 +8,7 @@
 .brand h1 { position: relative; z-index: 1; font: 700 clamp(36px, 3.8vw, 50px)/1.36 var(--font-title); letter-spacing: -1.8px; }
 .titleLine { display: block; }
 .titleMark { position: relative; display: inline-block; isolation: isolate; }
-.titleMark svg { position: absolute; z-index: -1; left: -1%; bottom: 1px; width: 102%; height: 16px; overflow: visible; fill: none; stroke: var(--color-accent-bright); stroke-opacity: .35; stroke-width: 12px; stroke-dasharray: 400; stroke-dashoffset: 400; animation: draw-mark 900ms var(--motion-ease-out) 250ms forwards; stroke-linecap: round; }
-@keyframes draw-mark { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .titleMark svg { stroke-dashoffset: 0; } }
+.titleMark svg { position: absolute; z-index: -1; left: -1%; bottom: 1px; width: 102%; height: 16px; overflow: visible; fill: none; stroke: var(--color-accent-bright); stroke-opacity: .35; stroke-width: 12px; stroke-linecap: round; }
 .brandDescription { margin-top: 26px; font: var(--text-lead); color: var(--color-secondary); }
 .card { width: 100%; min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: var(--space-20); border: 1px solid var(--color-border); padding: 32px; border-radius: var(--radius-xl); background: var(--color-surface); color: var(--color-ink); }
 .card h2 { font: var(--text-modal-title); }
@@ -42,13 +40,9 @@
 .links { display: flex; gap: var(--space-16); flex-wrap: wrap; }
 .notice { color: var(--color-secondary); background: var(--color-subtle); padding: var(--space-16); border-radius: var(--radius-lg); }
 .actions { display: flex; gap: var(--space-12); flex-wrap: wrap; }
-.card { animation: var(--motion-content-enter); }
 .social { transition: box-shadow var(--motion-fast) ease-out; }
 .social:not(:disabled):hover { box-shadow: inset 0 0 0 2px rgb(32 36 45 / 0.14); }
-@media (prefers-reduced-motion: no-preference) {
-  .social { transition: box-shadow var(--motion-fast) ease-out, transform var(--motion-fast) var(--motion-ease-out); }
-  .social:not(:disabled):active { transform: translateY(1px); }
-}
+.social:not(:disabled):active { box-shadow: inset 0 0 0 2px rgb(32 36 45 / 0.28); }
 @media (max-width: 1000px) {
   .layout { padding: 0 var(--space-32); }
   .authBody { grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-32); }
