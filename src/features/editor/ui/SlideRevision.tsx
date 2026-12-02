@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError } from '../../../shared/api/client.ts'
+import { ApiError, TransportError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { Field } from '../../../shared/ui/Field.tsx'
 import { Modal } from '../../../shared/ui/Modal.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { materialsApi } from '../../../entities/material/api.ts'
+import { isUncertain } from '../../../entities/material/errors.ts'
 import type { Job } from '../../../entities/material/model.ts'
 import { JobProgress } from '../../../entities/material/JobProgress.tsx'
 import type { Slide } from '../../../entities/presentation/schema.ts'
@@ -13,13 +14,14 @@ import { revisionApi, revisionResultSchema } from '../revision.ts'
 import type { RevisionResult } from '../revision.ts'
 import styles from './SlideEditor.module.css'
 
-type Phase = 'request' | 'working' | 'preview' | 'failed'
+type Phase = 'request' | 'working' | 'preview' | 'failed' | 'unavailable'
 
 const titles: Record<Phase, string> = {
   request: '이 슬라이드 다듬기',
   working: '수정 제안을 만들고 있어요',
   preview: '수정 제안을 확인하세요',
   failed: '수정 제안을 만들지 못했어요',
+  unavailable: '수정 작업을 확인할 수 없어요',
 }
 
 const descriptions: Record<Phase, string> = {
@@ -27,6 +29,7 @@ const descriptions: Record<Phase, string> = {
   working: '창을 닫아도 슬라이드는 바뀌지 않아요.',
   preview: '적용하기 전에는 팀의 슬라이드가 바뀌지 않습니다.',
   failed: '현재 슬라이드와 요청 내용은 유지됩니다.',
+  unavailable: '현재 슬라이드와 요청 내용은 유지됩니다.',
 }
 
 const promptMax = 500
@@ -50,6 +53,7 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
   const [failure, setFailure] = useState<string>()
   const [proposal, setProposal] = useState<{ id: string; result: RevisionResult }>()
   const [applying, setApplying] = useState(false)
+  const pending = useRef<{ generation: number; prompt: string; key: string } | null>(null)
   // 같은 제안을 다시 적용할 때는 같은 키를 보내 한 번만 반영되게 한다
   const applyKey = useRef('')
   const form = useRef<HTMLFormElement>(null)
@@ -66,9 +70,11 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     async function check() {
+      let delay = 1500
       try {
         const latest = await materialsApi.job(id, controller.signal)
         if (controller.signal.aborted) return
+        setError(undefined)
         setJob(latest)
         if (latest.status === 'succeeded') {
           const parsed = revisionResultSchema.safeParse(latest.resultRef)
@@ -87,11 +93,19 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
           setPhase('failed')
           return
         }
-      } catch {
+      } catch (reason) {
         if (controller.signal.aborted) return
-        // 조회가 잠시 실패해도 작업은 서버에서 이어지므로 조금 뒤 다시 읽는다
+        setError(reason)
+        if ((reason instanceof ApiError && !reason.retryable)
+          || (reason instanceof TransportError && [401, 403, 404, 410].includes(reason.status ?? 0))) {
+          setPhase('unavailable')
+          return
+        }
+        if (reason instanceof ApiError && reason.retryAfterSeconds) {
+          delay = Math.max(delay, reason.retryAfterSeconds * 1000)
+        }
       }
-      timer = setTimeout(() => void check(), 1500)
+      timer = setTimeout(() => void check(), delay)
     }
     void check()
     return () => { controller.abort(); clearTimeout(timer) }
@@ -100,14 +114,19 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
   async function submit() {
     const text = prompt.trim()
     if (!text || sending) return
+    if (!pending.current || pending.current.generation !== slide.generation || pending.current.prompt !== text) {
+      pending.current = { generation: slide.generation, prompt: text, key: crypto.randomUUID() }
+    }
     setSending(true)
     setError(undefined)
     try {
-      const created = await revisionApi.create(slide.id, { generation: slide.generation, prompt: text }, crypto.randomUUID())
+      const created = await revisionApi.create(slide.id, { generation: slide.generation, prompt: text }, pending.current.key)
+      pending.current = null
       setJob(created)
       setProposal(undefined)
       setPhase('working')
     } catch (reason) {
+      if (!isUncertain(reason)) pending.current = null
       setError(reason)
       setPhase('request')
     } finally {
@@ -131,6 +150,7 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
   }
 
   function close() {
+    if (sending || applying) return
     setOpen(false)
     setPhase('request')
     setError(undefined)
@@ -161,7 +181,7 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
           phase === 'request' ? (
             <>
               <Button loading={sending} disabled={!prompt.trim()} onClick={() => void submit()}>제안 받기</Button>
-              <Button variant="secondary" onClick={close}>취소</Button>
+              <Button variant="secondary" disabled={sending} onClick={close}>취소</Button>
             </>
           ) : phase === 'preview' ? (
             <>
@@ -171,6 +191,8 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
             </>
           ) : phase === 'failed' ? (
             <Button loading={sending} onClick={() => void submit()}>다시 요청</Button>
+          ) : phase === 'unavailable' ? (
+            <Button onClick={close}>닫기</Button>
           ) : null
         }
       >
