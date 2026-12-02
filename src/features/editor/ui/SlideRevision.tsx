@@ -96,7 +96,7 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
       } catch (reason) {
         if (controller.signal.aborted) return
         setError(reason)
-        if ((reason instanceof ApiError && !reason.retryable)
+        if ((reason instanceof ApiError && reason.status < 500 && !reason.retryable)
           || (reason instanceof TransportError && [401, 403, 404, 410].includes(reason.status ?? 0))) {
           setPhase('unavailable')
           return
@@ -150,7 +150,6 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
   }
 
   function close() {
-    if (sending || applying) return
     setOpen(false)
     setPhase('request')
     setError(undefined)
@@ -176,7 +175,7 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
         title={titles[phase]}
         description={descriptions[phase]}
         size="confirm"
-        onClose={close}
+        onClose={() => { if (!sending && !applying) close() }}
         footer={
           phase === 'request' ? (
             <>
