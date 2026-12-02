@@ -136,13 +136,15 @@ test('응답을 못 받은 요청은 같은 키로 재시도하고 문장을 바
 test('잠시 조회가 끊겨도 같은 작업을 다시 읽고 권한을 잃으면 대기를 끝낸다', async () => {
   setup([{ after: '새 본문' }])
   const read = vi.spyOn(materialsApi, 'job').mockRejectedValueOnce(new TransportError('network'))
+    .mockRejectedValueOnce(new ApiError(500, { error: { code: 'INTERNAL_ERROR', message: '작업 조회 오류', retryable: false }, requestId: 'qa' }))
     .mockRejectedValueOnce(new ApiError(403, { error: { code: 'ACCESS_DENIED', message: '권한이 없어요.', retryable: false }, requestId: 'qa' }))
   await ask('첫 문장을 줄여 줘')
   await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText('작업 조회 오류', {}, { timeout: 3500 })
   await screen.findByText('이 프로젝트에 더 이상 접근할 수 없습니다', {}, { timeout: 3500 })
   expect(screen.getByText('수정 작업을 확인할 수 없어요')).toBeTruthy()
   expect(screen.queryByText('수정 제안을 만들고 있어요')).toBeNull()
-  expect(read.mock.calls.map(([id]) => id)).toEqual(['job-1', 'job-1'])
+  expect(read.mock.calls.map(([id]) => id)).toEqual(['job-1', 'job-1', 'job-1'])
   expect(screen.queryByRole('button', { name: '다시 요청' })).toBeNull()
 })
 
