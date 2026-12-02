@@ -34,36 +34,49 @@
 }
 
 .dialog[open] {
-  animation: dialog-enter var(--motion-slow) var(--motion-spring);
+  animation: dialog-enter var(--motion-normal) var(--motion-ease-out);
 }
 
 .dialog[open]::backdrop {
   animation: backdrop-enter var(--motion-normal) ease-out;
 }
 
-/* 닫기와 포커스 복귀는 즉시 처리하고 화면에서 사라지는 전환만 유지한다 */
+/* 포커스는 즉시 복귀하고 닫힌 모달은 제자리에서 사라진다 */
 @supports (transition-behavior: allow-discrete) {
-  .dialog {
-    opacity: 0;
-    transform: translateY(16px) scale(0.96);
-    transition: opacity var(--motion-normal) ease-out, transform var(--motion-slow) var(--motion-spring), display var(--motion-normal) allow-discrete, overlay var(--motion-normal) allow-discrete;
-  }
-  .dialog[open] { opacity: 1; transform: none; animation: none; }
-  .dialog:not([open]), .dialog:not([open])::backdrop { pointer-events: none; }
+  .dialog,
   .dialog::backdrop {
     opacity: 0;
-    transition: opacity var(--motion-normal) ease-out, display var(--motion-normal) allow-discrete, overlay var(--motion-normal) allow-discrete;
+    transition:
+      opacity var(--motion-fast) ease-in,
+      display var(--motion-fast) allow-discrete,
+      overlay var(--motion-fast) allow-discrete;
   }
-  .dialog[open]::backdrop { opacity: 1; animation: none; }
+
+  .dialog[open],
+  .dialog[open]::backdrop {
+    opacity: 1;
+    animation: none;
+    transition: opacity var(--motion-normal) var(--motion-ease-out);
+  }
+
+  .dialog[open] {
+    transition-property: opacity, translate;
+  }
+
+  .dialog:not([open]),
+  .dialog:not([open])::backdrop {
+    pointer-events: none;
+  }
+
   @starting-style {
-    .dialog[open] { opacity: 0; transform: translateY(16px) scale(0.96); }
+    .dialog[open] { opacity: 0; translate: 0 4px; }
     .dialog[open]::backdrop { opacity: 0; }
   }
 }
 
 @keyframes dialog-enter {
-  from { opacity: 0; transform: translateY(16px) scale(0.96); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: none; }
 }
 
 @keyframes backdrop-enter {

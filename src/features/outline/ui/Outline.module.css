@@ -28,7 +28,7 @@
 .flow li button span { flex: none; min-width: 2ch; font: var(--text-meta); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-secondary); }
 .flow li button[aria-current='true'] span { color: inherit; }
 .flow > button:last-child { margin-top: auto; align-self: center; }
-.detail { display: flex; flex-direction: column; gap: var(--space-20); min-width: 0; animation: var(--motion-content-enter); }
+.detail { display: flex; flex-direction: column; gap: var(--space-20); min-width: 0; }
 .detailHeader h2 { font: var(--text-modal-title); }
 .detailHeader h2 span { margin-right: var(--space-8); }
 .claim, .callout, .readyCount, .conflict { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-20); border-radius: var(--radius-lg); }
@@ -70,6 +70,5 @@
 .flow li button:hover .grip { color: var(--color-secondary); }
 .flow li[data-insert]::after { animation: var(--motion-fade-enter); }
 .notice, .conflict { animation: var(--motion-feedback-enter); }
-.readyCount, .callout { animation: var(--motion-content-enter); }
 .linkAction { transition: background-color var(--motion-fast) var(--motion-ease-out); }
 .linkAction:active { translate: 0 1px; }

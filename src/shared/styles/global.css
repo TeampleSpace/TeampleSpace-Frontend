@@ -60,10 +60,6 @@ h2 {
   font-family: var(--font-title);
 }
 
-:focus-visible {
-  transition: outline-offset var(--motion-fast) var(--motion-ease-out);
-}
-
 button,
 input,
 select {
@@ -120,16 +116,6 @@ select:disabled {
 @keyframes teample-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@keyframes teample-content-in {
-  from { opacity: 0; translate: 0 8px; }
-  to { opacity: 1; translate: none; }
-}
-
-@keyframes teample-rise {
-  from { opacity: 0; translate: 0 14px; }
-  to { opacity: 1; translate: none; }
 }
 
 .motion-feedback {

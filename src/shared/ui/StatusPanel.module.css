@@ -94,10 +94,3 @@
     opacity: 0;
   }
 }
-
-/* 동작 줄이기에서도 진행 중임을 알 수 있게 느리게 돌린다 */
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: spin 1.6s linear infinite !important;
-  }
-}
