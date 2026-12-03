@@ -35,6 +35,7 @@ export const outlineLimits = { items: 100, title: 255, summary: 10000, sources: 
 const claimHeader = '핵심 주장\n'
 const contentHeader = '\n\n발표 내용\n'
 
+const escapedHeader = '<!-- teamplespace-outline-escaped-v1 -->\n'
 const detailsHeader = '\n\n자세한 설명\n'
 
 export function readOutlineSummary(summary: string): Omit<OutlineFields, 'title'> {
@@ -48,15 +49,18 @@ export function readOutlineSummary(summary: string): Omit<OutlineFields, 'title'
       body = summary.slice(end + contentHeader.length)
     }
   }
+  const escaped = body.startsWith(escapedHeader)
+  if (escaped) body = body.slice(escapedHeader.length)
   const split = body.indexOf(detailsHeader)
   const content = split < 0 ? body : body.slice(0, split)
   const details = split < 0 ? '' : body.slice(split + detailsHeader.length)
-  return { claim, content: content.replace(/^(\\+)자세한 설명$/gm, (_, slashes: string) => slashes.slice(1) + '자세한 설명'), details }
+  return { claim, content: escaped ? content.replace(/^(\\+)자세한 설명$/gm, (_, slashes: string) => slashes.slice(1) + '자세한 설명') : content, details }
 }
 
 export function writeOutlineSummary(claim: string, content: string, details = '') {
   // 사용자가 본문에 같은 중간 제목을 입력해도 설명과 구분한다
-  const escaped = content.replace(/^(\\*)자세한 설명$/gm, '\\$1자세한 설명')
+  const escaped = content.includes(detailsHeader) || content.startsWith(escapedHeader)
+    ? escapedHeader + content.replace(/^(\\*)자세한 설명$/gm, '\\$1자세한 설명') : content
   const body = claim || escaped.startsWith(claimHeader) ? `${claimHeader}${claim}${contentHeader}${escaped}` : escaped
   return details ? body + detailsHeader + details : body
 }

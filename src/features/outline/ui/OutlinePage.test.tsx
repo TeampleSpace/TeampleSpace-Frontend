@@ -64,6 +64,9 @@ test('핵심 주장과 본문이 서버 요약으로 왕복하고 기존 요약�
   expect(readOutlineSummary('비교\n\n자세한 설명\n배열은 인덱스로 접근한다')).toEqual({
     claim: '', content: '비교', details: '배열은 인덱스로 접근한다',
   })
+  const legacy = '기존 본문\n\n\\자세한 설명\n기존 줄'
+  expect(readOutlineSummary(legacy).content).toBe(legacy)
+  expect(readOutlineSummary(writeOutlineSummary('', legacy, '새 설명'))).toEqual({ claim: '', content: legacy, details: '새 설명' })
   const literal = '내용\n\n자세한 설명\n이 문단도 본문이다'
   const details = '근거\n\n자세한 설명\n세부 근거'
   expect(readOutlineSummary(writeOutlineSummary('주장', literal, details))).toEqual({ claim: '주장', content: literal, details })
