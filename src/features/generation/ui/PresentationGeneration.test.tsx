@@ -92,20 +92,32 @@ test('저장한 구성과 디자인으로 생성하고 완료되면 결과를 �
   expect(router.state.location.pathname).toBe(`/projects/${projectId}/slides`)
 })
 
-test('생성 창을 닫아도 작업을 취소하지 않고 다시 열면 서버 상태를 보여 준다', async () => {
+test('창이 닫힌 동안 진행률을 갱신하고 다시 연 뒤 취소하면 중복 취소를 막는다', async () => {
   vi.mocked(presentationGenerationApi.latest).mockResolvedValue(queued)
-  vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'running', progress: 25 })
-  const cancel = vi.spyOn(materialsApi, 'cancelJob')
+  const running: Job = { ...queued, status: 'running', progress: 25 }
+  const poll = vi.spyOn(materialsApi, 'job').mockResolvedValue(queued)
+  const cancel = vi.spyOn(materialsApi, 'cancelJob').mockResolvedValue({ ...running, cancelRequestedAt: '2026-11-26T00:00:00Z' })
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: '생성 진행 보기' }))
+  const open = await screen.findByRole('button', { name: '생성 진행 보기' })
+  fireEvent.click(open)
   const dialog = within(await screen.findByRole('dialog', { name: '발표자료를 만들고 있어요' }))
-  expect(await dialog.findByText('발표 구성과 근거를 슬라이드로 옮기고 있어요')).toBeTruthy()
-  expect(dialog.getByRole('progressbar', { name: '발표자료 생성 진행률' }).getAttribute('value')).toBe('25')
+  expect(dialog.getByText('생성 순서를 기다리고 있어요')).toBeTruthy()
+  expect(dialog.queryByRole('progressbar')).toBeNull()
   fireEvent.click(dialog.getByRole('button', { name: '창 닫기' }))
   expect(screen.queryByRole('dialog')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '생성 진행 보기' }))
-  expect(await screen.findByText('25%')).toBeTruthy()
+  const before = poll.mock.calls.length
+  poll.mockResolvedValue(running)
+  await waitFor(() => expect(poll.mock.calls.length).toBeGreaterThan(before), { timeout: 3500 })
   expect(cancel).not.toHaveBeenCalled()
+  fireEvent.click(open)
+  expect(await dialog.findByText('25%')).toBeTruthy()
+  expect(dialog.getByRole('progressbar', { name: '발표자료 생성 진행률' }).getAttribute('value')).toBe('25')
+  fireEvent.click(dialog.getByRole('button', { name: '생성 취소' }))
+  const confirm = within(await screen.findByRole('dialog', { name: '생성을 취소할까요?' }))
+  fireEvent.click(confirm.getByRole('button', { name: '취소하기' }))
+  expect(await dialog.findByText('취소 요청을 확인하고 있어요')).toBeTruthy()
+  expect(dialog.getByRole('button', { name: '생성 취소' })).toHaveProperty('disabled', true)
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(queued.id)
 })
 
 test('근거 자료가 없거나 디자인을 저장하지 않았으면 요청 전에 막고 이동할 화면을 알려 준다', async () => {
