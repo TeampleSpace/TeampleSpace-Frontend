@@ -1,9 +1,14 @@
 import capabilities from '../../contracts/examples/capabilities.json'
+import { fileExtensions } from '../entities/material/fileFormats.ts'
 import { createMaterialsMock } from './materials.ts'
 
 // 서버 없이 자료 화면을 확인하는 개발 전용 모드다. npm run dev -- --mode mock으로 켠다
 // 응답은 메모리의 가짜 서버가 만들며 실제 서버 연동을 대신하지 않는다
 const mock = createMaterialsMock({ analysisMs: 4000 })
+const uploadTypes = Object.keys(fileExtensions).map((mimeType) => ({
+  mimeType, kind: mimeType === 'application/pdf' ? 'material_pdf' : 'material_file',
+  maxBytes: capabilities.uploadTypes[0].maxBytes,
+}))
 const userId = mock.ownerId
 const teammate = Object.keys(mock.names).find((id) => id !== userId)!
 const now = new Date().toISOString()
@@ -33,7 +38,7 @@ const real = window.fetch.bind(window)
 window.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.origin)
   if (!url.pathname.startsWith('/v1/')) return real(input, init)
-  if (url.pathname === '/v1/capabilities') return Promise.resolve(json(capabilities))
+  if (url.pathname === '/v1/capabilities') return Promise.resolve(json({ ...capabilities, uploadTypes }))
   if (url.pathname === '/v1/me') return Promise.resolve(json(user))
   if (url.pathname === '/v1/projects') return Promise.resolve(json({ items: [project], nextCursor: null }))
   if (url.pathname === `/v1/projects/${project.id}`) return Promise.resolve(json(project))

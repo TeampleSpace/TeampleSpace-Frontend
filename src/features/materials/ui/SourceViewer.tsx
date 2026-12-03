@@ -5,6 +5,7 @@ import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { isAccessLoss, isGone } from '../../../entities/material/errors.ts'
+import { fileFormat } from '../../../entities/material/fileFormats.ts'
 import { kindLabels } from '../../../entities/material/model.ts'
 import type { Material, MaterialSource } from '../../../entities/material/model.ts'
 import { PdfCanvas } from './PdfCanvas.tsx'
@@ -30,6 +31,7 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
   // 원문이 삭제됐으면 보던 내용을 가린다
   const [gone, setGone] = useState(false)
   const [request, setRequest] = useState(0)
+  const [loadedRequest, setLoadedRequest] = useState(0)
   const [pdf, setPdf] = useState<{ url: string; document: PdfDocument } | null>(null)
   const [fileError, setFileError] = useState<unknown>()
   const [page, setPage] = useState(revisionId ? 1 : (material.currentRevision?.excerpt?.page ?? 1))
@@ -44,7 +46,7 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
     void materialsApi.source(material.id, revisionId ?? openedRevisionId.current, controller.signal).then((data) => {
       if (controller.signal.aborted) return
       openedRevisionId.current = data.revisionId
-      setSource(data); setError(undefined)
+      setSource(data); setLoadedRequest(request); setError(undefined); setFileError(undefined)
     }).catch((reason) => {
       if (controller.signal.aborted) return
       if (isGone(reason) || isAccessLoss(reason)) { setSource(null); setPdf(null); setGone(true) }
@@ -61,9 +63,25 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
     reissued.current = true
     setRequest((value) => value + 1)
   }, [])
-  const fileUrl = source?.file?.url
+  const file = source?.file
+  const pdfFile = file?.mimeType === 'application/pdf'
+  const fileUrl = file?.url
+  async function downloadOriginal() {
+    try {
+      const current = await materialsApi.source(material.id, openedRevisionId.current)
+      if (!current.file) return
+      const link = document.createElement('a')
+      link.href = current.file.url
+      link.download = current.file.fileName
+      link.click()
+      setFileError(undefined)
+    } catch (reason) {
+      if (isGone(reason) || isAccessLoss(reason)) { setSource(null); setGone(true); setError(reason) }
+      setFileError(reason); onError(reason)
+    }
+  }
   useEffect(() => {
-    if (!fileUrl) return
+    if (!pdfFile || !fileUrl) return
     let canceled = false
     let destroy = () => {}
     void import('../pdf.ts').then(({ openPdf }) => {
@@ -76,7 +94,7 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
       setPdf({ url: fileUrl, document: document as unknown as PdfDocument }); setFileError(undefined)
     }).catch((reason) => { if (!canceled) onFileError(reason) })
     return () => { canceled = true; destroy() }
-  }, [fileUrl, source, onFileError])
+  }, [pdfFile, fileUrl, source, onFileError])
 
   const onRendered = useCallback(() => { reissued.current = false }, [])
 
@@ -107,13 +125,24 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
           ? <RequestError error={error} action={<Button onClick={() => setRequest((value) => value + 1)}>다시 불러오기</Button>} />
           : <StatusPanel kind="loading" title="원문을 불러오고 있어요" />) : <>
           <h3>{source.title}</h3>
-          {source.file && <>
+          {source.file && pdfFile && <>
             <p className={styles.documentMeta}>PDF · {current}쪽 / {pageCount}쪽</p>
             <div className={styles.pager}>
               <Button variant="secondary" onClick={() => setFull(true)}>전체 PDF 보기</Button>
               {pager('이전 쪽', '다음 쪽')}
             </div>
             {!full && pdfPage}
+          </>}
+          {file && !pdfFile && <>
+            <p className={styles.documentMeta}>{fileFormat(file.mimeType)} · {file.fileName}</p>
+            <Button variant="secondary" onClick={() => void downloadOriginal()}>원본 파일 다운로드</Button>
+            {fileError ? <RequestError error={fileError} action={<Button onClick={retryFile}>원문 다시 불러오기</Button>} />
+              : file.mimeType.startsWith('image/')
+                ? <img className={styles.sourceImage} key={loadedRequest} src={file.url} alt={source.title}
+                    onLoad={onRendered} onError={() => onFileError(new Error('이미지를 불러오지 못했어요'))} />
+                : file.text ? <p className={`${styles.documentBody} ${styles.plain}`}>{file.text}</p>
+                : <p className={styles.documentMeta}>추출한 본문이 없어요. 원본 파일에서 내용을 확인하세요.</p>}
+            {file.mimeType.startsWith('image/') && <p className={styles.documentMeta}>이미지 속 글자는 자동으로 추출되지 않아요.</p>}
           </>}
           {source.markdown !== null && <>
             <p className={styles.documentMeta}>{kindLabels.memo}{material.createdBy ? ` · ${material.createdBy.name} 님 작성` : ''} · 개정 {source.sourceVersion}</p>
@@ -132,7 +161,7 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
         </>}
       </div>
     </Modal>
-    {source?.file && <Modal open={full} size="viewer" title="PDF 전체 보기" description={`${source.title} · 전체 ${pageCount}쪽`}
+    {source && pdfFile && <Modal open={full} size="viewer" title="PDF 전체 보기" description={`${source.title} · 전체 ${pageCount}쪽`}
       onClose={() => setFull(false)} footer={footer(() => setFull(false))}>
       <div className={styles.pager}>{pager('이전 페이지', '다음 페이지')}</div>
       <div className={`${styles.document} ${styles.fullView}`}>
