@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import apiSchema from '../../../contracts/schemas/api.schema.json'
+import documentSchema from '../../../contracts/schemas/document.schema.json'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allMembers } from '../../entities/project/api.ts'
@@ -70,19 +73,33 @@ describe('프로젝트 탭 접속 현황', () => {
   })
 })
 
-it('슬라이드를 옮기면 새 페이지를 알리고 팀원의 페이지와 탭 이동을 반영한다', async () => {
+it('페이지 이동과 퇴장 요청 및 팀원 위치 이벤트가 서버 계약과 일치한다', async () => {
+  const contract = new Ajv2020({ schemas: [documentSchema, apiSchema] })
+  const project = crypto.randomUUID()
+  const teammate = crypto.randomUUID()
+  const first = crypto.randomUUID()
+  const next = crypto.randomUUID()
   vi.mocked(api.request).mockResolvedValue(undefined)
-  vi.mocked(allMembers).mockResolvedValue([{ userId: 'u2', name: '박팀원', role: 'member', membershipVersion: 1, isOwner: false }])
+  vi.mocked(allMembers).mockResolvedValue([{ userId: teammate, name: '박팀원', role: 'member', membershipVersion: 1, isOwner: false }])
   listen()
-  const { result, rerender, unmount } = renderHook(({ id }) => useProjectViewers('p1', 'slides', id), { initialProps: { id: 's1' } })
+  const { result, rerender, unmount } = renderHook(({ id }) => useProjectViewers(project, 'slides', id), { initialProps: { id: first } })
   const latestBody = () => vi.mocked(api.request).mock.lastCall?.[2]?.body
-  expect(latestBody()).toMatchObject({ tab: 'slides', slideId: 's1' })
-  rerender({ id: 's2' })
-  expect(latestBody()).toMatchObject({ tab: 'slides', slideId: 's2' })
-  act(() => send([{ userId: 'u2', tab: 'slides', slideId: 's1' }]))
-  await waitFor(() => expect(result.current[0]).toMatchObject({ name: '박팀원', slideId: 's1' }))
-  act(() => send([{ userId: 'u2', tab: 'outline' }]))
+  function checkRequest(expected: { tab: string | null; slideId?: string }) {
+    expect(latestBody()).toMatchObject(expected)
+    expect(contract.validate('api.schema.json#/$defs/ViewingRequest', latestBody())).toBe(true)
+  }
+  function receive(viewer: { userId: string; tab: string; slideId?: string }) {
+    const event = { projectId: project, viewers: [viewer] }
+    expect(contract.validate('api.schema.json#/$defs/ViewersUpdated', event)).toBe(true)
+    act(() => listener.onMessage?.({ event: 'viewers.updated', data: JSON.stringify(event) }))
+  }
+  checkRequest({ tab: 'slides', slideId: first })
+  rerender({ id: next })
+  checkRequest({ tab: 'slides', slideId: next })
+  receive({ userId: teammate, tab: 'slides', slideId: first })
+  await waitFor(() => expect(result.current[0]).toMatchObject({ name: '박팀원', slideId: first }))
+  receive({ userId: teammate, tab: 'outline' })
   expect(result.current[0]?.slideId).toBeUndefined()
   unmount()
-  await waitFor(() => expect(latestBody()).toMatchObject({ tab: null }))
+  await waitFor(() => checkRequest({ tab: null }))
 })
