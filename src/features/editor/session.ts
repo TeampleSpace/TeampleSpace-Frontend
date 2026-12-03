@@ -86,6 +86,10 @@ type Op =
 type AddAttempt = { id: string; key: string; mutationId: string }
 const newAttempt = (): AddAttempt => ({ id: crypto.randomUUID(), key: crypto.randomUUID(), mutationId: crypto.randomUUID() })
 
+export type InsertElement = {
+  [Kind in Element['type']]: Pick<Extract<Element, { type: Kind }>, 'type' | 'content' | 'style' | 'geometry' | 'sourceRefs'>
+}[Element['type']]
+
 const historyLimit = 100
 
 // 계약에 따라 보낸 항목은 통째로 교체된다
@@ -415,7 +419,7 @@ export function createEditorSession(options: {
   }
 
   // 같은 내용으로 새 요소를 만든다. 이미지는 파일 연결 경로가 생길 때 연다
-  async function add(slideId: string, source: Element, attempt = newAttempt()): Promise<Element> {
+  async function add(slideId: string, source: InsertElement, attempt = newAttempt()): Promise<Element> {
     const current = requireOnline()
     if (source.type === 'image') throw new Error('이미지는 아직 복사할 수 없어요')
     const { type, geometry, content, style } = source
@@ -513,7 +517,7 @@ export function createEditorSession(options: {
   }
 
   // source가 함수면 차례가 왔을 때의 슬라이드를 보고 놓을 자리를 정한다. 연달아 추가해도 겹치지 않는다
-  function createElement(slideId: string, source: Element | ((slide: Slide) => Element)): Promise<Element> {
+  function createElement(slideId: string, source: InsertElement | ((slide: Slide) => InsertElement)): Promise<Element> {
     return serial(async () => {
       recordAll()
       const at = undoStack.length
