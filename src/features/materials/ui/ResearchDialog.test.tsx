@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { TransportError } from '../../../shared/api/client.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
-import { researchApi, researchMarkdown } from '../../../entities/material/research.ts'
+import { researchApi } from '../../../entities/material/research.ts'
 import type { ResearchResult } from '../../../entities/material/research.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import type { Project } from '../../../entities/project/model.ts'
@@ -86,11 +86,6 @@ test('주제를 바꾸면 새 키로 보내고 취소 전에 끝난 조사는 �
   expect(start.mock.calls[1][2]).not.toBe(start.mock.calls[0][2])
 })
 
-test('출처 제목의 대괄호를 이스케이프해 메모 본문에 출처 목록을 남긴다', () => {
-  expect(researchMarkdown(result)).toContain('1. [이용 조사 \\[2026\\]](<https://example.com/survey>)')
-  expect(researchMarkdown(result)).toContain('## 출처')
-})
-
 test('진행 중인 창을 닫아도 조사 취소를 보내지 않는다', async () => {
   vi.spyOn(researchApi, 'start').mockResolvedValue(queued)
   const cancel = vi.spyOn(materialsApi, 'cancelJob')
@@ -103,27 +98,40 @@ test('진행 중인 창을 닫아도 조사 취소를 보내지 않는다', asyn
   expect(props.onDirtyChange).toHaveBeenLastCalledWith(false)
 })
 
-test('현황에서 다른 팀원이 시작한 자료 수정 결과를 다시 열고 같은 작업에 반영한다', async () => {
+test('현황에서 다른 팀원이 시작한 자료 수정 결과를 다시 열고 자동 반영된 자료를 연다', async () => {
   const done: Job = { ...queued, status: 'succeeded', resultRef: result,
-    research: { topic: result.topic, materialId: 'link', materialKind: 'link', materialTitle: '기존 글', operation: 'revise' } }
+    research: { topic: result.topic, materialId: 'link', appliedMaterialId: 'link', materialKind: 'link', materialTitle: '기존 글', operation: 'revise' } }
   vi.spyOn(researchApi, 'list').mockResolvedValue({ items: [done], nextCursor: null })
   const open = vi.fn()
   const view = render(<ResearchHistory projectId={project.id} onOpen={open} onClose={vi.fn()} onError={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: /대학생 AI 활용/ }))
   expect(open).toHaveBeenCalledWith(done)
   view.unmount()
-  const apply = vi.spyOn(researchApi, 'apply').mockResolvedValue({ material: { id: 'link' } as Material })
+  const read = vi.spyOn(materialsApi, 'get').mockResolvedValue({ id: 'link' } as Material)
+  const apply = vi.spyOn(researchApi, 'apply')
   render(<ResearchDialog project={project} initialJob={done} onDone={vi.fn()} onClose={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)
-  fireEvent.click(screen.getByRole('button', { name: '기존 자료에 반영' }))
-  await vi.waitFor(() => expect(apply).toHaveBeenCalledWith(project.id, 'job', {}))
+  fireEvent.click(screen.getByRole('button', { name: '반영한 자료 열기' }))
+  await vi.waitFor(() => expect(read).toHaveBeenCalledWith('link'))
+  expect(apply).not.toHaveBeenCalled()
 })
 
 test('선택 자료와 정리 방식을 조사 요청에 함께 보낸다', async () => {
   const start = vi.spyOn(researchApi, 'start').mockResolvedValue(queued)
+  vi.spyOn(materialsApi, 'get').mockResolvedValue({ id: 'm1', kind: 'link', status: 'ready', currentRevision: { id: 'rev' }, version: 4 } as Material)
   render(<ResearchDialog project={project} material={{ id: 'm1', title: '스택' } as Material} initialOperation="append"
     onDone={vi.fn()} onClose={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)
   fireEvent.change(screen.getByLabelText('조사 결과 사용 방법'), { target: { value: 'organize' } })
   fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '연산 순서' } })
   fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
-  await vi.waitFor(() => expect(start).toHaveBeenCalledWith(project.id, '연산 순서', expect.any(String), { materialId: 'm1', operation: 'organize' }))
+  await vi.waitFor(() => expect(start).toHaveBeenCalledWith(project.id, '연산 순서', expect.any(String), { materialId: 'm1', operation: 'organize', expectedVersion: 4 }))
+})
+
+test('조사 중 원본이 바뀌면 결과와 재조사 동작을 남긴다', () => {
+  const conflict: Job = { ...queued, status: 'succeeded', resultRef: result,
+    research: { topic: result.topic, operation: 'revise', materialId: 'link', applicationConflict: true } }
+  render(<ResearchDialog project={project} initialJob={conflict} onClose={vi.fn()} onDone={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)
+  expect(screen.getByText(/조사 중 자료가 변경되어/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '반영한 자료 열기' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '새로 조사' }))
+  expect(screen.getByRole('textbox', { name: '조사할 주제' })).toBeTruthy()
 })

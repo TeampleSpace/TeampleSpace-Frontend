@@ -9,8 +9,8 @@ import { materialsApi } from '../../../entities/material/api.ts'
 import { isAccessLoss, isUncertain } from '../../../entities/material/errors.ts'
 import { limits } from '../../../entities/material/model.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
-import { researchApi, researchMarkdown, researchResultSchema, researchTopic, topicMax } from '../../../entities/material/research.ts'
-import type { ResearchOperation } from '../../../entities/material/research.ts'
+import { researchApi, researchResultSchema, researchTopic, topicMax } from '../../../entities/material/research.ts'
+import type { ResearchOperation, ResearchTarget } from '../../../entities/material/research.ts'
 import Markdown from './Markdown.tsx'
 import styles from './Materials.module.css'
 import own from './ResearchDialog.module.css'
@@ -33,10 +33,10 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
   const [pollError, setPollError] = useState<unknown>()
   const [poll, setPoll] = useState(0)
   const [confirmClose, setConfirmClose] = useState(false)
-  const startRetry = useRef<{ key: string; body: string } | null>(null)
+  const startRetry = useRef<{ key: string; intent: string; target?: ResearchTarget } | null>(null)
   const lock = useRef(false)
   const topicId = useId()
-  const metadata = job?.research ?? initialJob?.research
+  const metadata = job?.research
   const targetId = initialJob ? initialJob.research?.materialId : material?.id
   const targetTitle = initialJob ? initialJob.research?.materialTitle : material?.title
   const targeted = operation !== 'new'
@@ -57,7 +57,8 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
         const latest = await materialsApi.job(pollId!, controller.signal)
         if (controller.signal.aborted) return
         setPollError(undefined)
-        setJob(latest)
+        setJob(current => current?.id === latest.id && running(current)
+          && !(current?.cancelRequestedAt && !latest.cancelRequestedAt && running(latest)) ? latest : current)
         if (!running(latest)) return
       } catch (reason) {
         if (controller.signal.aborted) return
@@ -80,11 +81,29 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
   const start = () => guarded(async () => {
     const value = topic.trim()
     if (!value || (targeted && !targetId)) return
-    const target = operation === 'new' || !targetId ? undefined : { materialId: targetId, operation }
-    const body = JSON.stringify({ topic: value, ...target })
-    if (startRetry.current?.body !== body) startRetry.current = { key: crypto.randomUUID(), body }
+    const intent = JSON.stringify([value, targetId, operation])
     try {
-      const queued = await researchApi.start(project.id, value, startRetry.current.key, target)
+      if (startRetry.current?.intent !== intent) {
+        let target: ResearchTarget | undefined
+        if (targetId && operation !== 'new') {
+          const current = await materialsApi.get(targetId)
+          if (!current.currentRevision || current.status !== 'ready') {
+            setError('조사할 수 있는 최신 자료를 찾지 못했어요. 자료 상태를 확인해 주세요.')
+            return
+          }
+          target = { materialId: targetId, operation, expectedVersion: current.version }
+          if (current.kind === 'memo') {
+            const { researchMemoBaseline, MemoResearchConflict } = await import('../researchMemo.ts')
+            try { Object.assign(target, await researchMemoBaseline(targetId, current.currentRevision.id)) }
+            catch (reason) {
+              if (reason instanceof MemoResearchConflict) { setError(reason.message); return }
+              throw reason
+            }
+          }
+        }
+        startRetry.current = { key: crypto.randomUUID(), intent, target }
+      }
+      const queued = await researchApi.start(project.id, value, startRetry.current.key, startRetry.current.target)
       if (queued.type !== 'material_research') throw new TransportError('invalid_response')
       startRetry.current = null
       setTitle(value.slice(0, limits.title)); setPollError(undefined); setJob(queued)
@@ -100,16 +119,8 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
       onDone(await materialsApi.get(metadata.appliedMaterialId))
       return
     }
-    const body: Parameters<typeof researchApi.apply>[2] = targeted ? {} : { title: title.trim() }
-    if (targeted && metadata?.materialKind === 'memo' && metadata.materialId) {
-      const { researchMemoUpdate, MemoResearchConflict } = await import('../researchMemo.ts')
-      try { body.memoUpdate = await researchMemoUpdate(metadata.materialId, researchMarkdown(result), operation === 'append') }
-      catch (reason) {
-        if (reason instanceof MemoResearchConflict) { setError(reason.message); return }
-        throw reason
-      }
-    }
-    const applied = await researchApi.apply(project.id, job.id, body)
+    if (targeted) return
+    const applied = await researchApi.apply(project.id, job.id, { title: title.trim() })
     onDone(applied.material)
   })
   function again() {
@@ -125,8 +136,8 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
   const failed = job?.status === 'failed' || job?.status === 'canceled'
   const footer = job?.status === 'succeeded'
     ? <><Button variant="secondary" disabled={busy} onClick={again}>새로 조사</Button>
-      {result && <Button loading={busy} disabled={!targeted && !metadata?.appliedMaterialId && !title.trim()} onClick={() => void save()}>
-        {metadata?.appliedMaterialId ? '반영한 자료 열기' : targeted ? '기존 자료에 반영' : '자료로 추가'}</Button>}</>
+      {result && (!targeted || metadata?.appliedMaterialId) && <Button loading={busy} disabled={!targeted && !metadata?.appliedMaterialId && !title.trim()} onClick={() => void save()}>
+        {metadata?.appliedMaterialId ? '반영한 자료 열기' : '자료로 추가'}</Button>}</>
     : running(job)
       ? <><Button variant="secondary" disabled={busy || !!job?.cancelRequestedAt} onClick={() => void guarded(async () => {
         if (job) setJob(await materialsApi.cancelJob(job.id))
@@ -151,7 +162,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
           maxLength={topicMax} value={topic} disabled={busy} onChange={event => setTopic(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void start() }} />
         <p className={styles.guide}>{targeted
-          ? `선택한 자료의 내용과 요청을 AI에 보내요. 확인한 결과는 ${(metadata?.materialKind ?? material?.kind) === 'memo' ? '메모 본문' : '원본에 딸린 팀 메모'}에 반영해요.`
+          ? `선택한 자료의 내용과 요청을 AI에 보내요. 조사가 끝나면 결과를 ${(metadata?.materialKind ?? material?.kind) === 'memo' ? '메모 본문' : '원본에 딸린 팀 메모'}에 자동으로 반영해요.`
           : '입력한 주제로 웹에서 자료를 찾아 출처와 함께 정리해요.'}</p>
       </div>}
       {job && <p className={own.heading}>{researchTopic(job) || topic || '자료 조사'}{targeted && targetTitle && ` · ${targetTitle}에 ${operationLabels[operation]}`}</p>}
@@ -163,8 +174,8 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
       {failed && <p role="alert">{job?.status === 'canceled' ? '조사를 취소했어요.' : job?.error?.message ?? '자료를 조사하지 못했어요.'}</p>}
       {parsed && !parsed.success && <p role="alert">조사 결과의 형식을 읽을 수 없어요.</p>}
       {result && <div className={styles.form}>
-        <p className={own.label}>{metadata?.appliedMaterialId ? '팀 자료에 반영한 결과예요.' : targeted
-          ? operation === 'append' ? '기존 내용에 아래 내용을 추가해요.' : '아래 내용으로 수정할 예정이에요. 반영하기 전에 확인하세요.'
+        <p className={own.label}>{metadata?.applicationConflict ? '조사 중 자료가 변경되어 반영하지 않았어요. 아래 결과를 확인하거나 최신 자료로 새로 조사하세요.'
+          : metadata?.appliedMaterialId ? '팀 자료에 반영한 결과예요.' : targeted ? '조사 결과를 확인하세요.'
           : '출처에서 사실을 확인한 뒤 자료로 추가하세요.'}</p>
         <div className={own.result}><Markdown>{result.markdown}</Markdown></div>
         <section aria-labelledby="research-sources">

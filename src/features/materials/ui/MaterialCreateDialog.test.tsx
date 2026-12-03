@@ -313,6 +313,24 @@ test('메모를 추가하면 저장된 본문으로 공유 편집을 시작하�
   await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('이름이 바뀐 뒤 고친 내용'), { timeout: 3000 })
 })
 
+test('조사 반영과 겹친 내 입력을 따로 보관하고 최신 본문으로 편집을 재개한다', async () => {
+  const id = mock.seed('memo', '조사 중인 메모', { markdown: '기존 본문' })
+  mount()
+  fireEvent.click(await screen.findByRole('link', { name: /조사 중인 메모/ }))
+  const field = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  await waitFor(() => expect(field.value).toBe('기존 본문'))
+  fireEvent.change(field, { target: { value: '저장 전 내 입력' } })
+  mock.editAs(id, '자동 반영된 본문')
+  const epoch = mock.resetMemo(id)
+  for (const listener of [...events]) listener.onMessage?.({ event: 'memo.reset', data: JSON.stringify({ materialId: id, epoch }) })
+  const backup = await screen.findByRole('textbox', { name: '반영 전에 작성하던 내용' }) as HTMLTextAreaElement
+  expect(backup.value).toBe('저장 전 내 입력')
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '메모 내용' })).toHaveProperty('value', '자동 반영된 본문'))
+  expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('자동 반영된 본문')
+  fireEvent.change(screen.getByRole('textbox', { name: '메모 내용' }), { target: { value: '다시 편집' } })
+  await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('다시 편집'), { timeout: 3000 })
+})
+
 test('메모를 고친 직후 다른 자료로 옮기면 저장을 마친 뒤 그대로 이동한다', async () => {
   mount()
   fireEvent.click(await screen.findByRole('link', { name: /기존 메모/ }))

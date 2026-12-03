@@ -15,7 +15,7 @@ export type ResearchResult = z.infer<typeof researchResultSchema>
 export const topicMax = 200
 
 export type ResearchOperation = 'append' | 'revise' | 'organize'
-export type ResearchTarget = { materialId: string; operation: ResearchOperation }
+export type ResearchTarget = { materialId: string; operation: ResearchOperation; expectedVersion: number; expectedMemoSeq?: number; expectedMemoEpoch?: number }
 
 export function researchTopic(job: Job) {
   return job.research?.topic ?? (typeof job.resultRef?.topic === 'string' ? job.resultRef.topic : '')
@@ -33,15 +33,10 @@ export function createResearchApi(client: ApiClient) {
       if (cursor) query.set('cursor', cursor)
       return client.request(`${path(projectId)}/jobs?${query}`, z.object({ items: z.array(jobSchema), nextCursor: z.string().nullable() }), { timeoutMs: 10000, signal })
     },
-    apply: (projectId: string, jobId: string, body: { title?: string; memoUpdate?: { after: number; data: string } }) =>
+    apply: (projectId: string, jobId: string, body: { title: string }) =>
       client.request(`${path(projectId)}/research-jobs/${encodeURIComponent(jobId)}/apply`, z.object({ material: materialSchema }), {
         method: 'POST', body, timeoutMs: 20000,
       }),
   }
 }
 export const researchApi = createResearchApi(api)
-export function researchMarkdown(result: ResearchResult) {
-  const label = (text: string) => text.replace(/[[\]\\]/g, '\\$&')
-  const sources = result.sources.map((source, index) => `${index + 1}. [${label(source.title)}](<${source.url}>)`)
-  return `> AI 자료 조사로 정리한 내용이에요. 출처에서 사실을 확인해 주세요.\n\n${result.markdown}\n\n## 출처\n\n${sources.join('\n')}\n`
-}

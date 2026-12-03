@@ -204,7 +204,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   }
   // 수정은 버전을 비교한다. 충돌하거나 응답을 못 받으면 다시 읽어 내 입력과 비교한다
   async function save(from: { material: Material; markdown: string }, title: string, text: string) {
-    const change = { ...(title !== from.material.title ? { title } : {}), ...(text !== from.markdown ? { markdown: text } : {}) }
+    const change = { ...(title !== from.material.title ? { title } : {}), ...(text !== from.markdown ? { markdown: text, expectedMemoEpoch: from.material.memoEpoch } : {}) }
     if (Object.keys(change).length === 0) return from.material
     try {
       return await materialsApi.update(from.material.id, from.material.version, change)

@@ -13,9 +13,10 @@ export const remote = Symbol('remote')
 const compactAfter = 200
 const retryDelaysMs = [1000, 3000, 10000]
 
-export const memoUpdatesSchema = z.object({ updates: z.array(z.object({ seq: z.number().int(), data: z.string() })), hasMore: z.boolean() })
+export const memoUpdatesSchema = z.object({ epoch: z.number().int().nonnegative().default(0), updates: z.array(z.object({ seq: z.number().int(), data: z.string() })), hasMore: z.boolean() })
 const createdSchema = z.object({ seq: z.number().int() })
-const updatedSchema = z.object({ materialId: z.string(), seq: z.number().int(), data: z.string() })
+const updatedSchema = z.object({ materialId: z.string(), epoch: z.number().int().nonnegative().default(0), seq: z.number().int(), data: z.string() })
+const resetSchema = z.object({ materialId: z.string(), epoch: z.number().int().nonnegative() })
 const awarenessSchema = z.object({ materialId: z.string(), data: z.string() })
 // 커서를 옮기는 동안 상태를 이 간격으로 모아 보낸다
 const awarenessDelayMs = 120
@@ -32,7 +33,7 @@ export function fromBase64(data: string) {
   return Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
 }
 
-export type SyncState = { ready: boolean; unsent: boolean; offline: boolean; error?: unknown }
+export type SyncState = { ready: boolean; unsent: boolean; offline: boolean; epoch?: number; error?: unknown }
 
 // 메모 하나의 공유 문서를 서버 조각 목록과 이벤트 구독으로 맞춘다
 // seed는 조각이 하나도 없는 기존 메모를 저장된 본문으로 처음 채운 조각을 만든다
@@ -42,12 +43,14 @@ export function startMemoSync(options: {
   doc: Y.Doc
   // 주면 커서와 선택 영역을 팀원과 주고받는다
   awareness?: Awareness
-  seed: () => Promise<Uint8Array>
+  seed: (epoch: number) => Promise<Uint8Array>
+  onReset: () => void
   onState: (state: SyncState) => void
 }) {
   const { projectId, materialId, doc } = options
   const path = `/materials/${materialId}/memo-updates`
   let lastSeq = 0
+  let epoch: number | undefined
   let stopped = false
   let ready = false
   let pending: Uint8Array[] = []
@@ -61,7 +64,14 @@ export function startMemoSync(options: {
   // 처음 읽을 때 받은 조각 수. 많으면 한 덩어리로 줄인다
   let received = 0
 
-  const report = () => { if (!stopped) options.onState({ ready, unsent: pending.length > 0 || sending, offline, error }) }
+  const report = () => { if (!stopped) options.onState({ ready, unsent: pending.length > 0 || sending, offline, epoch, error }) }
+
+  function reset() {
+    if (stopped) return
+    stopped = true
+    ready = false
+    options.onReset()
+  }
 
   function apply(seq: number, data: string) {
     Y.applyUpdate(doc, fromBase64(data), remote)
@@ -78,6 +88,8 @@ export function startMemoSync(options: {
         for (;;) {
           const page = await api.request(`${path}?after=${lastSeq}`, memoUpdatesSchema, { timeoutMs: 15000 })
           if (stopped) return
+          if (epoch !== undefined && epoch !== page.epoch) { reset(); return }
+          epoch = page.epoch
           for (const update of page.updates) apply(update.seq, update.data)
           if (!page.hasMore) break
         }
@@ -100,7 +112,7 @@ export function startMemoSync(options: {
     sending = true
     report()
     try {
-      const { seq } = await api.request(path, createdSchema, { method: 'POST', body: { data: toBase64(batch) }, timeoutMs: 15000 })
+      const { seq } = await api.request(path, createdSchema, { method: 'POST', body: { data: toBase64(batch), epoch }, timeoutMs: 15000 })
       attempt = 0
       offline = false
       error = undefined
@@ -109,6 +121,8 @@ export function startMemoSync(options: {
       else reload()
     } catch (reason) {
       // ponytail: 서버가 받았는데 응답만 잃었으면 같은 조각이 한 번 더 쌓인다. 적용 결과는 같아 그대로 둔다
+      if (stopped) return
+      if (reason instanceof ApiError && reason.code === 'VERSION_CONFLICT') { reset(); return }
       pending.unshift(batch)
       offline = true
       error = reason
@@ -165,7 +179,7 @@ export function startMemoSync(options: {
   window.addEventListener('pageshow', restoreCursor)
 
   const onUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === remote) return
+    if (stopped || origin === remote) return
     pending.push(update)
     report()
     void send()
@@ -180,6 +194,13 @@ export function startMemoSync(options: {
       void send()
     },
     onMessage: (message) => {
+      if (stopped) return
+      if (message.event === 'memo.reset') {
+        let parsed
+        try { parsed = resetSchema.safeParse(JSON.parse(message.data)) } catch { return }
+        if (parsed.success && parsed.data.materialId === materialId && epoch !== undefined && parsed.data.epoch > epoch) reset()
+        return
+      }
       if (message.event === 'memo.awareness' && awareness && ready) {
         let state
         try { state = awarenessSchema.safeParse(JSON.parse(message.data)) } catch { return }
@@ -196,6 +217,10 @@ export function startMemoSync(options: {
       let parsed
       try { parsed = updatedSchema.safeParse(JSON.parse(message.data)) } catch { return }
       if (!parsed.success || parsed.data.materialId !== materialId || !ready) return
+      if (parsed.data.epoch !== epoch) {
+        if (epoch !== undefined && parsed.data.epoch > epoch) reset()
+        return
+      }
       const { seq, data } = parsed.data
       if (seq <= lastSeq) return
       if (seq === lastSeq + 1 && !loading) apply(seq, data)
@@ -206,16 +231,19 @@ export function startMemoSync(options: {
   void (async () => {
     try {
       await load()
+      if (stopped) return
       const count = received
       if (lastSeq === 0) {
-        const update = await options.seed()
+        const update = await options.seed(epoch ?? 0)
         if (stopped) return
         try {
-          const { seq } = await api.request(path, createdSchema, { method: 'POST', body: { data: toBase64(update), initial: true }, timeoutMs: 15000 })
+          const { seq } = await api.request(path, createdSchema, { method: 'POST', body: { data: toBase64(update), initial: true, epoch }, timeoutMs: 15000 })
+          if (stopped) return
           Y.applyUpdate(doc, update, remote)
           lastSeq = seq
         } catch (reason) {
           // 다른 팀원이 먼저 열어 초기 내용을 넣었다
+          if (reason instanceof ApiError && reason.code === 'VERSION_CONFLICT') { reset(); return }
           if (!(reason instanceof ApiError && reason.code === 'MATERIAL_STATE_CONFLICT')) throw reason
           await load()
         }
@@ -223,7 +251,7 @@ export function startMemoSync(options: {
       if (stopped) return
       if (count >= compactAfter) {
         void api.request(`${path}/compaction`, emptyBody, {
-          method: 'POST', body: { upTo: lastSeq, data: toBase64(Y.encodeStateAsUpdate(doc)) }, timeoutMs: 30000,
+          method: 'POST', body: { upTo: lastSeq, data: toBase64(Y.encodeStateAsUpdate(doc)), epoch }, timeoutMs: 30000,
         }).catch(() => {})
       }
       ready = true
@@ -240,6 +268,11 @@ export function startMemoSync(options: {
   })()
 
   return {
+    // 본문 버전을 갱신하기 전에 같은 공동 편집 세대인지 확인한다
+    checkEpoch: async () => {
+      await load()
+      return !stopped && ready
+    },
     // 보내지 못한 조각을 바로 다시 보낸다
     retry: () => { clearTimeout(retryTimer); offline = false; void send(); reload() },
     stop: () => {
