@@ -174,7 +174,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
       {failed && <p role="alert">{job?.status === 'canceled' ? '조사를 취소했어요.' : job?.error?.message ?? '자료를 조사하지 못했어요.'}</p>}
       {parsed && !parsed.success && <p role="alert">조사 결과의 형식을 읽을 수 없어요.</p>}
       {result && <div className={styles.form}>
-        <p className={own.label}>{metadata?.applicationConflict ? '조사 중 자료가 변경되어 반영하지 않았어요. 아래 결과를 확인하거나 최신 자료로 새로 조사하세요.'
+        <p className={own.label}>{metadata?.applicationConflict ? '결과를 자동 반영하지 못했어요. 최신 자료와 입력 길이를 확인한 뒤 새로 조사하세요.'
           : metadata?.appliedMaterialId ? '팀 자료에 반영한 결과예요.' : targeted ? '조사 결과를 확인하세요.'
           : '출처에서 사실을 확인한 뒤 자료로 추가하세요.'}</p>
         <div className={own.result}><Markdown>{result.markdown}</Markdown></div>

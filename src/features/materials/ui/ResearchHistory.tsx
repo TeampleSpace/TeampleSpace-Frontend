@@ -45,7 +45,7 @@ export function ResearchHistory({ projectId, onOpen, onClose, onError }: {
     {visible?.items.length === 0 && <p>아직 요청한 자료조사가 없어요.</p>}
     {visible && visible.items.length > 0 && <ul className={styles.history}>{visible.items.map(job => <li key={job.id}>
       <button type="button" onClick={() => onOpen(job)}><span>{researchTopic(job) || '주제 조사'}</span>
-        <small>{formatWhen(job.createdAt)} · {job.research?.applicationConflict ? '원본 변경으로 미반영' : job.cancelRequestedAt && job.status === 'running' ? '취소 요청 중' : statuses[job.status]}</small></button>
+        <small>{formatWhen(job.createdAt)} · {job.research?.applicationConflict ? '완료 · 미반영' : job.cancelRequestedAt && job.status === 'running' ? '취소 요청 중' : statuses[job.status]}</small></button>
     </li>)}</ul>}
     {(cursor || visible?.nextCursor) && <nav className={styles.pages} aria-label="조사 목록 페이지">
       <Button variant="secondary" disabled={!cursor} onClick={() => setCursors(items => items.slice(0, -1))}>이전</Button>

@@ -130,7 +130,7 @@ test('조사 중 원본이 바뀌면 결과와 재조사 동작을 남긴다', (
   const conflict: Job = { ...queued, status: 'succeeded', resultRef: result,
     research: { topic: result.topic, operation: 'revise', materialId: 'link', applicationConflict: true } }
   render(<ResearchDialog project={project} initialJob={conflict} onClose={vi.fn()} onDone={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)
-  expect(screen.getByText(/조사 중 자료가 변경되어/)).toBeTruthy()
+  expect(screen.getByText(/결과를 자동 반영하지 못했어요/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: '반영한 자료 열기' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '새로 조사' }))
   expect(screen.getByRole('textbox', { name: '조사할 주제' })).toBeTruthy()

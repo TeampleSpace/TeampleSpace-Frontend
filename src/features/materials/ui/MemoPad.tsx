@@ -47,7 +47,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
   const retry = useRef<() => void>(undefined)
   const checkEpoch = useRef<() => Promise<boolean>>(undefined)
   const generation = useRef(0)
-  const [recoveredDraft, setRecoveredDraft] = useState<string>()
+  const [recoveredDrafts, setRecoveredDrafts] = useState<{ id: number; text: string }[]>([])
   // 본문 저장. 같은 자료의 다른 경로 수정으로 버전이 바뀌면 최신 버전으로 다시 보낸다
   const [saving, setSaving] = useState<'idle' | 'waiting' | 'saving' | 'failed'>('idle')
   const [saveError, setSaveError] = useState<unknown>()
@@ -72,7 +72,10 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
         if (generation.current !== current) return
         generation.current++
         clearTimeout(timer.current)
-        if ((pending.current || busy.current || edited.current) && typed.current !== undefined) setRecoveredDraft(typed.current)
+        const draft = typed.current
+        if ((pending.current || busy.current || edited.current) && draft !== undefined) {
+          setRecoveredDrafts(previous => [...previous, { id: current, text: draft }])
+        }
         typed.current = undefined
         lastSaved.current = undefined
         pending.current = false
@@ -166,7 +169,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
     timer.current = setTimeout(() => void save(), memoSaveDelayMs)
   }
 
-  const dirty = recoveredDraft !== undefined || sync.unsent || saving !== 'idle'
+  const dirty = recoveredDrafts.length > 0 || sync.unsent || saving !== 'idle'
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange(false), [onDirtyChange])
 
@@ -191,10 +194,14 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
         <MarkdownEditor id={fieldId} value="" doc={doc} onChange={change} page cursors={awareness && me ? { awareness, user: me } : undefined} />
       </div>
     </div>
-    {recoveredDraft !== undefined && <div className={styles.form}>
-      <label>반영 전에 작성하던 내용<textarea readOnly value={recoveredDraft} onFocus={event => event.target.select()} /></label>
+    {recoveredDrafts.length > 0 && <div className={styles.form}>
       <p>AI 조사 결과가 반영됐어요. 보관할 문장을 복사해 최신 문서에 붙여 넣으세요.</p>
-      <Button variant="secondary" onClick={() => setRecoveredDraft(undefined)}>이전 입력 닫기</Button>
+      {recoveredDrafts.map((draft, index) => <div key={draft.id}>
+        <label>반영 전에 작성하던 내용{recoveredDrafts.length > 1 && ` ${index + 1}`}
+          <textarea readOnly value={draft.text} onFocus={event => event.target.select()} />
+        </label>
+        <Button variant="secondary" onClick={() => setRecoveredDrafts(previous => previous.filter(item => item.id !== draft.id))}>이전 입력 닫기</Button>
+      </div>)}
     </div>}
     {sync.offline && <RequestError error={sync.error} action={<Button variant="secondary" onClick={() => retry.current?.()}>다시 보내기</Button>} />}
     <RequestError error={saveError} action={saving === 'failed'

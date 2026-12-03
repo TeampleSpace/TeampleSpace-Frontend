@@ -77,7 +77,8 @@ export function TeamComments({ materialId, researchProjectId, noteRevision, onDi
       onMessage: event => {
         if (event.event !== 'material.note.updated') return
         try {
-          if (JSON.parse(event.data)?.resourceId === materialId) setRevision(value => value + 1)
+          const update = JSON.parse(event.data)
+          if ((update?.payload?.materialId ?? update?.resourceId) === materialId) setRevision(value => value + 1)
         } catch { return }
       },
     })
