@@ -88,6 +88,19 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+test.each([
+  ['수업.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['도식.png', 'image/png'],
+])('파일 원문 %s는 형식에 맞는 미리보기를 연다', async (title, mimeType) => {
+  mock.seed('file', title, { mimeType, text: '자료구조 수업 본문' })
+  mount()
+  const popup = await openViewer()
+  if (mimeType === 'image/png') expect(await popup.findByRole('img', { name: title })).toBeTruthy()
+  else expect(await popup.findByText('자료구조 수업 본문')).toBeTruthy()
+  expect(popup.getByRole('button', { name: '원본 파일 다운로드' })).toBeTruthy()
+  expect(pdf.opened).toHaveLength(0)
+})
+
 test('PDF 파일은 열려도 그리기에 계속 실패하면 자동 재발급은 한 번으로 제한한다', async () => {
   mock.seed('file', '손상된 보고서.pdf')
   pdf.failRender = 5
