@@ -55,7 +55,9 @@ type Operation = { kind: 'edit'; id?: string } | { kind: 'delete'; id: string } 
 type ModalName = 'discard' | 'pin' | 'delete'
 type SaveCommand = { operation: Operation; fields: OutlineFields; body: OutlineInput; key: string; index: number }
 const indexLabel = (position: number) => String(position + 1).padStart(2, '0')
-const sameFields = (left: OutlineFields, right: OutlineFields) => left.title === right.title && left.claim === right.claim && left.content === right.content
+const sameSummary = (left: OutlineFields, right: OutlineFields) =>
+  left.claim === right.claim && left.content === right.content && left.details === right.details
+const sameFields = (left: OutlineFields, right: OutlineFields) => left.title === right.title && sameSummary(left, right)
 
 export default function OutlinePage(slots: Slots) {
   const { projectId = '' } = useParams()
@@ -278,7 +280,7 @@ function OutlineWorkspace({ project, initial, slots, onAccessError, onProjectErr
         if (items.length >= outlineLimits.items) return
         items.push({ title: values.title, summary: values.summary, sourceIds: [] })
       } else {
-        items[index] = { ...items[index], title: values.title, summary: fields.claim === originalFields.claim && fields.content === originalFields.content ? items[index].summary : values.summary }
+        items[index] = { ...items[index], title: values.title, summary: sameSummary(fields, originalFields) ? items[index].summary : values.summary }
       }
     } else if (next.kind === 'delete') {
       items.splice(index, 1)
@@ -415,6 +417,7 @@ function OutlineWorkspace({ project, initial, slots, onAccessError, onProjectErr
           </header>
           {visibleSections.claim && <section className={styles.claim}><h3>핵심 주장</h3><p>{visibleSections.claim}</p></section>}
           <section className={styles.content}><h3>발표 내용</h3><p>{visibleSections.content || '입력한 발표 내용이 없어요'}</p></section>
+          {visibleSections.details && <section className={styles.content}><h3>자세한 설명</h3><p>{visibleSections.details}</p></section>}
           {Evidence && <Evidence projectId={project.id} outline={outline} item={selected} openRequest={evidenceRequest}
             disabled={busy || conflict || uncertain || Boolean(modal)} onSaved={onEvidenceSaved} onCompared={setLatest} onReloadOutline={reloadOutline}
             onAccessError={onAccessError} onDirtyChange={setEvidenceDirty} />}
