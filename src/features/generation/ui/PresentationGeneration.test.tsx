@@ -92,6 +92,22 @@ test('저장한 구성과 디자인으로 생성하고 완료되면 결과를 �
   expect(router.state.location.pathname).toBe(`/projects/${projectId}/slides`)
 })
 
+test('생성 창을 닫아도 작업을 취소하지 않고 다시 열면 서버 상태를 보여 준다', async () => {
+  vi.mocked(presentationGenerationApi.latest).mockResolvedValue(queued)
+  vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'running', progress: 25 })
+  const cancel = vi.spyOn(materialsApi, 'cancelJob')
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: '생성 진행 보기' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '발표자료를 만들고 있어요' }))
+  expect(await dialog.findByText('발표 구성과 근거를 슬라이드로 옮기고 있어요')).toBeTruthy()
+  expect(dialog.getByRole('progressbar', { name: '발표자료 생성 진행률' }).getAttribute('value')).toBe('25')
+  fireEvent.click(dialog.getByRole('button', { name: '창 닫기' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '생성 진행 보기' }))
+  expect(await screen.findByText('25%')).toBeTruthy()
+  expect(cancel).not.toHaveBeenCalled()
+})
+
 test('근거 자료가 없거나 디자인을 저장하지 않았으면 요청 전에 막고 이동할 화면을 알려 준다', async () => {
   vi.mocked(outlineApi.get).mockResolvedValue({ ...outline, items: outline.items.map((item) => ({ ...item, sourceRefs: [] })) })
   const create = vi.spyOn(presentationGenerationApi, 'create')

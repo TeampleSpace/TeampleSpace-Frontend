@@ -10,7 +10,6 @@ import { useSession } from '../../../entities/session/sessionContext.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { isAccessLoss, isGone, isUncertain } from '../../../entities/material/errors.ts'
 import type { Job } from '../../../entities/material/model.ts'
-import { JobProgress } from '../../../entities/material/JobProgress.tsx'
 import { outlineApi } from '../../outline/api.ts'
 import { designApi } from '../../design/api.ts'
 import type { DesignSettings } from '../../design/api.ts'
@@ -54,6 +53,29 @@ function blockerOf(items: number, deleted: boolean, sources: number, design: Des
   if (!sources) return { message: '발표 구성에 근거 자료를 하나 이상 연결해 주세요', page: 'outline' }
   if (sources > maxSources) return { message: `근거 자료는 ${maxSources}개까지 쓸 수 있어요. 발표 구성에서 연결한 자료를 줄여 주세요`, page: 'outline' }
   if (design.mode === 'unset') return { message: '디자인을 먼저 저장해 주세요', page: 'design' }
+}
+
+function PresentationProgress({ job }: { job: Job }) {
+  const state = job.cancelRequestedAt ? 'canceling' : job.status
+  const status = state === 'queued' ? '생성 순서를 기다리고 있어요'
+    : state === 'canceling' ? '취소 요청을 확인하고 있어요' : '발표 구성과 근거를 슬라이드로 옮기고 있어요'
+  const percent = state === 'running' && job.progress > 0 ? job.progress : undefined
+  return <div className={styles.progress} data-state={state}>
+    <div className={styles.storyboard} aria-hidden="true">
+      <div className={styles.sheet}>
+        <span className={styles.sheetTitle} />
+        <div className={styles.sheetColumns}>
+          <div className={styles.sheetText}><i /><i /><i /></div>
+          <div className={styles.sheetFigure}><i /><i /><i /></div>
+        </div>
+      </div>
+    </div>
+    <div className={styles.progressLabel}>
+      <p role="status">{status}</p>
+      {percent !== undefined && <span>{percent}%</span>}
+    </div>
+    {percent !== undefined && <progress value={percent} max={100} aria-label="발표자료 생성 진행률" />}
+  </div>
 }
 
 export default function PresentationGeneration(props: Props) {
@@ -291,12 +313,12 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
     <div className={`${styles.slot} ${succeeded ? styles.done : ''}`}>
       <Modal open={view === 'job' && Boolean(job)} size={showJob ? 'form' : 'dialog'}
         title={active ? '발표자료를 만들고 있어요' : succeeded ? '발표자료가 완성됐어요' : failed ? '발표자료를 완성하지 못했어요' : '생성을 취소했어요'}
-        description={active ? '발표 흐름에 맞게 내용을 배치하고 출처를 연결하고 있어요.' : succeeded ? '초안과 연결된 출처를 준비했어요.'
+        description={active ? undefined : succeeded ? '초안과 연결된 출처를 준비했어요.'
           : failed ? '자료와 설정은 그대로 남아 있어요.' : '취소한 초안은 저장되지 않았어요.'}
         onClose={() => setView(null)}
         footer={active ? <>
           <Button variant="secondary" disabled={Boolean(job?.cancelRequestedAt)} onClick={() => setView('cancel')}>생성 취소</Button>
-          <Button disabled>생성 중</Button>
+          <Button onClick={() => setView(null)}>창 닫기</Button>
         </> : succeeded ? <>
           <Button variant="secondary" onClick={() => goTo('outline')}>발표 구성으로</Button>
           <Button onClick={() => goTo('slides')}>생성 결과 보기</Button>
@@ -304,7 +326,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
           <Button disabled={!enabled} onClick={open}>다시 생성</Button>
           <Button variant="secondary" onClick={() => goTo('design')}>설정 확인</Button>
         </>}>
-        {showJob && active && job && <JobProgress job={job} label="발표자료 생성 진행률" />}
+        {showJob && active && job && <PresentationProgress job={job} />}
         {active && <p className={styles.note}>이 창을 닫아도 생성은 계속돼요.</p>}
         {succeeded && <p className={styles.note}>팀원과 함께 확인하고 수정할 수 있어요.</p>}
         {failed && <p>{job?.error?.message || '잠시 후 다시 시도해 주세요.'}</p>}
