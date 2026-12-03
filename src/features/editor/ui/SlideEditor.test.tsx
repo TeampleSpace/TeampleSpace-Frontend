@@ -366,3 +366,58 @@ test('Tab으로 옮겨 간 요소를 선택하고 Delete가 그 요소를 지운
   await waitFor(() => expect(live()).not.toContain(nextId))
   expect(live()).toContain(bodyId)
 })
+
+test('도형을 삽입하고 색상과 크기를 저장해 다시 열 수 있다', async () => {
+  const { server } = setup()
+  const session = open(server.fetchAs(userA))
+  mount(session)
+  await body()
+  fireEvent.click(screen.getByRole('button', { name: '타원 추가' }))
+  const width = await screen.findByRole('spinbutton', { name: /너비/ })
+  const selected = screen.getByRole('button', { name: '도형 타원', pressed: true })
+  const id = selected.getAttribute('data-element')!
+  const getShape = () => server.getDocument().slides.flatMap((slide) => slide.elements).find((el) => el.id === id)!
+  fireEvent.change(width, { target: { value: '0' } })
+  fireEvent.blur(width)
+  expect(getShape().geometry.width).toBe(200)
+  fireEvent.change(width, { target: { value: '310' } })
+  fireEvent.change(screen.getByRole('spinbutton', { name: /높이/ }), { target: { value: '80' } })
+  fireEvent.change(screen.getByLabelText('채우기 색상'), { target: { value: '#345678' } })
+  fireEvent.click(screen.getByLabelText('테두리 없음'))
+  await waitFor(() => expect(getShape()).toMatchObject({
+    content: { shape: 'ellipse' }, geometry: { width: 310, height: 80 }, style: { fill: '#345678', stroke: null },
+  }))
+  cleanup()
+  session.stop()
+  mount(open(server.fetchAs(userA)))
+  const reopened = await screen.findAllByRole('button', { name: '도형 타원' })
+  fireEvent.keyDown(reopened.find((button) => button.getAttribute('data-element') === id)!, { key: ' ' })
+  expect((screen.getByLabelText('채우기 색상') as HTMLInputElement).value).toBe('#345678')
+  expect((screen.getByRole('spinbutton', { name: /너비/ }) as HTMLInputElement).value).toBe('310')
+})
+
+test('빈 슬라이드에 사각형을 추가하고 서식 수정과 삽입을 차례로 되돌린다', async () => {
+  const snapshot = structuredClone(exampleSnapshot)
+  const blank = snapshot.presentation!.slides.find((entry) => entry.id === slideId)!
+  blank.elements = []
+  blank.elementIds = []
+  const server = createMockServer(snapshot)
+  const elements = () => server.getDocument().slides.find((entry) => entry.id === slideId)!.elements
+  mount(open(server.fetchAs(userA)))
+
+  fireEvent.click(await screen.findByRole('button', { name: '사각형 추가' }))
+  await screen.findByRole('button', { name: '도형 사각형', pressed: true })
+  const original = structuredClone(elements()[0])
+  fireEvent.change(screen.getByLabelText('채우기 색상'), { target: { value: '#cc9966' } })
+  await waitFor(() => expect(elements()[0].style).toMatchObject({ fill: '#cc9966' }))
+  function undo() {
+    fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  }
+  undo()
+  await waitFor(() => expect(elements()[0].style).toEqual(original.style))
+  undo()
+  await waitFor(() => expect(elements()).toHaveLength(0))
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true })
+  await waitFor(() => expect(elements()).toHaveLength(1))
+  expect(elements()[0]).toMatchObject({ content: original.content, geometry: original.geometry, style: original.style })
+})
