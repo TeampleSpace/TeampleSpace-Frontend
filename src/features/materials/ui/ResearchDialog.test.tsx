@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { TransportError } from '../../../shared/api/client.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
-import { researchApi } from '../../../entities/material/research.ts'
+import { parseResearchResult, researchApi } from '../../../entities/material/research.ts'
 import type { ResearchResult } from '../../../entities/material/research.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import type { Project } from '../../../entities/project/model.ts'
@@ -28,6 +28,20 @@ function mount() {
   render(<ResearchDialog project={project} {...props} />)
   return props
 }
+
+test('긴 원문을 수정하거나 정리한 조사 결과는 유니코드 문자 수로 확인한다', () => {
+  const body = '🍀'.repeat(100000)
+  const topic = '🍀'.repeat(200)
+  const long = { ...result, topic, markdown: body, sources: [{ title: topic, url: 'https://example.com' }] }
+  const job = { ...queued, status: 'succeeded' as const, resultRef: long }
+  for (const operation of ['organize', 'revise'] as const) {
+    const saved = { ...job, research: { topic, operation } }
+    expect(parseResearchResult(saved).success).toBe(true)
+    expect(parseResearchResult({ ...saved, resultRef: { ...long, markdown: body + '가' } }).success).toBe(false)
+  }
+  expect(parseResearchResult({ ...job, research: { topic, operation: 'append' } }).success).toBe(false)
+  expect(parseResearchResult({ ...job, resultRef: { ...long, markdown: '🍀'.repeat(8000) } }).success).toBe(true)
+})
 
 test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결과를 출처와 함께 메모로 추가한다', async () => {
   const start = vi.spyOn(researchApi, 'start').mockRejectedValueOnce(new TransportError('network')).mockResolvedValueOnce(queued)

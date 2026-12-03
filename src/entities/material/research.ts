@@ -4,13 +4,25 @@ import { api } from '../session/api.ts'
 import type { Job } from './model.ts'
 import { jobSchema, materialSchema } from './model.ts'
 
+function limitedText(max: number) {
+  return z.string().min(1).refine(value => value.length <= max || Array.from(value).length <= max)
+}
+
 // 백엔드 계약 stage-2.schema.json의 MaterialResearchResult
-export const researchResultSchema = z.object({
+const researchResultSchema = z.object({
   type: z.literal('material_research'),
-  topic: z.string().min(1).max(200),
-  markdown: z.string().min(1).max(8000),
-  sources: z.array(z.object({ title: z.string().min(1).max(200), url: z.string().regex(/^https?:\/\//).max(2000) })).min(1).max(10),
+  topic: limitedText(200),
+  markdown: limitedText(8000),
+  sources: z.array(z.object({ title: limitedText(200), url: z.string().regex(/^https?:\/\//).max(2000) })).min(1).max(10),
 })
+const editedResultSchema = researchResultSchema.extend({ markdown: limitedText(100000) })
+
+export function parseResearchResult(job: Job) {
+  const operation = job.research?.operation
+  const schema = operation === 'revise' || operation === 'organize' ? editedResultSchema : researchResultSchema
+  return schema.safeParse(job.resultRef)
+}
+
 export type ResearchResult = z.infer<typeof researchResultSchema>
 export const topicMax = 200
 

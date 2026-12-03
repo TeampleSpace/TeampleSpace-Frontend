@@ -9,7 +9,7 @@ import { materialsApi } from '../../../entities/material/api.ts'
 import { isAccessLoss, isUncertain } from '../../../entities/material/errors.ts'
 import { limits } from '../../../entities/material/model.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
-import { researchApi, researchResultSchema, researchTopic, topicMax } from '../../../entities/material/research.ts'
+import { parseResearchResult, researchApi, researchTopic, topicMax } from '../../../entities/material/research.ts'
 import type { ResearchOperation, ResearchTarget } from '../../../entities/material/research.ts'
 import Markdown from './Markdown.tsx'
 import styles from './Materials.module.css'
@@ -40,7 +40,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
   const targetId = initialJob ? initialJob.research?.materialId : material?.id
   const targetTitle = initialJob ? initialJob.research?.materialTitle : material?.title
   const targeted = operation !== 'new'
-  const parsed = job?.status === 'succeeded' ? researchResultSchema.safeParse(job.resultRef) : undefined
+  const parsed = job?.status === 'succeeded' ? parseResearchResult(job) : undefined
   const result = parsed?.success ? parsed.data : undefined
   const dirty = !job && !!topic.trim()
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
