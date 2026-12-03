@@ -17,7 +17,7 @@ let listener: ProjectListener = {}
 function listen() {
   vi.mocked(subscribeProjectEvents).mockImplementation((_projectId, next) => { listener = next; return () => {} })
 }
-const send = (viewers: { userId: string; tab: string }[]) =>
+const send = (viewers: { userId: string; tab: string; slideId?: string }[]) =>
   listener.onMessage?.({ event: 'viewers.updated', data: JSON.stringify({ projectId: 'p1', viewers }) })
 
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks() })
@@ -68,4 +68,21 @@ describe('프로젝트 탭 접속 현황', () => {
     expect(seqs.length).toBeGreaterThan(1)
     expect([...seqs].sort((a, b) => a - b)).toEqual(seqs)
   })
+})
+
+it('슬라이드를 옮기면 새 페이지를 알리고 팀원의 페이지와 탭 이동을 반영한다', async () => {
+  vi.mocked(api.request).mockResolvedValue(undefined)
+  vi.mocked(allMembers).mockResolvedValue([{ userId: 'u2', name: '박팀원', role: 'member', membershipVersion: 1, isOwner: false }])
+  listen()
+  const { result, rerender, unmount } = renderHook(({ id }) => useProjectViewers('p1', 'slides', id), { initialProps: { id: 's1' } })
+  const latestBody = () => vi.mocked(api.request).mock.lastCall?.[2]?.body
+  expect(latestBody()).toMatchObject({ tab: 'slides', slideId: 's1' })
+  rerender({ id: 's2' })
+  expect(latestBody()).toMatchObject({ tab: 'slides', slideId: 's2' })
+  act(() => send([{ userId: 'u2', tab: 'slides', slideId: 's1' }]))
+  await waitFor(() => expect(result.current[0]).toMatchObject({ name: '박팀원', slideId: 's1' }))
+  act(() => send([{ userId: 'u2', tab: 'outline' }]))
+  expect(result.current[0]?.slideId).toBeUndefined()
+  unmount()
+  await waitFor(() => expect(latestBody()).toMatchObject({ tab: null }))
 })
