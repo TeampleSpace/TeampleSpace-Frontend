@@ -297,7 +297,7 @@ test('팀 메모는 댓글처럼 남기고 다른 팀원의 메모를 새로고�
   mock.commentAs(id, member, '12쪽 표를 2장에 넣어요')
   mount()
   expect(await screen.findByText('예전에 함께 쓰던 메모')).toBeTruthy()
-  expect(screen.getByText(/이전 팀 메모/)).toBeTruthy()
+  expect(screen.getByText(/자료 메모/)).toBeTruthy()
   expect(await screen.findByText('12쪽 표를 2장에 넣어요')).toBeTruthy()
   const input = screen.getByLabelText('메모 남기기') as HTMLTextAreaElement
   fireEvent.change(input, { target: { value: '  출처도 같이 적을게요  ' } })

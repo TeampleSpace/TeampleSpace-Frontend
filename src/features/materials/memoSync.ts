@@ -13,7 +13,7 @@ export const remote = Symbol('remote')
 const compactAfter = 200
 const retryDelaysMs = [1000, 3000, 10000]
 
-const listSchema = z.object({ updates: z.array(z.object({ seq: z.number().int(), data: z.string() })), hasMore: z.boolean() })
+export const memoUpdatesSchema = z.object({ updates: z.array(z.object({ seq: z.number().int(), data: z.string() })), hasMore: z.boolean() })
 const createdSchema = z.object({ seq: z.number().int() })
 const updatedSchema = z.object({ materialId: z.string(), seq: z.number().int(), data: z.string() })
 const awarenessSchema = z.object({ materialId: z.string(), data: z.string() })
@@ -76,7 +76,7 @@ export function startMemoSync(options: {
       do {
         reloadAgain = false
         for (;;) {
-          const page = await api.request(`${path}?after=${lastSeq}`, listSchema, { timeoutMs: 15000 })
+          const page = await api.request(`${path}?after=${lastSeq}`, memoUpdatesSchema, { timeoutMs: 15000 })
           if (stopped) return
           for (const update of page.updates) apply(update.seq, update.data)
           if (!page.hasMore) break

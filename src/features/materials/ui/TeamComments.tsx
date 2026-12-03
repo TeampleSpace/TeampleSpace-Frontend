@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import Markdown from './Markdown.tsx'
+import { subscribeProjectEvents } from '../../presence/projectEvents.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { Field } from '../../../shared/ui/Field.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
@@ -21,8 +23,8 @@ function merge(current: MaterialComment[] | undefined, incoming: MaterialComment
 }
 
 // 자료에 팀원이 짧게 남기는 메모. 예전에 함께 쓰던 팀 메모가 있으면 맨 위에 보여 준다
-export function TeamComments({ materialId, onDirtyChange, onError }: {
-  materialId: string; onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
+export function TeamComments({ materialId, researchProjectId, noteRevision, onDirtyChange, onError }: {
+  materialId: string; researchProjectId?: string; noteRevision?: number; onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
 }) {
   const { user } = useSession()
   const [items, setItems] = useState<MaterialComment[]>()
@@ -66,7 +68,20 @@ export function TeamComments({ materialId, onDirtyChange, onError }: {
       })
       .catch((reason) => { if (!controller.signal.aborted) { setLoadError(reason); onError(reason) } })
     return () => controller.abort()
-  }, [materialId, revision, onError])
+  }, [materialId, revision, noteRevision, onError])
+
+  useEffect(() => {
+    if (!researchProjectId) return
+    return subscribeProjectEvents(researchProjectId, {
+      onOpen: () => setRevision(value => value + 1),
+      onMessage: event => {
+        if (event.event !== 'material.note.updated') return
+        try {
+          if (JSON.parse(event.data)?.resourceId === materialId) setRevision(value => value + 1)
+        } catch { return }
+      },
+    })
+  }, [researchProjectId, materialId])
 
   // 다 읽은 상태면 처음부터 다시 읽어 서버 목록으로 바꾼다
   const refresh = useEffectEvent(async () => {
@@ -153,8 +168,8 @@ export function TeamComments({ materialId, onDirtyChange, onError }: {
   return <section className={styles.note} aria-label="팀 메모">
     <h3 className={styles.sectionTitle}>팀 메모</h3>
     {legacy && <div className={styles.comment}>
-      <p className={styles.noteAuthor}>이전 팀 메모{legacy.updatedByName ? ` · ${legacy.updatedByName}` : ''}{legacy.updatedAt ? ` · ${formatWhen(legacy.updatedAt)}` : ''}</p>
-      <p className={styles.plain}>{legacy.markdown}</p>
+      <p className={styles.noteAuthor}>자료 메모{legacy.updatedByName ? ` · ${legacy.updatedByName}` : ''}{legacy.updatedAt ? ` · ${formatWhen(legacy.updatedAt)}` : ''}</p>
+      <Markdown>{legacy.markdown}</Markdown>
     </div>}
     {items.length > 0 && <ul className={styles.comments} aria-label="남긴 메모">
       {items.map((item) => <li key={item.id} className={styles.comment}>

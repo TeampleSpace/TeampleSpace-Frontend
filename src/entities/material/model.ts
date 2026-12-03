@@ -21,6 +21,10 @@ export const jobSchema = z.object({
   progress: z.number().int().min(0).max(100),
   targetType: z.string().optional(), targetId: z.string().optional(), attempt: z.number().int().min(0).optional(),
   inputVersions: z.record(z.string(), z.unknown()).optional(),
+  research: z.object({
+    topic: z.string(), operation: z.enum(['new', 'append', 'revise', 'organize']),
+    materialKind: materialKindSchema.optional(), materialId: z.string().optional(), materialTitle: z.string().optional(), appliedMaterialId: z.string().optional(),
+  }).optional(),
   resultRef: z.record(z.string(), z.unknown()).nullable().optional(),
   error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean().optional() }).nullable().optional(),
   cancelRequestedAt: z.string().nullable().optional(),

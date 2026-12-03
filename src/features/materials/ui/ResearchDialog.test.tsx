@@ -7,6 +7,7 @@ import { researchApi, researchMarkdown } from '../../../entities/material/resear
 import type { ResearchResult } from '../../../entities/material/research.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import type { Project } from '../../../entities/project/model.ts'
+import { ResearchHistory } from './ResearchHistory.tsx'
 import { ResearchDialog } from './ResearchDialog.tsx'
 
 const date = '2026-11-26T00:00:00Z'
@@ -32,7 +33,7 @@ test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결�
   const start = vi.spyOn(researchApi, 'start').mockRejectedValueOnce(new TransportError('network')).mockResolvedValueOnce(queued)
   vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'succeeded', resultRef: result })
   const created = { id: 'memo' } as Material
-  const createMemo = vi.spyOn(materialsApi, 'createMemo').mockResolvedValue({ material: created, job: null })
+  const apply = vi.spyOn(researchApi, 'apply').mockResolvedValue({ material: created })
   const props = mount()
 
   fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '  대학생 AI 활용 ' } })
@@ -49,10 +50,10 @@ test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결�
   expect((screen.getByLabelText('자료 이름') as HTMLInputElement).value).toBe('대학생 AI 활용')
   fireEvent.click(screen.getByRole('button', { name: '자료로 추가' }))
   await vi.waitFor(() => expect(props.onDone).toHaveBeenCalledWith(created))
-  expect(createMemo).toHaveBeenCalledWith('project', { title: '대학생 AI 활용', markdown: researchMarkdown(result), createdFrom: 'research' }, expect.any(String))
+  expect(apply).toHaveBeenCalledWith('project', 'job', { title: '대학생 AI 활용' })
 })
 
-test('조사가 실패해도 주제를 남기고 다시 조사하며 결과를 두고 닫으면 확인한다', async () => {
+test('조사가 실패해도 주제를 남기고 다시 조사하며 결과가 나오면 창을 닫아도 된다', async () => {
   vi.spyOn(researchApi, 'start').mockResolvedValue(queued)
   vi.spyOn(materialsApi, 'job').mockResolvedValueOnce({ ...queued, status: 'failed',
     error: { code: 'JOB_RESEARCH_INVALID_RESULT', message: '조사 결과에서 확인된 출처를 찾지 못했어요.' } })
@@ -65,10 +66,7 @@ test('조사가 실패해도 주제를 남기고 다시 조사하며 결과를 �
   await screen.findByText('과제 조사에 많이 쓴다 [1]', {}, { timeout: 3000 })
 
   fireEvent.click(screen.getByRole('button', { name: '닫기' }))
-  expect(screen.getByText('조사 결과를 저장하지 않고 닫을까요?')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: '계속 보기' }))
-  expect(props.onClose).not.toHaveBeenCalled()
-  expect(screen.getByText('과제 조사에 많이 쓴다 [1]')).toBeTruthy()
+  expect(props.onClose).toHaveBeenCalledOnce()
 })
 
 test('주제를 바꾸면 새 키로 보내고 취소 전에 끝난 조사는 결과를 보여 준다', async () => {
@@ -91,4 +89,41 @@ test('주제를 바꾸면 새 키로 보내고 취소 전에 끝난 조사는 �
 test('출처 제목의 대괄호를 이스케이프해 메모 본문에 출처 목록을 남긴다', () => {
   expect(researchMarkdown(result)).toContain('1. [이용 조사 \\[2026\\]](<https://example.com/survey>)')
   expect(researchMarkdown(result)).toContain('## 출처')
+})
+
+test('진행 중인 창을 닫아도 조사 취소를 보내지 않는다', async () => {
+  vi.spyOn(researchApi, 'start').mockResolvedValue(queued)
+  const cancel = vi.spyOn(materialsApi, 'cancelJob')
+  const props = mount()
+  fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '연결 리스트' } })
+  fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
+  fireEvent.click(await screen.findByRole('button', { name: '창 닫기' }))
+  expect(props.onClose).toHaveBeenCalledOnce()
+  expect(cancel).not.toHaveBeenCalled()
+  expect(props.onDirtyChange).toHaveBeenLastCalledWith(false)
+})
+
+test('현황에서 다른 팀원이 시작한 자료 수정 결과를 다시 열고 같은 작업에 반영한다', async () => {
+  const done: Job = { ...queued, status: 'succeeded', resultRef: result,
+    research: { topic: result.topic, materialId: 'link', materialKind: 'link', materialTitle: '기존 글', operation: 'revise' } }
+  vi.spyOn(researchApi, 'list').mockResolvedValue({ items: [done], nextCursor: null })
+  const open = vi.fn()
+  const view = render(<ResearchHistory projectId={project.id} onOpen={open} onClose={vi.fn()} onError={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: /대학생 AI 활용/ }))
+  expect(open).toHaveBeenCalledWith(done)
+  view.unmount()
+  const apply = vi.spyOn(researchApi, 'apply').mockResolvedValue({ material: { id: 'link' } as Material })
+  render(<ResearchDialog project={project} initialJob={done} onDone={vi.fn()} onClose={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: '기존 자료에 반영' }))
+  await vi.waitFor(() => expect(apply).toHaveBeenCalledWith(project.id, 'job', {}))
+})
+
+test('선택 자료와 정리 방식을 조사 요청에 함께 보낸다', async () => {
+  const start = vi.spyOn(researchApi, 'start').mockResolvedValue(queued)
+  render(<ResearchDialog project={project} material={{ id: 'm1', title: '스택' } as Material} initialOperation="append"
+    onDone={vi.fn()} onClose={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText('조사 결과 사용 방법'), { target: { value: 'organize' } })
+  fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '연산 순서' } })
+  fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
+  await vi.waitFor(() => expect(start).toHaveBeenCalledWith(project.id, '연산 순서', expect.any(String), { materialId: 'm1', operation: 'organize' }))
 })

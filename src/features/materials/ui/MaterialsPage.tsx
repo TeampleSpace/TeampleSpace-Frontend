@@ -17,6 +17,7 @@ import { MaterialDetail } from './MaterialDetail.tsx'
 import type { ManageAction } from './MaterialDetail.tsx'
 import { MaterialCreateDialog } from './MaterialCreateDialog.tsx'
 import type { InputType } from './MaterialCreateDialog.tsx'
+import { ResearchHistory } from './ResearchHistory.tsx'
 import { ResearchDialog } from './ResearchDialog.tsx'
 import { MaterialDialogs } from './MaterialDialogs.tsx'
 import { TeamComments } from './TeamComments.tsx'
@@ -24,7 +25,7 @@ import { MemoPad } from './MemoPad.tsx'
 import { MaterialJob } from './MaterialJob.tsx'
 import { MaterialAiSummary } from './MaterialAiSummary.tsx'
 import { formatWhen, kindLine, materialTabSchema, statusLabel, tabLabels } from '../../../entities/material/model.ts'
-import type { Material, MaterialList, MaterialSummary, MaterialTab } from '../../../entities/material/model.ts'
+import type { Job, Material, MaterialList, MaterialSummary, MaterialTab } from '../../../entities/material/model.ts'
 import styles from './Materials.module.css'
 
 // 프로젝트를 확인한 뒤 자료 화면을 연다. 접근 권한이 사라지면 기존 내용을 가린다
@@ -99,7 +100,8 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const [create, setCreate] = useState<{ type: InputType; edit?: { material: Material; markdown: string } } | null>(null)
   const [createDirty, setCreateDirty] = useState(false)
   // AI 자료 조사 창. 작성 중 보호는 자료 추가 창과 같은 값을 쓴다
-  const [researching, setResearching] = useState(false)
+  const [researching, setResearching] = useState<{ material?: Material; edit?: boolean; job?: Job } | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const researchEnabled = useSession().capabilities?.featureFlags.materialResearch === true
   // 원문을 보고 있는 자료
   const [viewingId, setViewingId] = useState<string | null>(null)
@@ -294,16 +296,23 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   }
 
   const add = (type: InputType) => setCreate({ type })
+  const researchActions = researchEnabled && <>
+    <Button variant="secondary" onClick={() => setHistoryOpen(true)}>자료조사 현황</Button>
+    <Button variant="secondary" onClick={() => setResearching({ material: visible?.status === 'ready' ? visible : undefined })}>AI 자료 조사</Button>
+  </>
   const heading = <div className={styles.heading}>
     <div className={styles.headingTitle}><h1>자료</h1><p>팀 자료를 추가하고 원문을 확인하세요.</p></div>
     <div className={styles.actions}>
-      {researchEnabled && <Button variant="secondary" onClick={() => setResearching(true)}>AI 자료 조사</Button>}
+      {researchActions}
       <Button variant="secondary" onClick={() => add('file')}>자료 추가</Button>
     </div>
   </div>
   const overlays = <>
-    {researching && <ResearchDialog project={project} onClose={() => { setResearching(false); setCreateDirty(false) }}
-      onDone={(material) => { setResearching(false); created(material) }} onDirtyChange={setCreateDirty} onError={onError} />}
+    {historyOpen && <ResearchHistory projectId={project.id} onClose={() => setHistoryOpen(false)} onError={onError}
+      onOpen={job => { setHistoryOpen(false); setResearching({ job }) }} />}
+    {researching && <ResearchDialog project={project} material={researching.material} initialJob={researching.job}
+      initialOperation={researching.edit ? 'append' : 'new'} onClose={() => { setResearching(null); setCreateDirty(false) }}
+      onDone={(material) => { setResearching(null); created(material) }} onDirtyChange={setCreateDirty} onError={onError} />}
     {create && <MaterialCreateDialog key={create.edit?.material.id ?? 'new'} project={project} initial={create.type} edit={create.edit}
       onClose={() => { setCreate(null); setCreateDirty(false) }} onDone={created} onAdded={() => setListRevision((value) => value + 1)} onDirtyChange={setCreateDirty} onError={onError} />}
     <UnsavedGuard dirty={noteDirty || memoDirty || createDirty} when={blocks} />
@@ -327,7 +336,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
       <section className={styles.type}><h2>직접 쓴 메모</h2><p>회의 내용이나 아이디어를 마크다운으로 적으세요.</p><Button variant="secondary" onClick={() => add('memo')}>메모 작성</Button></section>
     </div>
     {researchEnabled && <div className={styles.actions}><p className={styles.hint}>주제만 정했다면 AI로 관련 자료를 찾아 출처와 함께 정리할 수 있어요.</p>
-      <Button variant="secondary" onClick={() => setResearching(true)}>AI 자료 조사</Button></div>}
+      {researchActions}</div>}
     <p className={styles.hint}>추가한 자료는 프로젝트 팀원과 공유돼요.</p>
   </div>{overlays}</>
 
@@ -363,7 +372,10 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
       <div className={styles.detail}>
         {visible && <MaterialDetail material={visible} retrying={retry.busy} retryError={retry.error}
           onRetry={() => void reprocess()} onManage={setView} onPasteMemo={() => add('memo')}
-          actions={visible.kind !== 'memo' && visible.status === 'ready' && visible.currentRevision ? <Button variant="secondary" onClick={() => setViewingId(visible.id)}>원문 보기</Button> : undefined}
+          actions={<>
+            {researchEnabled && visible.status === 'ready' && <Button variant="secondary" onClick={() => setResearching({ material: visible, edit: true })}>이 자료에 AI 조사</Button>}
+            {visible.kind !== 'memo' && visible.status === 'ready' && visible.currentRevision ? <Button variant="secondary" onClick={() => setViewingId(visible.id)}>원문 보기</Button> : undefined}
+          </>}
           jobControls={<MaterialJob key={visible.job?.id ?? visible.id} material={visible} onChanged={apply} onError={onError} />}
           summary={visible.status === 'ready' && visible.currentRevision && <>
             {/* 메모 자료는 본문을 바로 보여 주고 고친다. AI 요약은 그 아래에 둔다 */}
@@ -371,7 +383,8 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
             {/* 링크는 본문을 못 읽는 경우가 많아 AI 요약을 두지 않는다 */}
             {visible.kind !== 'link' && <MaterialAiSummary key={visible.currentRevision.id} material={visible} onChanged={apply} onError={onError} onGone={summaryGone} />}
           </>}>
-          <TeamComments key={visible.id} materialId={visible.id} onDirtyChange={setNoteDirty} onError={onError} />
+          <TeamComments key={visible.id} materialId={visible.id} noteRevision={detailRevision} researchProjectId={researchEnabled && visible.kind !== 'memo' ? project.id : undefined}
+            onDirtyChange={setNoteDirty} onError={onError} />
         </MaterialDetail>}
         {!visible && selectedId && gone && <div className={styles.guidance}>
           <p>{detailError?.reason instanceof ApiError && detailError.reason.code === 'MATERIAL_DELETED' ? '삭제된 자료예요' : '자료를 찾을 수 없어요'}</p>
