@@ -95,7 +95,7 @@ jobs:
         run: |
           docker compose up -d --wait
           ./gradlew bootJar
-      - name: 두 계정의 슬라이드 위치 확인
+      - name: 두 계정의 프로젝트 화면 확인
         env:
           FRONTEND_ORIGIN: http://127.0.0.1:5173
           BACKEND_ORIGIN: http://127.0.0.1:8080
@@ -114,7 +114,9 @@ jobs:
           npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/viewers-web.log" 2>&1 &
           curl -fsS --retry 60 --retry-connrefused --retry-delay 1 "$BACKEND_ORIGIN/v1/capabilities" -o /dev/null
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$FRONTEND_ORIGIN/v1/capabilities" -o /dev/null
-          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-slide-viewers.py
+          for check in scripts/check-*.py; do
+            "$RUNNER_TEMP/viewers-venv/bin/python" "$check"
+          done
       - name: 실행 오류 확인
         if: failure()
         run: |
