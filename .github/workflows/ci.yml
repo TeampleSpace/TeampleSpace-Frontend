@@ -44,6 +44,8 @@ jobs:
   # 계약 복사본이 명시한 백엔드 커밋의 계약과 같은지 확인한다
   # 실패하면 contracts 폴더를 다시 복사해야 한다는 뜻이다
   contracts:
+    outputs:
+      backend_ref: ${{ steps.contract.outputs.ref }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -62,3 +64,59 @@ jobs:
           ref: ${{ steps.contract.outputs.ref }}
           path: backend
       - run: BACKEND_DIR=backend BACKEND_REF=HEAD bash scripts/check-contracts.sh
+
+  slide-viewers:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: TeampleSpace/TeampleSpace-Backend
+          ref: ${{ needs.contracts.outputs.backend_ref }}
+          path: backend
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      - name: 브라우저 테스트 도구 준비
+        run: |
+          python3 -m venv "$RUNNER_TEMP/viewers-venv"
+          "$RUNNER_TEMP/viewers-venv/bin/pip" install playwright==1.55.0 aiosmtpd==1.4.6
+      - name: MySQL과 백엔드 준비
+        working-directory: backend
+        run: |
+          docker compose up -d --wait
+          ./gradlew bootJar
+      - name: 두 계정의 슬라이드 위치 확인
+        env:
+          FRONTEND_ORIGIN: http://127.0.0.1:5173
+          BACKEND_ORIGIN: http://127.0.0.1:8080
+          API_PROXY_TARGET: http://127.0.0.1:8080
+          AUTH_SECURE_COOKIE: 'false'
+          AUTH_SECRET: ci-slide-viewers-local-test-only-2026
+          SPRING_MAIL_HOST: 127.0.0.1
+          SPRING_MAIL_PORT: 1025
+          MAIL_FROM: slides@example.test
+          TERMS_VERSION: ci-slide-viewers
+          PRIVACY_VERSION: ci-slide-viewers
+          TERMS_URL: http://127.0.0.1:5173/legal/terms
+          PRIVACY_URL: http://127.0.0.1:5173/legal/privacy
+        run: |
+          java -jar backend/build/libs/*-SNAPSHOT.jar --teamplespace.editor.sample-presentation-enabled=true > "$RUNNER_TEMP/viewers-api.log" 2>&1 &
+          npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/viewers-web.log" 2>&1 &
+          curl -fsS --retry 60 --retry-connrefused --retry-delay 1 "$BACKEND_ORIGIN/v1/capabilities" -o /dev/null
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$FRONTEND_ORIGIN/v1/capabilities" -o /dev/null
+          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-slide-viewers.py
+      - name: 실행 오류 확인
+        if: failure()
+        run: |
+          tail -100 "$RUNNER_TEMP/viewers-api.log" || true
+          tail -50 "$RUNNER_TEMP/viewers-web.log" || true

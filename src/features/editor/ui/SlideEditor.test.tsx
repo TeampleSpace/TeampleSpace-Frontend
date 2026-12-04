@@ -245,6 +245,25 @@ test('보내지 못한 입력이 있으면 편집 화면을 떠나기 전에 확
   expect(screen.queryByText('다른 화면')).toBeNull()
 })
 
+test('기본 주소의 첫 페이지를 알리고 팀원 이름을 해당 페이지 아래에 표시한다', async () => {
+  const { server } = setup()
+  const session = open(server.fetchAs(userA))
+  const onViewSlide = vi.fn()
+  function Page() {
+    const { slideId: id } = useParams()
+    return <SlideEditor projectId={projectId} projectName="팀 과제" session={session} slideId={id} onViewSlide={onViewSlide}
+      slideViewers={[{ userId: userB, name: '팀원 하나', color: '#1971c2', slideId }]} />
+  }
+  const router = createMemoryRouter([{ path: '/projects/:projectId/slides/:slideId?', element: <Page /> }],
+    { initialEntries: [`/projects/${projectId}/slides`] })
+  render(<RouterProvider router={router} />)
+  const badge = await screen.findByLabelText('팀원 하나, 2페이지 보는 중')
+  expect(badge.parentElement?.querySelector('a')?.getAttribute('href')).toBe(`/projects/${projectId}/slides/${slideId}`)
+  expect(onViewSlide).toHaveBeenLastCalledWith(exampleSnapshot.presentation!.slideIds[0])
+  fireEvent.click(badge.parentElement!.querySelector('a')!)
+  await waitFor(() => expect(onViewSlide).toHaveBeenLastCalledWith(slideId))
+})
+
 test('아직 문서가 없으면 안내하고 개발 서버에서는 예제 문서를 만들 수 있다', async () => {
   const fetchImpl: typeof fetch = (input) =>
     Promise.resolve(
