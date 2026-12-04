@@ -171,3 +171,5 @@
 .fileList li[data-state='added'] > span:last-child { color: var(--color-primary); }
 .fileList li[data-state='failed'] > span:last-child { color: var(--color-danger); }
 .fileList li[data-state='current'] > span:last-child { color: var(--color-primary); font-weight: 600; }
+
+.sourceImage { display: block; max-width: 100%; max-height: 55dvh; margin: 1rem auto; object-fit: contain; }
