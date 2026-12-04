@@ -3,9 +3,9 @@ import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { projectsApi } from '../entities/project/api.ts'
 import type { Project } from '../entities/project/model.ts'
 import { Button } from '../shared/ui/Button.tsx'
-import type { CurrentProject } from '../shared/lib/shellContext.ts'
+import type { CurrentProject, ViewedSlide } from '../shared/lib/shellContext.ts'
 import { RequestBanner } from '../features/requests/ui/RequestBanner.tsx'
-import { tabLabels, tabOf, useProjectViewers } from '../features/presence/viewers.ts'
+import { colorOf, tabLabels, tabOf, useProjectViewers } from '../features/presence/viewers.ts'
 import { ProjectViewers, TabViewers } from '../features/presence/ProjectViewers.tsx'
 import styles from './AppShell.module.css'
 
@@ -48,7 +48,11 @@ export default function AppShell() {
     setMenuOpened(false)
     requestAnimationFrame(() => document.getElementById('app-menu-open')?.focus())
   }
-  const viewers = useProjectViewers(match?.params.projectId, tabOf(location.pathname))
+  const [viewedSlide, setViewedSlide] = useState<ViewedSlide>(null)
+  const activeSlideId = editor && viewedSlide?.projectId === editor.params.projectId ? viewedSlide?.slideId : undefined
+  const viewers = useProjectViewers(match?.params.projectId, tabOf(location.pathname), activeSlideId)
+  const slideViewers = viewers.flatMap(({ userId, name, tab, slideId }) =>
+    tab === 'slides' && slideId ? [{ userId, name, slideId, color: colorOf(userId) }] : [])
   const account = useMatch('/account/*')
   const billingReturn = useMatch('/billing/return')
   const showingProjects = !account && !billingReturn
@@ -154,7 +158,7 @@ export default function AppShell() {
       {!narrow && collapsed && <button type="button" className={styles.unfold} aria-label="메뉴 펼치기" id="app-sidebar-open" aria-controls="app-sidebar" aria-expanded="false" onClick={() => toggle(false)}><span aria-hidden="true" /></button>}
       <ProjectViewers viewers={viewers} />
       {match?.params.projectId && <RequestBanner key={match.params.projectId} projectId={match.params.projectId} />}
-      <Outlet context={{ setCurrentProject }} />
+      <Outlet context={{ setCurrentProject, setViewedSlide, slideViewers }} />
     </div>
   </div>
 }

@@ -20,7 +20,10 @@ export default function SlidesRoute() {
 }
 
 function ProjectSlides({ projectId, slideId }: { projectId: string; slideId?: string }) {
-  const { setCurrentProject } = useShell()
+  const { setCurrentProject, setViewedSlide, slideViewers } = useShell()
+  const showPage = useCallback((id?: string) => {
+    setViewedSlide(id ? { projectId, slideId: id } : null)
+  }, [projectId, setViewedSlide])
   const { setUser, capabilities } = useSession()
   const [project, setProject] = useState<Project | null>(null)
   const [error, setError] = useState<unknown>()
@@ -71,7 +74,7 @@ function ProjectSlides({ projectId, slideId }: { projectId: string; slideId?: st
   // 생성이 끝나 문서가 생겨도 완료 안내가 이어서 보이도록 생성 모달은 편집기 바깥에 둔다
   return <PresentationGeneration projectId={projectId} projectName={project.name} onCompleted={session.refresh}>
     {(generate) => <SlideEditor projectId={projectId} projectName={project.name} session={session} slideId={slideId}
-      generate={generate}
+      slideViewers={slideViewers} onViewSlide={showPage} generate={generate}
       aiRevision={capabilities?.featureFlags.aiRevision === true}
       // 개발 서버에서 AI 없이 편집을 확인하는 용도다
       onCreateSample={import.meta.env.DEV ? async () => {
