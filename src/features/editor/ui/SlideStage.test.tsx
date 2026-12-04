@@ -82,3 +82,30 @@ test('폭이 홀수인 요소도 가운데에 맞춘 소수 좌표 그대로 저
   fireEvent.pointerUp(hit, { pointerId: 1 })
   expect(save.mock.calls[0][1].geometry.x).toBe(539.5)
 })
+
+test('회전하고 축소한 박스에서 반경을 끌어 미리 보고 한 번 저장한다', () => {
+  const shape = slide.elements.find((element) => element.type === 'shape')!
+  const box = { ...shape, content: { shape: 'rect' as const }, style: { ...shape.style, cornerRadius: 8 },
+    geometry: { ...shape.geometry, width: 160, height: 80, rotation: 90 } }
+  const onChange = vi.fn()
+  const onCommit = vi.fn()
+  const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [box] }} scale={0.5}
+    selectedId={box.id} locked={() => false} onSelect={vi.fn()} onEditingChange={vi.fn()}
+    onChange={onChange} onCommit={onCommit} />)
+  const handle = view.getByRole('slider', { name: '모서리 반경 조절' })
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, clientX: 50 }
+  fireEvent.pointerDown(handle, { ...pointer, clientY: 40 })
+  fireEvent.pointerMove(handle, { ...pointer, clientY: 50 })
+  expect(view.container.querySelector('rect')?.getAttribute('rx')).toBe('28')
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.pointerUp(handle, { ...pointer, clientY: 50 })
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(box.id, { style: { ...box.style, cornerRadius: 28 } })
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(box.id)
+  fireEvent.pointerDown(handle, { ...pointer, clientY: 40 })
+  fireEvent.pointerMove(handle, { ...pointer, clientY: 60 })
+  fireEvent.pointerCancel(handle, pointer)
+  expect(view.container.querySelector('rect')?.getAttribute('rx')).toBe('8')
+  expect(onChange).toHaveBeenCalledTimes(1)
+  fireEvent.keyDown(handle, { key: 'End' })
+  expect(onChange).toHaveBeenLastCalledWith(box.id, { style: { ...box.style, cornerRadius: 40 } })
+})

@@ -424,7 +424,7 @@ test('빈 슬라이드에 사각형을 추가하고 서식 수정과 삽입을 �
   const elements = () => server.getDocument().slides.find((entry) => entry.id === slideId)!.elements
   mount(open(server.fetchAs(userA)))
 
-  fireEvent.click(await screen.findByRole('button', { name: '사각형 추가' }))
+  fireEvent.click(await screen.findByRole('button', { name: '박스 추가' }))
   await screen.findByRole('button', { name: '도형 사각형', pressed: true })
   const original = structuredClone(elements()[0])
   fireEvent.change(screen.getByLabelText('채우기 색상'), { target: { value: '#cc9966' } })
@@ -439,4 +439,44 @@ test('빈 슬라이드에 사각형을 추가하고 서식 수정과 삽입을 �
   fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true })
   await waitFor(() => expect(elements()).toHaveLength(1))
   expect(elements()[0]).toMatchObject({ content: original.content, geometry: original.geometry, style: original.style })
+})
+
+test('박스 그라디언트와 반경을 저장하고 다시 열어 단색과 투명 채우기로 전환한다', async () => {
+  const { server } = setup()
+  const session = open(server.fetchAs(userA))
+  mount(session)
+  fireEvent.click(await screen.findByRole('button', { name: '박스 추가' }))
+  const hit = await screen.findByRole('button', { name: '도형 사각형', pressed: true })
+  const id = hit.getAttribute('data-element')
+  const saved = () => server.getDocument().slides.flatMap((entry) => entry.elements).find((el) => el.id === id)!.style
+  fireEvent.change(screen.getByLabelText('채우기 방식'), { target: { value: 'gradient' } })
+  fireEvent.change(screen.getByLabelText('시작 색상 코드'), { target: { value: 'FF8040' } })
+  fireEvent.change(screen.getByLabelText('끝 색상 코드'), { target: { value: '#003366' } })
+  const angle = screen.getByRole('spinbutton', { name: /그라디언트 각도/ })
+  fireEvent.change(angle, { target: { value: '370' } })
+  fireEvent.blur(angle)
+  expect((angle as HTMLInputElement).value).toBe('90')
+  fireEvent.change(angle, { target: { value: '45' } })
+  fireEvent.change(screen.getByRole('spinbutton', { name: /모서리 반경/ }), { target: { value: '26' } })
+  await waitFor(() => expect(saved()).toMatchObject({ fill: '#FF8040', cornerRadius: 26,
+    gradient: { startColor: '#FF8040', endColor: '#003366', angle: 45 } }))
+
+  cleanup()
+  session.stop()
+  mount(open(server.fetchAs(userA)))
+  const hits = await screen.findAllByRole('button', { name: '도형 사각형' })
+  fireEvent.focus(hits.find((element) => element.getAttribute('data-element') === id)!)
+  expect((screen.getByLabelText('끝 색상 코드') as HTMLInputElement).value).toBe('#003366')
+  const gradient = document.querySelector('linearGradient')!
+  expect(gradient.getAttribute('gradientUnits')).toBe('userSpaceOnUse')
+  expect(Number(gradient.getAttribute('x2'))).toBeGreaterThan(Number(gradient.getAttribute('x1')))
+  expect(Number(gradient.getAttribute('y2'))).toBeLessThan(Number(gradient.getAttribute('y1')))
+  const rectangle = document.querySelector(`rect[fill="url(#${gradient.id})"]`)
+  expect(rectangle?.getAttribute('rx')).toBe('26')
+
+  fireEvent.change(screen.getByLabelText('채우기 방식'), { target: { value: 'solid' } })
+  await waitFor(() => expect(saved()).not.toHaveProperty('gradient'))
+  expect(saved()).toMatchObject({ fill: '#FF8040', cornerRadius: 26 })
+  fireEvent.change(screen.getByLabelText('채우기 방식'), { target: { value: 'none' } })
+  await waitFor(() => expect(saved()).toMatchObject({ fill: null, cornerRadius: 26 }))
 })
