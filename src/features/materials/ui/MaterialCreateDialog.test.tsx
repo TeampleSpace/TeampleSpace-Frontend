@@ -31,13 +31,13 @@ vi.mock('../../presence/projectEvents.ts', () => ({
 let mock: MaterialsMock
 const capabilities = capabilitiesExample as AuthCapabilities
 
-function mount(research = false) {
+function mount(config = capabilities) {
   const project: Project = { id: mock.projectId, name: '캠퍼스 친환경 전환', topic: null, presentationConstraints: null,
     ownerId: mock.ownerId, version: 1, memberCount: 2, createdAt: '2026-11-18T00:00:00Z', updatedAt: '2026-11-18T00:00:00Z' }
   vi.mocked(projectsApi.get).mockResolvedValue(project)
   const user: User = { id: mock.ownerId, name: '팀원 1', email: null, canEmailReauth: false, consentVersions: {},
     ownedProjectCount: 1, onboardingStatus: 'completed', identities: [], version: 1 }
-  const session = { user, setUser: vi.fn(), refresh: vi.fn(), capabilities: { ...capabilities, featureFlags: { ...capabilities.featureFlags, materialResearch: research } }, loading: false, error: undefined }
+  const session = { user, setUser: vi.fn(), refresh: vi.fn(), capabilities: config, loading: false, error: undefined }
   const router = createMemoryRouter([{ element: <SessionContext value={session}><Outlet context={{ setCurrentProject: vi.fn() }} /></SessionContext>, children: [
     { path: '/', element: <p>프로젝트 목록</p> },
     { path: '/projects/:projectId/materials', element: <MaterialsPage /> },
@@ -82,7 +82,7 @@ test('PDF는 준비, 전송, 등록을 차례로 하고 전송에는 발급받�
   await openAdd()
   expect(dialog().getByRole('button', { name: '자료 추가' })).toHaveProperty('disabled', true)
   const file = pdf()
-  fireEvent.change(dialog().getByLabelText('PDF 파일'), { target: { files: [file] } })
+  fireEvent.change(dialog().getByLabelText('자료 파일'), { target: { files: [file] } })
   expect(dialog().getByText('교내 일회용품 조사.pdf')).toBeTruthy()
   submit(); submit()
   // 등록이 끝나면 모달을 닫고 새 자료를 처리 중으로 보여 준다
@@ -103,7 +103,7 @@ test('PDF는 준비, 전송, 등록을 차례로 하고 전송에는 발급받�
 test.each([false, true])('등록 응답 유실 뒤 업로드 만료 여부 %s에서도 같은 키로 결과를 확인한다', async (expired) => {
   mount()
   await openAdd()
-  fireEvent.change(dialog().getByLabelText('PDF 파일'), { target: { files: [pdf()] } })
+  fireEvent.change(dialog().getByLabelText('자료 파일'), { target: { files: [pdf()] } })
   mock.faults.dropNextResponse = '/materials/file'
   submit()
   const failure = within(await screen.findByRole('dialog', { name: '자료를 추가하지 못했어요' }))
@@ -122,7 +122,7 @@ test.each([false, true])('등록 응답 유실 뒤 업로드 만료 여부 %s에
 test('업로드 실패는 다시 올리고 분석 실패는 자료에 남아 따로 안내한다', async () => {
   mount()
   await openAdd()
-  fireEvent.change(dialog().getByLabelText('PDF 파일'), { target: { files: [pdf()] } })
+  fireEvent.change(dialog().getByLabelText('자료 파일'), { target: { files: [pdf()] } })
   mock.faults.failNext = { match: 'PUT /v1/storage/uploads/', code: 'FILE_URL_EXPIRED' }
   submit()
   const failure = within(await screen.findByRole('dialog', { name: '자료를 추가하지 못했어요' }))
@@ -195,14 +195,30 @@ test('여러 파일 중 Retry-After 응답을 받으면 남은 파일을 멈추�
   expect(mock.count()).toBe(3)
 })
 
+test('여러 형식을 함께 올리면 각 파일에 맞는 MIME과 업로드 정보를 전송한다', async () => {
+  const ppt = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  mount({ ...capabilities, uploadTypes: [ppt, 'image/png'].map((mimeType) => ({ kind: 'material_file', mimeType, maxBytes: 20971520 })) })
+  await openAdd()
+  const input = dialog().getByLabelText('자료 파일') as HTMLInputElement
+  expect(input.accept).toContain('.pptx')
+  fireEvent.change(input, { target: { files: [new File(['slide fixture'], '수업.PPTX'), new File(['image fixture'], '도식.png', { type: 'image/png' })] } })
+  submit()
+  await waitFor(() => expect(calls('/materials/file')).toHaveLength(2))
+  const requests = calls('POST /v1/projects').filter((call) => call.path.endsWith('/uploads'))
+  expect(requests.map((call) => call.body)).toMatchObject([
+    { kind: 'material_file', fileName: '수업.PPTX', mimeType: ppt },
+    { kind: 'material_file', fileName: '도식.png', mimeType: 'image/png' },
+  ])
+})
+
 test('파일 선택 창에서 여러 파일을 고를 수 있다', async () => {
   mount()
   await openAdd()
-  const input = dialog().getByLabelText('PDF 파일') as HTMLInputElement
+  const input = dialog().getByLabelText('자료 파일') as HTMLInputElement
   expect(input.multiple).toBe(true)
   fireEvent.change(input, { target: { files: [pdf('가.pdf'), new File(['text'], '나.txt', { type: 'text/plain' })] } })
   const list = within(dialog().getByRole('list', { name: '고른 파일' }))
-  expect(list.getByText('PDF 파일만 올릴 수 있어요')).toBeTruthy()
+  expect(list.getByText('지원하지 않는 파일 형식이에요')).toBeTruthy()
   submit()
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '자료 추가' })).toBeNull())
   expect(calls('/materials/file')).toHaveLength(1)
@@ -211,9 +227,9 @@ test('파일 선택 창에서 여러 파일을 고를 수 있다', async () => {
 test('PDF가 아니거나 허용 크기를 넘는 파일은 올리기 전에 막는다', async () => {
   mount()
   await openAdd()
-  const input = dialog().getByLabelText('PDF 파일')
+  const input = dialog().getByLabelText('자료 파일')
   fireEvent.change(input, { target: { files: [new File(['text'], '메모.txt', { type: 'text/plain' })] } })
-  expect(dialog().getByText('PDF 파일만 올릴 수 있어요')).toBeTruthy()
+  expect(dialog().getByText('지원하지 않는 파일 형식이에요')).toBeTruthy()
   expect(dialog().getByRole('button', { name: '자료 추가' })).toHaveProperty('disabled', true)
   const big = pdf('큰 파일.pdf')
   Object.defineProperty(big, 'size', { value: 20 * 1024 * 1024 + 1 })
@@ -342,7 +358,7 @@ test('조사 반영과 겹친 내 입력을 따로 보관하고 최신 본문으
 
 test('파일의 팀 메모는 이벤트 본문의 자료 식별자만 있어도 갱신된다', async () => {
   const id = mock.seed('file', '공유한 조사 자료')
-  mount(true)
+  mount({ ...capabilities, featureFlags: { ...capabilities.featureFlags, materialResearch: true } })
   fireEvent.click(await screen.findByRole('link', { name: /공유한 조사 자료/ }))
   await screen.findByText('아직 남긴 메모가 없어요. 팀원에게 첫 메모를 남겨 보세요.')
   mock.saveNoteAs(id, mock.ownerId, '자동 반영된 팀 메모')

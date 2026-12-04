@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { fileFormat } from './fileFormats.ts'
 
 // 백엔드 계약의 자료, 원문, 팀 메모, 작업 형식을 옮긴 것이다
 // 기준은 contracts/schemas/stage-2.schema.json과 api.schema.json이며 형식을 따로 만들지 않는다
@@ -86,7 +87,7 @@ export const materialSourceSchema = z.object({
   materialId: z.string(), revisionId: z.string(), sourceVersion: version, kind: materialKindSchema, title: z.string(),
   file: z.object({
     url: z.string().min(1), expiresAt: z.string(), mimeType: z.string(), fileName: z.string(),
-    sizeBytes: z.number().int().min(1), pageCount: z.number().int().min(1),
+    sizeBytes: z.number().int().min(1), pageCount, text: z.string().nullable().optional(),
   }).nullable(),
   markdown: z.string().nullable(),
   link: z.object({ url: z.string(), title: z.string().nullable(), text: z.string() }).nullable(),
@@ -111,7 +112,7 @@ export const materialCommentDeletedSchema = z.object({ id: z.string(), materialI
 // 계약이 정한 입력 길이
 export const limits = { title: 255, description: 2000, markdown: 100000, note: 20000, comment: 2000, url: 2048 }
 
-export const kindLabels: Record<MaterialKind, string> = { file: 'PDF', link: '링크', memo: '메모' }
+export const kindLabels: Record<MaterialKind, string> = { file: '파일', link: '링크', memo: '메모' }
 export const tabLabels: Record<MaterialTab, string> = { ...kindLabels, research: 'AI' }
 const statusLabels: Record<MaterialSummary['status'], string> = {
   processing: '처리 중', ready: '분석 완료', failed: '분석 실패',
@@ -125,9 +126,10 @@ export function statusLabel(item: Pick<MaterialSummary, 'kind' | 'status'>) {
 }
 
 // 목록과 상세의 유형 줄. PDF는 실제 쪽수를 함께 보여 준다
-export function kindLine(item: Pick<MaterialSummary, 'kind' | 'pageCount'> & { createdFrom?: MaterialSummary['createdFrom'] }) {
+export function kindLine(item: Pick<MaterialSummary, 'kind' | 'pageCount'> & { createdFrom?: MaterialSummary['createdFrom']; source?: { mimeType: string | null } }) {
   if (item.createdFrom === 'research') return 'AI 조사'
-  return item.pageCount ? `${kindLabels[item.kind]} · ${item.pageCount}쪽` : kindLabels[item.kind]
+  const label = item.kind === 'file' && item.source ? fileFormat(item.source.mimeType) : kindLabels[item.kind]
+  return item.pageCount ? `${label} · ${item.pageCount}쪽` : label
 }
 
 // 오늘과 어제는 시각으로, 그 밖은 날짜로 적는다
@@ -161,7 +163,7 @@ export function normalizeUrl(value: string): string | null {
 // 분석 작업의 실패 코드별 안내. 계약의 오류 코드 목록에서 HTTP 상태가 없는 항목이다
 export const jobErrorMessages: Record<string, string> = {
   ANALYSIS_FAILED: '분석 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요',
-  MATERIAL_UNREADABLE: '파일을 읽을 수 없어요. 손상됐거나 암호가 걸린 PDF인지 확인해 주세요',
+  MATERIAL_UNREADABLE: '파일을 읽을 수 없어요. 손상됐거나 암호가 걸린 파일인지 확인해 주세요',
   LINK_FETCH_FAILED: '사이트에서 문서를 받지 못했어요. 주소가 틀렸거나 사이트가 외부 수집을 막았을 수 있어요',
   LINK_BLOCKED: '이 주소의 문서는 가져올 수 없어요',
   LINK_UNSUPPORTED_CONTENT: '글로 읽을 수 없는 형식의 링크예요',

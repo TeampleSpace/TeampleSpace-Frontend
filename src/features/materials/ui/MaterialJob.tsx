@@ -17,7 +17,7 @@ export function MaterialJob({ material, onChanged, onError }: {
   const canceling = requested || Boolean(job.cancelRequestedAt)
   const queued = job.status === 'queued'
   const link = material.kind === 'link'
-  const activity = link ? '웹페이지 본문을 가져오고 있어요.' : 'PDF 본문을 추출하고 있어요.'
+  const activity = link ? '웹페이지 본문을 가져오고 있어요.' : material.source.mimeType === 'application/pdf' ? 'PDF 본문을 추출하고 있어요.' : '첨부한 파일을 확인하고 있어요.'
   const status = canceling ? '취소 요청을 확인하고 있어요' : queued ? (link ? '본문 읽기 대기 중' : '분석 대기 중') : activity
 
   async function check() {

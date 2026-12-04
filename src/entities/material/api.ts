@@ -52,8 +52,8 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
     // 한 개정의 원문. 개정을 주지 않으면 현재 개정이다
     source: (id: string, revisionId?: string, signal?: AbortSignal) =>
       client.request(`/materials/${segment(id)}/source${revisionId ? `?${new URLSearchParams({ revisionId })}` : ''}`, materialSourceSchema, { timeoutMs: 10000, signal }),
-    prepareUpload: (projectId: string, body: { fileName: string; mimeType: string; sizeBytes: number; checksumSha256: string }, signal?: AbortSignal) =>
-      client.request(`/projects/${segment(projectId)}/uploads`, uploadTicketSchema, { method: 'POST', body: { kind: 'material_pdf', ...body }, timeoutMs: 15000, signal }),
+    prepareUpload: (projectId: string, body: { kind: string; fileName: string; mimeType: string; sizeBytes: number; checksumSha256: string }, signal?: AbortSignal) =>
+      client.request(`/projects/${segment(projectId)}/uploads`, uploadTicketSchema, { method: 'POST', body, timeoutMs: 15000, signal }),
     // 파일 전송에는 발급받은 헤더만 싣는다. CSRF 헤더는 싣지 않는다
     sendFile: async (ticket: UploadTicket, file: Blob, signal?: AbortSignal) => {
       let response: Response

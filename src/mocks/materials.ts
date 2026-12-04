@@ -1,3 +1,4 @@
+import { fileExtensions } from '../entities/material/fileFormats.ts'
 import errorCodes from '../../contracts/error-codes.json'
 import { REQUEST_ID_HEADER } from '../shared/api/contract.ts'
 import type { Job, Material, MaterialKind, MaterialNote } from '../entities/material/model.ts'
@@ -13,7 +14,7 @@ type Revision = {
 type Stored = {
   id: string; kind: MaterialKind; createdFrom?: 'research'; title: string; description: string | null; status: Material['status']; version: number
   createdBy: string; createdAt: string; updatedAt: string; deleted: boolean
-  fileId: string | null; fileName: string | null; sizeBytes: number | null; url: string | null
+  fileId: string | null; fileName: string | null; mimeType: string | null; sizeBytes: number | null; url: string | null
   revisions: Revision[]; jobIds: string[]; note: MaterialNote
   comments: { id: string; body: string; authorId: string; createdAt: string; deleted: boolean }[]
 }
@@ -111,7 +112,7 @@ export function createMaterialsMock(options: {
       } else {
         const revision: Revision = {
           id: crypto.randomUUID(), sourceVersion: material.revisions.length + 1,
-          pageCount: material.kind === 'file' ? 3 : null, markdown: null,
+          pageCount: material.mimeType === 'application/pdf' ? 3 : null, markdown: null,
           text: material.kind === 'file' ? '첫 쪽에서 추출한 본문입니다.' : '수집한 문서에서 추출한 본문입니다.',
           createdBy: material.createdBy, createdAt: iso(),
         }
@@ -141,7 +142,7 @@ export function createMaterialsMock(options: {
     return {
       ...summary(item), description: item.description,
       source: {
-        fileName: item.fileName, mimeType: item.kind === 'file' ? 'application/pdf' : null,
+        fileName: item.fileName, mimeType: item.mimeType,
         sizeBytes: item.sizeBytes, url: item.url,
       },
       currentRevision: current ? {
@@ -167,7 +168,7 @@ export function createMaterialsMock(options: {
     const id = crypto.randomUUID()
     const item: Stored = {
       id, kind, title, description: null, status: 'processing', version: 1, createdBy: actorId, createdAt: iso(), updatedAt: iso(),
-      deleted: false, fileId: null, fileName: null, sizeBytes: null, url: null, revisions: [], jobIds: [],
+      deleted: false, fileId: null, fileName: null, mimeType: kind === 'file' ? 'application/pdf' : null, sizeBytes: null, url: null, revisions: [], jobIds: [],
       note: { materialId: id, markdown: '', version: 0, updatedBy: null, updatedByName: null, updatedAt: null },
       comments: [],
       ...fields,
@@ -210,7 +211,7 @@ export function createMaterialsMock(options: {
     if (fileGet) {
       const bytes = files.get(fileGet[1])
       if (!bytes || Number(fileGet[2]) <= now() || removed.has(actorId)) return fail('FILE_URL_EXPIRED')
-      return new Response(bytes.slice().buffer, { status: 200, headers: { 'Content-Type': 'application/pdf', [REQUEST_ID_HEADER]: nextRequestId() } })
+      return new Response(bytes.slice().buffer, { status: 200, headers: { 'Content-Type': [...materials.values()].find((item) => item.fileId === fileGet[1])?.mimeType ?? 'application/octet-stream', [REQUEST_ID_HEADER]: nextRequestId() } })
     }
     // 참여한 적 없으면 없는 자원, 나갔거나 제거됐으면 접근 거절이다
     if (removed.has(actorId)) return fail('ACCESS_DENIED')
@@ -356,8 +357,8 @@ export function createMaterialsMock(options: {
   }
 
   function prepare(actorId: string, body: Record<string, unknown>) {
-    if (body.kind !== 'material_pdf' || !text(body.fileName, 255, true)) return invalid('fileName')
-    if (body.mimeType !== 'application/pdf') return fail('UPLOAD_TYPE_NOT_ALLOWED')
+    if (!text(body.fileName, 255, true)) return invalid('fileName')
+    if (typeof body.mimeType !== 'string' || !Object.hasOwn(fileExtensions, body.mimeType) || body.kind !== (body.mimeType === 'application/pdf' ? 'material_pdf' : 'material_file')) return fail('UPLOAD_TYPE_NOT_ALLOWED')
     if (typeof body.sizeBytes !== 'number' || body.sizeBytes < 1) return invalid('sizeBytes')
     if (body.sizeBytes > maxBytes) return fail('UPLOAD_TOO_LARGE')
     if (typeof body.checksumSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(body.checksumSha256)) return invalid('checksumSha256')
@@ -368,7 +369,7 @@ export function createMaterialsMock(options: {
     uploads.set(upload.id, upload)
     return json(201, {
       uploadId: upload.id, uploadUrl: `/v1/storage/uploads/${upload.id}`, uploadMethod: 'PUT',
-      uploadHeaders: { 'Content-Type': 'application/pdf' }, expiresAt: iso(upload.expiresAt),
+      uploadHeaders: { 'Content-Type': upload.mimeType }, expiresAt: iso(upload.expiresAt),
     })
   }
 
@@ -402,7 +403,7 @@ export function createMaterialsMock(options: {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', upload.bytes.slice()))
     const actual = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
     const reason = upload.bytes.length !== upload.sizeBytes ? 'SIZE_MISMATCH' : actual !== upload.checksum ? 'CHECKSUM_MISMATCH'
-      : new TextDecoder().decode(upload.bytes.slice(0, 5)) !== '%PDF-' ? 'NOT_PDF' : ''
+      : upload.mimeType === 'application/pdf' && new TextDecoder().decode(upload.bytes.slice(0, 5)) !== '%PDF-' ? 'NOT_PDF' : ''
     if (reason) {
       upload.state = 'rejected'
       return fail('UPLOAD_REJECTED', { fieldErrors: [{ field: 'file', code: reason, message: '파일을 다시 선택해 주세요.' }] })
@@ -410,7 +411,7 @@ export function createMaterialsMock(options: {
     upload.state = 'consumed'
     const fileId = crypto.randomUUID()
     files.set(fileId, upload.bytes)
-    const item = create(actorId, 'file', title || upload.fileName, { description, fileId, fileName: upload.fileName, sizeBytes: upload.sizeBytes })
+    const item = create(actorId, 'file', title || upload.fileName, { description, fileId, fileName: upload.fileName, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes })
     const job = newJob(item, actorId)
     return json(201, { material: detail(item, actorId), job })
   }
@@ -451,8 +452,8 @@ export function createMaterialsMock(options: {
     return json(200, {
       materialId: item.id, revisionId: revision.id, sourceVersion: revision.sourceVersion, kind: item.kind, title: item.title,
       file: item.kind === 'file' ? {
-        url: `/v1/storage/files/${item.fileId}.${expires}`, expiresAt: iso(expires), mimeType: 'application/pdf',
-        fileName: item.fileName!, sizeBytes: item.sizeBytes!, pageCount: revision.pageCount ?? 1,
+        url: `/v1/storage/files/${item.fileId}.${expires}`, expiresAt: iso(expires), mimeType: item.mimeType,
+        fileName: item.fileName!, sizeBytes: item.sizeBytes!, pageCount: revision.pageCount, ...(item.mimeType !== 'application/pdf' ? { text: revision.text } : {}),
       } : null,
       markdown: item.kind === 'memo' ? revision.markdown : null,
       link: item.kind === 'link' ? { url: item.url!, title: item.title, text: revision.text } : null,
@@ -490,18 +491,18 @@ export function createMaterialsMock(options: {
   return {
     fetchAs, faults, calls, projectId, ownerId, names,
     // 준비된 자료를 바로 넣는다
-    seed(kind: MaterialKind, title: string, fields: { createdBy?: string; status?: Material['status']; markdown?: string; text?: string; pageCount?: number; url?: string; description?: string; createdFrom?: 'research' } = {}) {
+    seed(kind: MaterialKind, title: string, fields: { mimeType?: string; createdBy?: string; status?: Material['status']; markdown?: string; text?: string; pageCount?: number; url?: string; description?: string; createdFrom?: 'research' } = {}) {
       const actor = fields.createdBy ?? ownerId
       const item = create(actor, kind, title, {
         status: fields.status ?? 'ready', url: fields.url ?? (kind === 'link' ? 'https://example.com/reuse-cup' : null),
         description: fields.description ?? null, createdFrom: fields.createdFrom,
-        fileName: kind === 'file' ? title : null, sizeBytes: kind === 'file' ? 482113 : null,
+        fileName: kind === 'file' ? title : null, mimeType: kind === 'file' ? fields.mimeType ?? 'application/pdf' : null, sizeBytes: kind === 'file' ? 482113 : null,
       })
       // 파일과 링크 자료는 항상 분석 작업을 가진다
       const job = kind === 'memo' ? undefined : jobs.get(newJob(item, actor).id)
       if (item.status === 'ready') {
         const revision: Revision = {
-          id: crypto.randomUUID(), sourceVersion: 1, pageCount: kind === 'file' ? fields.pageCount ?? 6 : null,
+          id: crypto.randomUUID(), sourceVersion: 1, pageCount: fields.pageCount ?? (item.mimeType === 'application/pdf' ? 6 : null),
           markdown: kind === 'memo' ? fields.markdown ?? '메모 본문' : null, text: fields.text ?? fields.markdown ?? '원문에서 뽑은 발췌입니다.',
           createdBy: actor, createdAt: iso(),
         }

@@ -59,7 +59,7 @@ test('목록과 유형별 개수, 선택한 자료의 작성자와 출처, 링�
   mount()
   const filters = within(await screen.findByRole('navigation', { name: '자료 유형' }))
   expect(filters.getByRole('link', { name: '전체 3' })).toHaveProperty('ariaCurrent', 'true')
-  expect(filters.getByRole('link', { name: 'PDF 1' })).toBeTruthy()
+  expect(filters.getByRole('link', { name: '파일 1' })).toBeTruthy()
   // 주소에 선택이 없으면 가장 최근 자료를 보여 준다
   await detailTitle('다회용컵 인터뷰')
   expect(screen.getByText(/메모 · 팀원 2 님이 추가/)).toBeTruthy()
