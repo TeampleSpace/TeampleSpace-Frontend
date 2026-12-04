@@ -115,6 +115,7 @@ jobs:
           curl -fsS --retry 60 --retry-connrefused --retry-delay 1 "$BACKEND_ORIGIN/v1/capabilities" -o /dev/null
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$FRONTEND_ORIGIN/v1/capabilities" -o /dev/null
           "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-slide-viewers.py
+          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-outline-details.py
       - name: 실행 오류 확인
         if: failure()
         run: |
