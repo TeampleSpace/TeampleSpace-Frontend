@@ -22,7 +22,7 @@ export function GettingStarted({ onCreate, onJoin }: { onCreate: () => void; onJ
 
 export function HowItWorks() {
   return <ul className={styles.howItWorks} aria-label="프로젝트 이용 안내">
-    <li><p>자료 추가</p><p>PDF, 링크, 마크다운 메모</p></li>
+    <li><p>자료 추가</p><p>문서, 발표자료, 이미지, 링크, 메모</p></li>
     <li><p>팀원 초대</p><p>팀원 관리에서 초대 링크 복사</p></li>
     <li><p>프로젝트 설정</p><p>발표 주제와 조건 확인</p></li>
   </ul>
