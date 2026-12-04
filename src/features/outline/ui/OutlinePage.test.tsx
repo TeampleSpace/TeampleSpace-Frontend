@@ -57,14 +57,23 @@ function conflict() {
 
 test('핵심 주장과 본문이 서버 요약으로 왕복하고 기존 요약은 본문으로 유지된다', () => {
   const content = '문단 하나\n\n발표 내용\n문단 둘'
-  expect(readOutlineSummary('기존 내용')).toEqual({ claim: '', content: '기존 내용' })
-  expect(readOutlineSummary(writeOutlineSummary('주장', content))).toEqual({ claim: '주장', content })
+  expect(readOutlineSummary('기존 내용')).toEqual({ claim: '', content: '기존 내용', details: '' })
+  expect(readOutlineSummary(writeOutlineSummary('주장', content))).toEqual({ claim: '주장', content, details: '' })
   const ambiguous = '핵심 주장\n예전\n\n발표 내용\n본문'
-  expect(readOutlineSummary(writeOutlineSummary('', ambiguous))).toEqual({ claim: '', content: ambiguous })
+  expect(readOutlineSummary(writeOutlineSummary('', ambiguous))).toEqual({ claim: '', content: ambiguous, details: '' })
+  expect(readOutlineSummary('비교\n\n자세한 설명\n배열은 인덱스로 접근한다')).toEqual({
+    claim: '', content: '비교', details: '배열은 인덱스로 접근한다',
+  })
+  const legacy = '기존 본문\n\n\\자세한 설명\n기존 줄'
+  expect(readOutlineSummary(legacy).content).toBe(legacy)
+  expect(readOutlineSummary(writeOutlineSummary('', legacy, '새 설명'))).toEqual({ claim: '', content: legacy, details: '새 설명' })
+  const literal = '내용\n\n자세한 설명\n이 문단도 본문이다'
+  const details = '근거\n\n자세한 설명\n세부 근거'
+  expect(readOutlineSummary(writeOutlineSummary('주장', literal, details))).toEqual({ claim: '주장', content: literal, details })
 })
 
 test('빈 구성에서 목차를 검증하고 응답을 잃은 저장은 같은 키와 본문으로 재시도한다', async () => {
-  const saved = { ...initial, version: 2, items: [{ ...old, title: '실행 계획', summary: writeOutlineSummary('우선 적용', '팀원끼리 검토한다') }] }
+  const saved = { ...initial, version: 2, items: [{ ...old, title: '실행 계획', summary: writeOutlineSummary('우선 적용', '팀원끼리 검토한다', '달성 기준을 먼저 합의한다') }] }
   vi.mocked(outlineApi.save).mockRejectedValueOnce(new TransportError('network')).mockResolvedValueOnce(saved)
   mount(empty)
   fireEvent.click(await screen.findByRole('button', { name: '직접 목차 추가' }))
@@ -75,14 +84,32 @@ test('빈 구성에서 목차를 검증하고 응답을 잃은 저장은 같은 
   update('슬라이드 제목', '실행 계획')
   update('핵심 주장', '우선 적용')
   update('발표 내용', '팀원끼리 검토한다')
+  update('자세한 설명', '달성 기준을 먼저 합의한다')
   fireEvent.click(dialog.getByRole('button', { name: '목차 추가' }))
   await dialog.findByText(/서버에 연결할 수 없습니다/)
   fireEvent.click(dialog.getByRole('button', { name: '목차 추가' }))
   expect(await screen.findByRole('heading', { name: /실행 계획/ })).toBeTruthy()
+  expect(screen.getByText('달성 기준을 먼저 합의한다')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '내용 편집' }))
+  expect((screen.getByRole('textbox', { name: '자세한 설명' }) as HTMLTextAreaElement).value).toBe('달성 기준을 먼저 합의한다')
+  update('자세한 설명', '수정 중')
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeTruthy()
   const requests = vi.mocked(outlineApi.save).mock.calls
   expect(requests).toHaveLength(2)
   expect(requests[0]).toEqual(requests[1])
   expect(requests[0][1]).toEqual({ expectedVersion: 1, items: [{ title: '실행 계획', summary: saved.items[0].summary, sourceIds: [] }] })
+})
+
+test('자세한 설명만 편집해도 원래 발표 내용을 유지하면서 저장한다', async () => {
+  const summary = writeOutlineSummary('', old.summary, '배열의 세 번째 값은 인덱스 2로 찾는다')
+  vi.mocked(outlineApi.save).mockResolvedValue({ ...initial, version: 2, items: [{ ...old, summary }] })
+  mount(initial)
+  fireEvent.click(await screen.findByRole('button', { name: '내용 편집' }))
+  update('자세한 설명', '배열의 세 번째 값은 인덱스 2로 찾는다')
+  save()
+  await screen.findByText('배열의 세 번째 값은 인덱스 2로 찾는다')
+  expect(vi.mocked(outlineApi.save).mock.calls[0][1].items[0].summary).toBe(summary)
 })
 
 test('확인된 버전 충돌은 최신 내용을 비교한 다음에도 내 입력을 유지한다', async () => {

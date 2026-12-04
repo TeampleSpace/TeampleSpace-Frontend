@@ -35,7 +35,7 @@
 .claim { background: var(--color-primary-soft); }
 .claim h3 { font: var(--text-nav); color: var(--color-primary); }
 .claim p { font: var(--text-lead); }
-.claim p, .content p { white-space: pre-wrap; }
+.claim p, .content p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .content { display: flex; flex-direction: column; gap: var(--space-12); }
 .content h3 { font: var(--text-nav); }
 .actions, .orderActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
