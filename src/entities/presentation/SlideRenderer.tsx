@@ -1,5 +1,6 @@
+import { useId } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import type { Element, Presentation, Slide } from './schema.ts'
+import type { Element, Presentation, ShapeElement, Slide } from './schema.ts'
 import styles from './SlideRenderer.module.css'
 import { textStyle } from './textStyle.ts'
 
@@ -61,9 +62,27 @@ function ElementView({ element }: { element: Element }) {
       </div>
     )
   }
+  return <ShapeView element={element} />
+}
+
+// CSS 각도에 맞춰 도형의 네 꼭짓점을 포함하는 그라디언트 선을 구한다
+function gradientLine(width: number, height: number, angle: number) {
+  const radians = angle * Math.PI / 180
+  const dx = Math.sin(radians)
+  const dy = -Math.cos(radians)
+  const length = (width * Math.abs(dx) + height * Math.abs(dy)) / 2
+  return {
+    x1: width / 2 - dx * length, y1: height / 2 - dy * length,
+    x2: width / 2 + dx * length, y2: height / 2 + dy * length,
+  }
+}
+
+function ShapeView({ element }: { element: ShapeElement }) {
+  const gradientId = useId()
   const { width, height } = element.geometry
-  const { fill, stroke, strokeWidth, cornerRadius } = element.style
-  const paint = { fill: fill ?? 'none', stroke: stroke ?? 'none', strokeWidth }
+  const { fill, gradient, stroke, strokeWidth, cornerRadius = 0 } = element.style
+  const paint = { fill: gradient ? `url(#${gradientId})` : fill ?? 'none', stroke: stroke ?? 'none', strokeWidth }
+  const radius = Math.min(cornerRadius, width / 2, height / 2)
   return (
     <svg
       className={styles.shape}
@@ -71,10 +90,16 @@ function ElementView({ element }: { element: Element }) {
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
     >
+      {gradient && <defs>
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" {...gradientLine(width, height, gradient.angle)}>
+          <stop offset="0%" stopColor={gradient.startColor} />
+          <stop offset="100%" stopColor={gradient.endColor} />
+        </linearGradient>
+      </defs>}
       {element.content.shape === 'ellipse' ? (
         <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...paint} />
       ) : (
-        <rect width={width} height={height} rx={cornerRadius} {...paint} />
+        <rect width={width} height={height} rx={radius} {...paint} />
       )}
     </svg>
   )

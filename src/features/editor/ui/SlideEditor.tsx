@@ -13,6 +13,8 @@ import { fitScale } from '../coords.ts'
 import { describeElement } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
+import { PositionField } from './PositionField.tsx'
+import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
 import styles from './SlideEditor.module.css'
@@ -418,7 +420,7 @@ function Workspace({
       ? { type: 'text', geometry, sourceRefs: [], content: { text: '텍스트 입력' },
         style: { fontFamily: 'Pretendard', fontSize: 32, fontWeight: 400, color: '#20242B', align: 'left', lineHeight: 1.4 } }
       : { type: 'shape', geometry, sourceRefs: [], content: { shape: kind },
-        style: { fill: '#BFD6F6', stroke: '#42618B', strokeWidth: 2 } }
+        style: { fill: '#BFD6F6', stroke: '#42618B', strokeWidth: 2, ...(kind === 'rect' && { cornerRadius: 0 }) } }
     run(session.createElement(slide.id, (current) => placed(element, current, canvas)).then((created) => focusElement(created.id)))
   }
 
@@ -512,7 +514,7 @@ function Workspace({
         </div>
         <div className={styles.insertTools} role="group" aria-label="요소 추가">
           <Button variant="secondary" disabled={!online} onClick={() => insert('text')}>글상자 추가</Button>
-          <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>사각형 추가</Button>
+          <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>박스 추가</Button>
           <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
         </div>
         <div ref={setArea} className={styles.stageArea}>
@@ -630,24 +632,10 @@ function Workspace({
                   onChange={(event) => session.edit(selected.id, { style: { ...selected.style, color: event.target.value } })} /></label>
               </div>
             </>}
-            {selected.type === 'shape' && <>
-              <h3>도형 스타일</h3>
-              <div className={styles.position}>
-                {(['fill', 'stroke'] as const).map((prop) => {
-                  const name = prop === 'fill' ? '채우기' : '테두리'
-                  const setColor = (color: string | null) => session.edit(selected.id, { style: { ...selected.style, [prop]: color } })
-                  return <div key={prop} className={styles.colorField}>
-                    <label>{name} 색상<input type="color" value={selected.style[prop] ?? '#000000'}
-                      disabled={locked(selected.id) || selected.style[prop] === null} onChange={(event) => setColor(event.target.value)} /></label>
-                    <label><input type="checkbox" checked={selected.style[prop] === null} disabled={locked(selected.id)}
-                      onChange={(event) => setColor(event.target.checked ? null : '#000000')} />{name} 없음</label>
-                  </div>
-                })}
-                <PositionField key={selected.id} label="테두리 두께" min={0} value={selected.style.strokeWidth}
-                  disabled={locked(selected.id) || selected.style.stroke === null}
-                  onChange={(strokeWidth) => session.edit(selected.id, { style: { ...selected.style, strokeWidth } })} />
-              </div>
-            </>}
+            {selected.type === 'shape' && (
+              <ShapeAppearance key={selected.id} element={selected} disabled={locked(selected.id)}
+                onChange={(style) => session.edit(selected.id, { style })} />
+            )}
           </>
         )}
       </aside>
@@ -683,48 +671,6 @@ function Workspace({
         </dl>
       </Modal>
     </>
-  )
-}
-
-// 요소 위치 한 칸. 입력하는 대로 편집 세션에 반영해 다른 입력과 같은 방식으로 저장하고 보호한다
-function PositionField({
-  min,
-  label,
-  value,
-  disabled,
-  onChange,
-}: {
-  label: string
-  value: number
-  min?: number
-  disabled: boolean
-  onChange: (value: number) => void
-}) {
-  // 입력하는 동안에는 지우는 중인 빈 값도 그대로 보여 준다
-  const [draft, setDraft] = useState<string>()
-
-  return (
-    <label>
-      {label}
-      <input
-        type="number"
-        step={1}
-        min={min}
-        value={draft ?? value}
-        disabled={disabled}
-        onChange={(event) => {
-          const text = event.target.value
-          setDraft(text)
-          const next = Number(text)
-          if (text.trim() !== '' && Number.isFinite(next) && (min === undefined || next >= min) && next !== value) onChange(next)
-        }}
-        onBlur={() => setDraft(undefined)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
-        }}
-      />
-      px
-    </label>
   )
 }
 

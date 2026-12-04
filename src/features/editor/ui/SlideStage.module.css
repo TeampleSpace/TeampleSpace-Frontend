@@ -76,3 +76,9 @@
   white-space: nowrap;
   box-shadow: var(--shadow-xs);
 }
+
+.cornerFrame { position: absolute; pointer-events: none; }
+.cornerHandle { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; cursor: ew-resize; }
+.cornerHandle::before { content: ''; width: 10px; height: 10px; border: 2px solid var(--color-primary); border-radius: 50%; background: white; box-shadow: 0 0 0 1px white; }
+.cornerHandle:focus-visible { outline: 2px solid var(--color-primary); border-radius: 50%; }
+.cornerHandle[data-radius]::after { content: attr(data-radius); position: absolute; left: 100%; padding: 2px 5px; border-radius: 4px; color: white; background: var(--color-primary); font: var(--text-meta); white-space: nowrap; pointer-events: none; }
