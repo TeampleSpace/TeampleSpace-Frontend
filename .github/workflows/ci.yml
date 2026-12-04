@@ -104,6 +104,10 @@ jobs:
           MATERIAL_RESEARCH_AI_MODEL: browser-fixture
           MATERIAL_RESEARCH_AI_ENDPOINT: http://127.0.0.1:6124/responses
           TEAMPLESPACE_MATERIALS_RESEARCH_KEY: browser-fixture
+          PRESENTATION_AI_ENABLED: 'true'
+          PRESENTATION_AI_MODEL: local-slide-fixture
+          PRESENTATION_AI_ENDPOINT: http://127.0.0.1:6125/responses
+          TEAMPLESPACE_PRESENTATION_AI_KEY: local-slide-test-only
           AUTH_SECURE_COOKIE: 'false'
           AUTH_SECRET: ci-slide-viewers-local-test-only-2026
           SPRING_MAIL_HOST: 127.0.0.1
