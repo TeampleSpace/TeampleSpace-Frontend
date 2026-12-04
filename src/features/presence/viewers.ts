@@ -17,10 +17,11 @@ export const nameRetryMs = 5000
 
 const viewersSchema = z.object({
   projectId: z.string(),
-  viewers: z.array(z.object({ userId: z.string(), tab: z.enum(tabs) })),
+  viewers: z.array(z.object({ userId: z.string(), tab: z.enum(tabs), slideId: z.string().optional() })),
 })
 
-export type Viewer = { userId: string; name: string; tab: Tab }
+type ViewerLocation = z.infer<typeof viewersSchema>['viewers'][number]
+export type Viewer = ViewerLocation & { name: string }
 
 // 프로젝트 주소의 첫 단계로 탭을 정한다
 export function tabOf(pathname: string): Tab | undefined {
@@ -50,8 +51,8 @@ function leave(projectId: string) {
 }
 
 // 내가 보는 탭을 알리고 다른 팀원이 보는 탭을 받는다
-export function useProjectViewers(projectId: string | undefined, tab: Tab | undefined): Viewer[] {
-  const [raw, setRaw] = useState<{ projectId: string; viewers: { userId: string; tab: Tab }[] }>()
+export function useProjectViewers(projectId: string | undefined, tab: Tab | undefined, slideId?: string): Viewer[] {
+  const [raw, setRaw] = useState<{ projectId: string; viewers: ViewerLocation[] }>()
   const [names, setNames] = useState<{ projectId: string; map: Map<string, string> }>()
   // 팀원 이름을 읽지 못하면 잠시 뒤 다시 읽는다
   const [nameAttempt, setNameAttempt] = useState(0)
@@ -59,11 +60,11 @@ export function useProjectViewers(projectId: string | undefined, tab: Tab | unde
   // 탭을 옮길 때는 떠남을 보내지 않는다. 떠남이 새 탭 알림보다 늦게 도착하면 잠깐 사라져 보인다
   useEffect(() => {
     if (!projectId || !tab) return
-    const beat = () => { void api.request(`/projects/${projectId}/viewing`, emptySchema, { method: 'PUT', body: { tab, viewId, seq: ++noticeSeq }, timeoutMs: 10000 }).catch(() => {}) }
+    const beat = () => { void api.request(`/projects/${projectId}/viewing`, emptySchema, { method: 'PUT', body: { tab, ...(tab === 'slides' && slideId ? { slideId } : {}), viewId, seq: ++noticeSeq }, timeoutMs: 10000 }).catch(() => {}) }
     beat()
     const timer = setInterval(beat, viewingBeatMs)
     return () => clearInterval(timer)
-  }, [projectId, tab])
+  }, [projectId, tab, slideId])
 
   useEffect(() => {
     if (!projectId) return
