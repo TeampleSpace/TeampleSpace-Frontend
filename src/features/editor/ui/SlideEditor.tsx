@@ -12,7 +12,7 @@ import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
 import { fitScale } from '../coords.ts'
 import { describeElement } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
-import type { EditorSession, SaveStatus, SessionState } from '../session.ts'
+import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
 import styles from './SlideEditor.module.css'
@@ -60,15 +60,16 @@ function typing(target: EventTarget | null) {
 }
 
 // 같은 자리에 겹치지 않게 옮기고 맨 위에 놓는다
-function placed(source: Element, slide: Slide): Element {
+function placed(source: InsertElement, slide: Slide, canvas?: Presentation['canvas']): InsertElement {
   const others = slide.elements.filter((element) => !element.deletedAt)
   let { x, y } = source.geometry
   while (others.some((element) => element.geometry.x === x && element.geometry.y === y)) {
+    if (canvas && (x + source.geometry.width + 20 > canvas.width || y + source.geometry.height + 20 > canvas.height)) break
     x += 20
     y += 20
   }
   const z = Math.max(0, ...others.map((element) => element.geometry.z)) + 1
-  return { ...source, geometry: { ...source.geometry, x, y, z } } as Element
+  return { ...source, geometry: { ...source.geometry, x, y, z } }
 }
 
 const rejectionMessages: Record<number, string> = {
@@ -409,6 +410,18 @@ function Workspace({
     requestAnimationFrame(() => area?.querySelector<HTMLElement>(`[data-element="${id}"]`)?.focus())
   }
 
+  function insert(kind: 'text' | 'rect' | 'ellipse') {
+    const width = Math.min(canvas.width, kind === 'text' ? 360 : 200)
+    const height = Math.min(canvas.height, kind === 'text' ? 72 : 120)
+    const geometry = { x: Math.round((canvas.width - width) / 2), y: Math.round((canvas.height - height) / 2), width, height, rotation: 0, z: 0 }
+    const element: InsertElement = kind === 'text'
+      ? { type: 'text', geometry, sourceRefs: [], content: { text: '텍스트 입력' },
+        style: { fontFamily: 'Pretendard', fontSize: 32, fontWeight: 400, color: '#20242B', align: 'left', lineHeight: 1.4 } }
+      : { type: 'shape', geometry, sourceRefs: [], content: { shape: kind },
+        style: { fill: '#BFD6F6', stroke: '#42618B', strokeWidth: 2 } }
+    run(session.createElement(slide.id, (current) => placed(element, current, canvas)).then((created) => focusElement(created.id)))
+  }
+
   function run(work: Promise<unknown>, done?: string) {
     work.then(() => done && setMessage(done)).catch((error: unknown) =>
       setMessage(error instanceof Error && !(error instanceof TypeError) ? error.message : '처리하지 못했어요. 다시 시도해 주세요'))
@@ -497,6 +510,11 @@ function Workspace({
             )}
           </div>
         </div>
+        <div className={styles.insertTools} role="group" aria-label="요소 추가">
+          <Button variant="secondary" disabled={!online} onClick={() => insert('text')}>글상자 추가</Button>
+          <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>사각형 추가</Button>
+          <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
+        </div>
         <div ref={setArea} className={styles.stageArea}>
           <SlideStage
             canvas={canvas}
@@ -576,7 +594,6 @@ function Workspace({
                 <h3>글꼴</h3>
                 <ul className={styles.chips}>
                   <li>{selected.style.fontFamily}</li>
-                  <li>{selected.style.fontSize}</li>
                   <li>{selected.style.fontWeight >= 600 ? '굵게' : '보통'}</li>
                 </ul>
               </>
@@ -597,9 +614,40 @@ function Workspace({
               ))}
             </div>
             <h3>크기</h3>
-            <p>
-              너비 {selected.geometry.width}, 높이 {selected.geometry.height}
-            </p>
+            <div className={styles.position}>
+              {(['width', 'height'] as const).map((axis) => (
+                <PositionField key={`${selected.id}-${axis}`} label={axis === 'width' ? '너비' : '높이'}
+                  value={selected.geometry[axis]} min={1} disabled={locked(selected.id)}
+                  onChange={(value) => session.edit(selected.id, { geometry: { ...selected.geometry, [axis]: value } })} />
+              ))}
+            </div>
+            {selected.type === 'text' && <>
+              <h3>글자 스타일</h3>
+              <div className={styles.position}>
+                <PositionField key={selected.id} label="글자 크기" value={selected.style.fontSize} min={1}
+                  disabled={locked(selected.id)} onChange={(fontSize) => session.edit(selected.id, { style: { ...selected.style, fontSize } })} />
+                <label>글자색<input type="color" disabled={locked(selected.id)} value={selected.style.color}
+                  onChange={(event) => session.edit(selected.id, { style: { ...selected.style, color: event.target.value } })} /></label>
+              </div>
+            </>}
+            {selected.type === 'shape' && <>
+              <h3>도형 스타일</h3>
+              <div className={styles.position}>
+                {(['fill', 'stroke'] as const).map((prop) => {
+                  const name = prop === 'fill' ? '채우기' : '테두리'
+                  const setColor = (color: string | null) => session.edit(selected.id, { style: { ...selected.style, [prop]: color } })
+                  return <div key={prop} className={styles.colorField}>
+                    <label>{name} 색상<input type="color" value={selected.style[prop] ?? '#000000'}
+                      disabled={locked(selected.id) || selected.style[prop] === null} onChange={(event) => setColor(event.target.value)} /></label>
+                    <label><input type="checkbox" checked={selected.style[prop] === null} disabled={locked(selected.id)}
+                      onChange={(event) => setColor(event.target.checked ? null : '#000000')} />{name} 없음</label>
+                  </div>
+                })}
+                <PositionField key={selected.id} label="테두리 두께" min={0} value={selected.style.strokeWidth}
+                  disabled={locked(selected.id) || selected.style.stroke === null}
+                  onChange={(strokeWidth) => session.edit(selected.id, { style: { ...selected.style, strokeWidth } })} />
+              </div>
+            </>}
           </>
         )}
       </aside>
@@ -640,6 +688,7 @@ function Workspace({
 
 // 요소 위치 한 칸. 입력하는 대로 편집 세션에 반영해 다른 입력과 같은 방식으로 저장하고 보호한다
 function PositionField({
+  min,
   label,
   value,
   disabled,
@@ -647,6 +696,7 @@ function PositionField({
 }: {
   label: string
   value: number
+  min?: number
   disabled: boolean
   onChange: (value: number) => void
 }) {
@@ -659,13 +709,14 @@ function PositionField({
       <input
         type="number"
         step={1}
+        min={min}
         value={draft ?? value}
         disabled={disabled}
         onChange={(event) => {
           const text = event.target.value
           setDraft(text)
           const next = Number(text)
-          if (text.trim() !== '' && Number.isFinite(next) && next !== value) onChange(next)
+          if (text.trim() !== '' && Number.isFinite(next) && (min === undefined || next >= min) && next !== value) onChange(next)
         }}
         onBlur={() => setDraft(undefined)}
         onKeyDown={(event) => {
