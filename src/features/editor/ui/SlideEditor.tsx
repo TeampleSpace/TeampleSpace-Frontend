@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { Element, Presentation, Slide } from '../../../entities/presentation/schema.ts'
+import type { SlideViewer } from '../../../shared/lib/shellContext.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { Modal } from '../../../shared/ui/Modal.tsx'
 import layout from '../../../shared/ui/PageLayout.module.css'
@@ -167,6 +168,8 @@ type Props = {
   session: EditorSession
   // 주소에 있는 슬라이드. 없거나 모르는 값이면 첫 슬라이드를 연다
   slideId?: string
+  slideViewers?: SlideViewer[]
+  onViewSlide?: (id?: string) => void
   // 개발 서버에서만 넘긴다. 편집을 확인할 예제 문서를 만든다
   onCreateSample?: () => Promise<void>
   // 문서가 없을 때 보여 줄 PPT 생성 버튼
@@ -175,11 +178,17 @@ type Props = {
   aiRevision?: boolean
 }
 
-export function SlideEditor({ projectId, projectName, session, slideId, onCreateSample, generate, aiRevision = false }: Props) {
+export function SlideEditor({ projectId, projectName, session, slideId, slideViewers = [], onViewSlide, onCreateSample, generate, aiRevision = false }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const navigate = useNavigate()
   const base = `/projects/${projectId}/slides`
   const view = state.view
+  const index = Math.max(0, view?.slides.findIndex((candidate) => candidate.id === slideId) ?? 0)
+  const currentId = state.loaded && !state.rejected ? view?.slides[index]?.id : undefined
+  useEffect(() => {
+    onViewSlide?.(currentId)
+    return () => onViewSlide?.(undefined)
+  }, [currentId, onViewSlide])
   useProjectFonts(projectId, view?.slides.flatMap((slide) =>
     slide.elements.flatMap((element) => element.type === 'text' ? [element.style.fontFamily] : [])) ?? [])
 
@@ -208,7 +217,6 @@ export function SlideEditor({ projectId, projectName, session, slideId, onCreate
   }
   if (!view) return <NoPresentation projectId={projectId} onCreateSample={onCreateSample} generate={generate} />
 
-  const index = Math.max(0, view.slides.findIndex((slide) => slide.id === slideId))
   const slide = view.slides[index]
   const online = state.connection === 'online'
   const statuses = Object.values(state.elements).map((element) => element.status)
@@ -271,6 +279,11 @@ export function SlideEditor({ projectId, projectName, session, slideId, onCreate
                 >
                   {slideName(candidate, position)}
                 </Link>
+                {slideViewers.filter((viewer) => viewer.slideId === candidate.id).map((viewer) => (
+                  <span className={styles.slideViewer} key={viewer.userId} role="note" aria-label={`${viewer.name}, ${position + 1}페이지 보는 중`}>
+                    <i aria-hidden="true" style={{ backgroundColor: viewer.color }} />{viewer.name}
+                  </span>
+                ))}
               </li>
             ))}
           </ol>
