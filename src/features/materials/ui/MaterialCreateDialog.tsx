@@ -11,7 +11,8 @@ import { isAccessLoss, isUncertain } from '../../../entities/material/errors.ts'
 import { MarkdownEditor } from './MarkdownEditor.tsx'
 import { formatBytes, limits, normalizeUrl } from '../../../entities/material/model.ts'
 import type { Material } from '../../../entities/material/model.ts'
-import { addPdf, checkFile, uploadErrorMessage, uploadSteps } from '../upload.ts'
+import { fileExtensions, fileFormat } from '../../../entities/material/fileFormats.ts'
+import { addFile, checkFile, fileRule, uploadErrorMessage, uploadSteps } from '../upload.ts'
 import type { UploadProgress, UploadStep } from '../upload.ts'
 import styles from './Materials.module.css'
 
@@ -30,7 +31,8 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
 }) {
   const { capabilities } = useSession()
-  const rule = capabilities?.uploadTypes.find((entry) => entry.kind === 'material_pdf')
+  const rules = capabilities?.uploadTypes.filter((entry) => ['material_pdf', 'material_file'].includes(entry.kind) && Object.hasOwn(fileExtensions, entry.mimeType)) ?? []
+  const extensions = rules.flatMap((rule) => fileExtensions[rule.mimeType])
   const [type, setType] = useState<InputType>(edit ? 'memo' : initial)
   // 바꾸려는 입력 유형이나 닫기. 확인을 받기 전에는 옮기지 않는다
   const [pending, setPending] = useState<InputType | 'close' | null>(null)
@@ -49,6 +51,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   const [files, setFiles] = useState<Picked[]>([])
   const [current, setCurrent] = useState<File | null>(null)
   const file = files.length === 1 ? files[0].file : null
+  const rule = file ? fileRule(file, rules) : undefined
   const fileError = files.length === 1 ? files[0].error : null
   const [fileTitle, setFileTitle] = useState('')
   const [over, setOver] = useState(false)
@@ -109,7 +112,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   // 새로 고르면 이전 선택을 바꾼다
   function pick(list: FileList | null | undefined) {
     if (!list?.length || busy) return
-    setFiles([...list].map((next) => ({ file: next, error: checkFile(next, rule), progress: {} })))
+    setFiles([...list].map((next) => ({ file: next, error: checkFile(next, rules), progress: {} })))
     setFailure(undefined)
   }
   const update = (target: File, patch: Partial<Picked>) =>
@@ -147,12 +150,13 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
 
   const submitFile = () => {
     const queue = files.filter((item) => !item.error && !item.added)
-    if (!queue.length || !rule) return
+    if (!queue.length) return
     abort.current = new AbortController()
     const { signal } = abort.current
     if (files.length === 1) {
       const [item] = queue
-      void run(() => addPdf(materialsApi, project.id, item.file, fileTitle.trim(), rule, item.progress, setStep, signal),
+      if (!rule) return
+      void run(() => addFile(materialsApi, project.id, item.file, fileTitle.trim(), rule, item.progress, setStep, signal),
         (reason) => { if (!signal.aborted) setFailure(reason) })
       return
     }
@@ -163,16 +167,22 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
       try {
         for (const item of queue) {
           signal.throwIfAborted()
+          const rule = fileRule(item.file, rules)
+          if (!rule) {
+            failed = true
+            update(item.file, { error: '지원하지 않는 파일 형식이에요' })
+            continue
+          }
           setCurrent(item.file)
           try {
-            last = await addPdf(materialsApi, project.id, item.file, '', rule, item.progress, setStep, signal)
+            last = await addFile(materialsApi, project.id, item.file, '', rule, item.progress, setStep, signal)
             update(item.file, { added: true, failure: undefined })
             onAdded?.()
           } catch (reason) {
             if (signal.aborted || isAccessLoss(reason)) throw reason
             failed = true
-            // PDF가 아니라고 확인된 파일은 다시 올려도 같으므로 재시도에서 뺀다
-            if (reason instanceof ApiError && reason.code === 'UPLOAD_REJECTED' && reason.fieldErrors[0]?.code === 'NOT_PDF') {
+            // 형식이 일치하지 않는 파일은 다시 올려도 같으므로 재시도에서 뺀다
+            if (reason instanceof ApiError && reason.code === 'UPLOAD_REJECTED' && ['NOT_PDF', 'TYPE_MISMATCH'].includes(reason.fieldErrors[0]?.code)) {
               update(item.file, { error: uploadErrorMessage(reason, rule) })
             } else update(item.file, { failure: reason })
             // 서버가 기다리라고 하면 남은 파일도 멈추고 그 시간 동안 다시 시도를 막는다
@@ -222,7 +232,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   }
 
   const submit = type === 'file' ? submitFile : type === 'link' ? submitLink : submitMemo
-  const ready = type === 'file' ? files.some((item) => !item.error && !item.added) && !!rule : type === 'link' ? !!url.trim() : !!memoTitle.trim() && !!markdown.trim()
+  const ready = type === 'file' ? files.some((item) => !item.error && !item.added) && rules.length > 0 : type === 'link' ? !!url.trim() : !!memoTitle.trim() && !!markdown.trim()
   const uploadMessage = uploadErrorMessage(failure, rule)
 
   return <>
@@ -241,10 +251,10 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
           onDragOver={(event) => { event.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
           onDrop={(event) => { event.preventDefault(); setOver(false); pick(event.dataTransfer.files) }}>
           <p>{file ? file.name : files.length ? `파일 ${files.length}개` : '파일을 여기에 끌어다 놓으세요'}</p>
-          <p>{file ? `PDF · ${formatBytes(file.size)}`
+          <p>{file ? `${fileFormat(rule?.mimeType ?? null)} · ${formatBytes(file.size)}`
             : current ? `${files.findIndex((item) => item.file === current) + 1}번째 파일 올리는 중 · ${current.name}`
-            : files.length ? `PDF · ${formatBytes(files.reduce((sum, item) => sum + item.file.size, 0))}`
-            : 'PDF 자료를 여러 개 함께 추가할 수 있어요'}</p>
+            : files.length ? `전체 ${formatBytes(files.reduce((sum, item) => sum + item.file.size, 0))}`
+            : extensions.length ? extensions.join(', ').toUpperCase() : capabilities ? '지금은 파일을 올릴 수 없어요' : '지원 형식을 불러오는 중이에요'}</p>
           {step ? <ol className={styles.steps} role="status" aria-label="업로드 진행">
             {uploadSteps.map((item, index) => {
               const current = uploadSteps.findIndex((entry) => entry.step === step)
@@ -253,13 +263,13 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
               </li>
             })}
           </ol> : <Button variant="secondary" disabled={busy} onClick={() => document.getElementById(ids.picker)?.click()}>{files.length ? '다른 파일 선택' : '파일 선택'}</Button>}
-          <input id={ids.picker} type="file" accept="application/pdf,.pdf" multiple hidden aria-label="PDF 파일"
+          <input id={ids.picker} type="file" accept={rules.flatMap((entry) => [entry.mimeType, ...fileExtensions[entry.mimeType].map((ext) => `.${ext}`)]).join(',')} multiple hidden aria-label="자료 파일"
             onChange={(event) => { pick(event.target.files); event.target.value = '' }} />
         </div>
         {fileError && <p className={styles.fieldError} role="alert">{fileError}</p>}
         {files.length > 1 && <ul className={styles.fileList} aria-label="고른 파일">
           {files.map((item, index) => {
-            const problem = item.error ?? (item.failure ? uploadErrorMessage(item.failure, rule) ?? (item.failure instanceof ApiError ? item.failure.message : '올리지 못했어요. 연결을 확인해 주세요') : null)
+            const problem = item.error ?? (item.failure ? uploadErrorMessage(item.failure, fileRule(item.file, rules)) ?? (item.failure instanceof ApiError ? item.failure.message : '올리지 못했어요. 연결을 확인해 주세요') : null)
             return <li key={index} data-state={item.added ? 'added' : problem ? 'failed' : item.file === current ? 'current' : 'waiting'}>
               <span>{item.file.name}</span>
               <span>{item.added ? '추가됨' : problem ?? (item.file === current ? '올리는 중' : formatBytes(item.file.size))}</span>
@@ -270,7 +280,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
           <p className={styles.fieldError} role="alert">올리지 못한 파일이 있어요. 자료 추가를 다시 누르면 실패한 파일만 올려요</p>}
         {files.length <= 1 && <Field label="자료 이름 · 선택" placeholder="비워두면 파일 이름으로 저장해요" maxLength={limits.title} value={fileTitle} disabled={busy}
           error={fieldErrors.title} onChange={(event) => setFileTitle(event.target.value)} onBlur={remember} />}
-        <p className={styles.guide}>{files.length > 1 ? '여러 파일은 파일 이름으로 저장해요. ' : ''}추가한 자료는 프로젝트 팀원 모두가 볼 수 있어요.{rule ? ` PDF는 ${formatBytes(rule.maxBytes)}까지 올릴 수 있어요.` : ''}</p>
+        <p className={styles.guide}>{files.length > 1 ? '여러 파일은 파일 이름으로 저장해요. ' : ''}추가한 자료는 프로젝트 팀원 모두가 볼 수 있어요.{rule ? ` 파일 하나당 ${formatBytes(rule.maxBytes)}까지 올릴 수 있어요.` : ''}</p>
       </div>}
 
       {type === 'link' && <div className={styles.form}>
