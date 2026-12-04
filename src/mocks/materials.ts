@@ -47,6 +47,7 @@ export function createMaterialsMock(options: {
   const uploads = new Map<string, Upload>()
   const files = new Map<string, Uint8Array>()
   // 메모 공유 편집의 변경 조각. 서버처럼 합치지 않고 순번대로 쌓는다
+  const memoEpochs = new Map<string, number>()
   const memoLogs = new Map<string, { seq: number; data: string }[]>()
   const jobs = new Map<string, StoredJob>()
   const results = new Map<string, { body: string; status: number; response: unknown }>()
@@ -248,8 +249,9 @@ export function createMaterialsMock(options: {
       memoLogs.set(target.id, log)
       if (method === 'GET') {
         const after = Number(url.searchParams.get('after') ?? 0)
-        return json(200, { updates: log.filter((update) => update.seq > after), hasMore: false })
+        return json(200, { epoch: memoEpochs.get(target.id) ?? 0, updates: log.filter((update) => update.seq > after), hasMore: false })
       }
+      if ((body.epoch ?? 0) !== (memoEpochs.get(target.id) ?? 0)) return fail('VERSION_CONFLICT')
       if (memoMatch[2]) {
         const upTo = Number(body.upTo)
         memoLogs.set(target.id, [{ seq: upTo, data: String(body.data) }, ...log.filter((update) => update.seq > upTo)])
@@ -422,6 +424,7 @@ export function createMaterialsMock(options: {
     if (body.expectedVersion !== item.version) return fail('VERSION_CONFLICT', { currentVersions: { materialVersion: item.version } })
     if (typeof body.title === 'string') item.title = body.title.trim()
     if (typeof body.description === 'string') item.description = body.description.trim() || null
+    if (typeof body.markdown === 'string' && (body.expectedMemoEpoch ?? 0) !== (memoEpochs.get(item.id) ?? 0)) return fail('VERSION_CONFLICT')
     if (typeof body.markdown === 'string') addRevision(item, actorId, body.markdown)
     item.version += 1; item.updatedAt = iso()
     return json(200, detail(item, actorId))
@@ -536,6 +539,12 @@ export function createMaterialsMock(options: {
     },
     removeMember(userId: string) { removed.add(userId) },
     // 메모의 공유 편집 조각
+    resetMemo(materialId: string) {
+      const epoch = (memoEpochs.get(materialId) ?? 0) + 1
+      memoEpochs.set(materialId, epoch)
+      memoLogs.delete(materialId)
+      return epoch
+    },
     memoLog: (materialId: string) => memoLogs.get(materialId) ?? [],
     setMemoLog(materialId: string, updates: { seq: number; data: string }[]) { memoLogs.set(materialId, updates) },
     get: (materialId: string) => materials.get(materialId),

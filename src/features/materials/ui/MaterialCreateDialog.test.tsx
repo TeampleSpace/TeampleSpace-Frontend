@@ -329,6 +329,45 @@ test('메모를 추가하면 저장된 본문으로 공유 편집을 시작하�
   await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('이름이 바뀐 뒤 고친 내용'), { timeout: 3000 })
 })
 
+test('조사 반영과 겹친 내 입력을 따로 보관하고 최신 본문으로 편집을 재개한다', async () => {
+  const id = mock.seed('memo', '조사 중인 메모', { markdown: '기존 본문' })
+  mount()
+  fireEvent.click(await screen.findByRole('link', { name: /조사 중인 메모/ }))
+  const field = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  await waitFor(() => expect(field.value).toBe('기존 본문'))
+  fireEvent.change(field, { target: { value: '저장 전 내 입력' } })
+  mock.editAs(id, '자동 반영된 본문')
+  const epoch = mock.resetMemo(id)
+  for (const listener of [...events]) listener.onMessage?.({ event: 'memo.reset', data: JSON.stringify({ materialId: id, epoch }) })
+  const backup = await screen.findByRole('textbox', { name: '반영 전에 작성하던 내용' }) as HTMLTextAreaElement
+  expect(backup.value).toBe('저장 전 내 입력')
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '메모 내용' })).toHaveProperty('value', '자동 반영된 본문'))
+  expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('자동 반영된 본문')
+  fireEvent.change(screen.getByRole('textbox', { name: '메모 내용' }), { target: { value: '두 번째 미저장 입력' } })
+  mock.editAs(id, '다음 조사 결과')
+  const secondEpoch = mock.resetMemo(id)
+  for (const listener of [...events]) listener.onMessage?.({ event: 'memo.reset', data: JSON.stringify({ materialId: id, epoch: secondEpoch }) })
+  const secondDraft = await screen.findByRole('textbox', { name: '반영 전에 작성하던 내용 2' })
+  expect(secondDraft).toHaveProperty('value', '두 번째 미저장 입력')
+  expect(screen.getByRole('textbox', { name: '반영 전에 작성하던 내용 1' })).toHaveProperty('value', '저장 전 내 입력')
+  fireEvent.click(screen.getAllByRole('button', { name: '이전 입력 닫기' })[0])
+  expect(screen.getByRole('textbox', { name: '반영 전에 작성하던 내용' })).toHaveProperty('value', '두 번째 미저장 입력')
+  fireEvent.change(screen.getByRole('textbox', { name: '메모 내용' }), { target: { value: '다시 편집' } })
+  await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('다시 편집'), { timeout: 3000 })
+})
+
+test('파일의 팀 메모는 이벤트 본문의 자료 식별자만 있어도 갱신된다', async () => {
+  const id = mock.seed('file', '공유한 조사 자료')
+  mount({ ...capabilities, featureFlags: { ...capabilities.featureFlags, materialResearch: true } })
+  fireEvent.click(await screen.findByRole('link', { name: /공유한 조사 자료/ }))
+  await screen.findByText('아직 남긴 메모가 없어요. 팀원에게 첫 메모를 남겨 보세요.')
+  mock.saveNoteAs(id, mock.ownerId, '자동 반영된 팀 메모')
+  for (const listener of [...events]) listener.onMessage?.({
+    event: 'material.note.updated', data: JSON.stringify({ payload: { materialId: id, noteVersion: 1 } }),
+  })
+  expect(await screen.findByText('자동 반영된 팀 메모')).toBeTruthy()
+})
+
 test('메모를 고친 직후 다른 자료로 옮기면 저장을 마친 뒤 그대로 이동한다', async () => {
   mount()
   fireEvent.click(await screen.findByRole('link', { name: /기존 메모/ }))

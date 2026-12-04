@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.mocked(api.request).mockImplementation(async (path: string, _schema: unknown, options?: { method?: string; body?: unknown }) => {
     if (!options?.method) {
       const after = Number(new URL(path, 'http://local').searchParams.get('after'))
-      return { updates: log.filter((update) => update.seq > after), hasMore: false }
+      return { epoch: 0, updates: log.filter((update) => update.seq > after), hasMore: false }
     }
     const body = options.body as { data: string; initial?: boolean }
     if (path.endsWith('/memo-awareness')) {
@@ -51,7 +51,9 @@ function client(seedText: string, awareness?: (doc: Y.Doc) => Awareness) {
   const doc = new Y.Doc()
   const cursors = awareness?.(doc)
   const states: { ready: boolean }[] = []
+  const onReset = vi.fn()
   const sync = startMemoSync({
+    onReset,
     projectId: 'project', materialId: 'memo', doc, awareness: cursors,
     seed: async () => {
       const seeded = new Y.Doc()
@@ -60,7 +62,7 @@ function client(seedText: string, awareness?: (doc: Y.Doc) => Awareness) {
     },
     onState: (state) => states.push(state),
   })
-  return { doc, cursors, text: () => doc.getText('body').toString(), ready: () => states.at(-1)?.ready === true, sync }
+  return { doc, cursors, onReset, text: () => doc.getText('body').toString(), ready: () => states.at(-1)?.ready === true, sync }
 }
 
 test('처음 연 두 사람 중 한 사람의 초기 내용만 남고 입력이 서로에게 바로 간다', async () => {
@@ -184,4 +186,14 @@ test('뒤로 가기 캐시로 숨었다가 돌아오면 내 커서 상태를 다
   await vi.waitFor(() => expect(second.cursors!.getStates().get(first.doc.clientID)).toEqual({ user: { name: '김팀원' } }))
   first.sync.stop()
   second.sync.stop()
+})
+
+test('조사 반영으로 문서 세대가 바뀌면 이전 편집기의 변경을 전송하지 않는다', async () => {
+  const old = client('이전 본문')
+  await vi.waitFor(() => expect(old.ready()).toBe(true))
+  listeners[0].onMessage?.({ event: 'memo.reset', data: JSON.stringify({ materialId: 'memo', epoch: 1 }) })
+  old.doc.getText('body').insert(0, '늦게 도착한 입력')
+  expect(old.onReset).toHaveBeenCalledOnce()
+  expect(log).toHaveLength(1)
+  old.sync.stop()
 })
