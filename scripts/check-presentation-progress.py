@@ -154,7 +154,7 @@ def test_generation(owner, member, project, requests):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 6124), Provider) as service:
+    with ThreadingHTTPServer(("127.0.0.1", 6125), Provider) as service:
         service.requests = Queue()
         thread = Thread(target=service.serve_forever, daemon=True)
         thread.start()

@@ -26,7 +26,7 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
     },
     get: (id: string, signal?: AbortSignal) => client.request(`/materials/${segment(id)}`, materialSchema, { timeoutMs: 10000, signal }),
     // 이름, 설명, 마크다운 본문 가운데 보낸 항목만 바꾼다
-    update: (id: string, expectedVersion: number, body: { title?: string; description?: string; markdown?: string }) =>
+    update: (id: string, expectedVersion: number, body: { title?: string; description?: string; markdown?: string; expectedMemoEpoch?: number }) =>
       client.request(`/materials/${segment(id)}`, materialSchema, { method: 'PATCH', body: { ...body, expectedVersion }, timeoutMs: 15000 }),
     remove: (id: string, expectedVersion: number) =>
       client.request(`/materials/${segment(id)}`, materialDeletedSchema, { method: 'DELETE', body: { expectedVersion }, timeoutMs: 15000 }),

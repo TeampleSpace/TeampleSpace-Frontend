@@ -22,6 +22,10 @@ export const jobSchema = z.object({
   progress: z.number().int().min(0).max(100),
   targetType: z.string().optional(), targetId: z.string().optional(), attempt: z.number().int().min(0).optional(),
   inputVersions: z.record(z.string(), z.unknown()).optional(),
+  research: z.object({
+    topic: z.string(), operation: z.enum(['new', 'append', 'revise', 'organize']),
+    materialKind: materialKindSchema.optional(), materialId: z.string().optional(), materialTitle: z.string().optional(), appliedMaterialId: z.string().optional(), applicationConflict: z.boolean().optional(),
+  }).optional(),
   resultRef: z.record(z.string(), z.unknown()).nullable().optional(),
   error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean().optional() }).nullable().optional(),
   cancelRequestedAt: z.string().nullable().optional(),
@@ -32,7 +36,7 @@ export type Job = z.infer<typeof jobSchema>
 const summaryFields = {
   id: z.string(), projectId: z.string(), kind: materialKindSchema, createdFrom: materialCreatedFromSchema.optional(),
   title: z.string(), status: materialStatusSchema,
-  version, pageCount, createdBy: personSchema, createdAt: z.string(), updatedAt: z.string(),
+  version, pageCount, memoEpoch: z.number().int().nonnegative().optional(), createdBy: personSchema, createdAt: z.string(), updatedAt: z.string(),
 }
 export const materialSummarySchema = z.object(summaryFields)
 export type MaterialSummary = z.infer<typeof materialSummarySchema>

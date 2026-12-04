@@ -95,15 +95,19 @@ jobs:
         run: |
           docker compose up -d --wait
           ./gradlew bootJar
-      - name: 공동 편집과 자료 첨부, 발표자료 생성 확인
+      - name: 두 계정의 프로젝트 화면 확인
         env:
           FRONTEND_ORIGIN: http://127.0.0.1:5173
           BACKEND_ORIGIN: http://127.0.0.1:8080
           API_PROXY_TARGET: http://127.0.0.1:8080
+          MATERIAL_RESEARCH_AI_ENABLED: 'true'
+          MATERIAL_RESEARCH_AI_MODEL: browser-fixture
+          MATERIAL_RESEARCH_AI_ENDPOINT: http://127.0.0.1:6124/responses
+          TEAMPLESPACE_MATERIALS_RESEARCH_KEY: browser-fixture
           PRESENTATION_AI_ENABLED: 'true'
           PRESENTATION_AI_MODEL: local-slide-fixture
-          OPENAI_API_KEY: local-slide-test-only
-          PRESENTATION_AI_ENDPOINT: http://127.0.0.1:6124/responses
+          PRESENTATION_AI_ENDPOINT: http://127.0.0.1:6125/responses
+          TEAMPLESPACE_PRESENTATION_AI_KEY: local-slide-test-only
           AUTH_SECURE_COOKIE: 'false'
           AUTH_SECRET: ci-slide-viewers-local-test-only-2026
           SPRING_MAIL_HOST: 127.0.0.1
@@ -118,10 +122,9 @@ jobs:
           npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/viewers-web.log" 2>&1 &
           curl -fsS --retry 60 --retry-connrefused --retry-delay 1 "$BACKEND_ORIGIN/v1/capabilities" -o /dev/null
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$FRONTEND_ORIGIN/v1/capabilities" -o /dev/null
-          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-slide-viewers.py
-          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-material-files.py
-          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-presentation-progress.py
-          "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-outline-details.py
+          for check in scripts/check-*.py; do
+            "$RUNNER_TEMP/viewers-venv/bin/python" "$check"
+          done
       - name: 실행 오류 확인
         if: failure()
         run: |

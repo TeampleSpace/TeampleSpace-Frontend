@@ -45,6 +45,9 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
   const { user } = useSession()
   const sync = opened?.attempt === attempt ? opened.sync : { ready: false, unsent: false, offline: false }
   const retry = useRef<() => void>(undefined)
+  const checkEpoch = useRef<() => Promise<boolean>>(undefined)
+  const generation = useRef(0)
+  const [recoveredDrafts, setRecoveredDrafts] = useState<{ id: number; text: string }[]>([])
   // 본문 저장. 같은 자료의 다른 경로 수정으로 버전이 바뀌면 최신 버전으로 다시 보낸다
   const [saving, setSaving] = useState<'idle' | 'waiting' | 'saving' | 'failed'>('idle')
   const [saveError, setSaveError] = useState<unknown>()
@@ -59,15 +62,34 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
   useEffect(() => { latest.current = material })
   const { id, projectId } = material
   useEffect(() => {
+    const current = ++generation.current
     const next = new Y.Doc()
     const cursors = new Awareness(next)
     const session = startMemoSync({
       projectId, materialId: id, doc: next, awareness: cursors,
-      seed: () => seedFrom(latest.current),
+      seed: async epoch => seedFrom(epoch > 0 ? await materialsApi.get(id) : latest.current),
+      onReset: () => {
+        if (generation.current !== current) return
+        generation.current++
+        clearTimeout(timer.current)
+        const draft = typed.current
+        if ((pending.current || busy.current || edited.current) && draft !== undefined) {
+          setRecoveredDrafts(previous => [...previous, { id: current, text: draft }])
+        }
+        typed.current = undefined
+        lastSaved.current = undefined
+        pending.current = false
+        edited.current = false
+        busy.current = false
+        setSaveError(undefined)
+        setSaving('idle')
+        setAttempt(value => value + 1)
+      },
       onState: (state) => setOpened({ attempt, doc: state.ready ? next : undefined, awareness: cursors, sync: state }),
     })
     retry.current = session.retry
-    return () => { session.stop(); cursors.destroy(); next.destroy() }
+    checkEpoch.current = session.checkEpoch
+    return () => { generation.current = current + 1; session.stop(); cursors.destroy(); next.destroy() }
   }, [id, projectId, attempt])
   useEffect(() => () => clearTimeout(timer.current), [])
   // 내 입력으로 공유 문서가 바뀌었을 때만 본문을 저장한다. 팀원의 변경이나 처음 그릴 때의 변경은 그 사람이 저장한다
@@ -90,13 +112,15 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
     if (busy.current || !pending.current || typed.current === undefined) return
     pending.current = false
     busy.current = true
+    const currentGeneration = generation.current
     setSaving('saving')
     setSaveError(undefined)
     try {
       for (let tries = 0; ; tries += 1) {
         try {
           const value = typed.current
-          const next = await materialsApi.update(material.id, version.current, { markdown: value })
+          const next = await materialsApi.update(material.id, version.current, { markdown: value, ...(sync.epoch ? { expectedMemoEpoch: sync.epoch } : {}) })
+          if (currentGeneration !== generation.current) return
           version.current = next.version
           lastSaved.current = value
           onSavedRef.current(next)
@@ -105,14 +129,17 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
           if (!(reason instanceof ApiError && reason.code === 'VERSION_CONFLICT') || tries >= 2) throw reason
           // 팀원이 같은 본문을 먼저 저장했으면 다시 저장하지 않는다
           const current = await materialsApi.get(material.id)
+          if (currentGeneration !== generation.current || !await checkEpoch.current?.() || currentGeneration !== generation.current) return
           version.current = current.version
           const source = await materialsApi.source(material.id, current.currentRevision?.id)
+          if (currentGeneration !== generation.current) return
           if (source.markdown === typed.current) { lastSaved.current = typed.current; onSavedRef.current(current); break }
         }
       }
       if (pending.current) { setSaving('waiting'); timer.current = setTimeout(() => void save(), memoSaveDelayMs) }
       else setSaving('idle')
     } catch (reason) {
+      if (currentGeneration !== generation.current) return
       pending.current = true
       // 연결 문제면 입력은 이미 팀원에게 갔으니 잠시 뒤 본문 저장만 다시 한다
       if (!(reason instanceof ApiError) || reason.retryable || reason.status >= 500) {
@@ -124,7 +151,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
       setSaving('failed')
       onError(reason)
     } finally {
-      busy.current = false
+      if (currentGeneration === generation.current) busy.current = false
     }
   }
 
@@ -142,7 +169,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
     timer.current = setTimeout(() => void save(), memoSaveDelayMs)
   }
 
-  const dirty = sync.unsent || saving !== 'idle'
+  const dirty = recoveredDrafts.length > 0 || sync.unsent || saving !== 'idle'
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange(false), [onDirtyChange])
 
@@ -167,6 +194,15 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
         <MarkdownEditor id={fieldId} value="" doc={doc} onChange={change} page cursors={awareness && me ? { awareness, user: me } : undefined} />
       </div>
     </div>
+    {recoveredDrafts.length > 0 && <div className={styles.form}>
+      <p>AI 조사 결과가 반영됐어요. 보관할 문장을 복사해 최신 문서에 붙여 넣으세요.</p>
+      {recoveredDrafts.map((draft, index) => <div key={draft.id}>
+        <label>반영 전에 작성하던 내용{recoveredDrafts.length > 1 && ` ${index + 1}`}
+          <textarea readOnly value={draft.text} onFocus={event => event.target.select()} />
+        </label>
+        <Button variant="secondary" onClick={() => setRecoveredDrafts(previous => previous.filter(item => item.id !== draft.id))}>이전 입력 닫기</Button>
+      </div>)}
+    </div>}
     {sync.offline && <RequestError error={sync.error} action={<Button variant="secondary" onClick={() => retry.current?.()}>다시 보내기</Button>} />}
     <RequestError error={saveError} action={saving === 'failed'
       ? <Button variant="secondary" onClick={() => void save()}>다시 저장</Button> : undefined} />
