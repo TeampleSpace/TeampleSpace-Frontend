@@ -101,6 +101,47 @@ test.each([
   expect(pdf.opened).toHaveLength(0)
 })
 
+test.each([true, false])('외부 다운로드의 읽기 허용 여부가 %s일 때 작업 화면을 유지한다', async (allowed) => {
+  const remote = 'https://storage.example.test/signed-image'
+  const inner = mock.fetchAs(actor)
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === remote) {
+      if (!allowed) throw new TypeError('Failed to fetch')
+      return new Response('원본')
+    }
+    const response = await inner(input, init)
+    if (!String(input).includes('/source')) return response
+    const data = await response.json()
+    data.file.url = remote
+    return new Response(JSON.stringify(data), { headers: response.headers })
+  })
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:original-photo')
+    static revokeObjectURL = vi.fn()
+  })
+  let clicked: { href: string; download: string } | undefined
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    clicked = { href: this.href, download: this.download }
+  })
+  try {
+    mock.seed('file', '도식.png', { mimeType: 'image/png' })
+    mount()
+    const popup = await openViewer()
+    fireEvent.click(await popup.findByRole('button', { name: '원본 파일 다운로드' }))
+    if (allowed) {
+      await waitFor(() => expect(clicked?.href).toBe('blob:original-photo'))
+      expect(clicked?.download).toBe('도식.png')
+    } else {
+      const fallback = await popup.findByRole('link', { name: '새 탭에서 원본 열기' })
+      expect(fallback.getAttribute('href')).toBe(remote)
+      expect(fallback.getAttribute('target')).toBe('_blank')
+    }
+    expect(popup.getByRole('img', { name: '도식.png' })).toBeTruthy()
+  } finally {
+    click.mockRestore()
+  }
+})
+
 test('PDF 파일은 열려도 그리기에 계속 실패하면 자동 재발급은 한 번으로 제한한다', async () => {
   mock.seed('file', '손상된 보고서.pdf')
   pdf.failRender = 5
