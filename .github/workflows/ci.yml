@@ -100,6 +100,10 @@ jobs:
           FRONTEND_ORIGIN: http://127.0.0.1:5173
           BACKEND_ORIGIN: http://127.0.0.1:8080
           API_PROXY_TARGET: http://127.0.0.1:8080
+          MATERIAL_RESEARCH_AI_ENABLED: 'true'
+          MATERIAL_RESEARCH_AI_MODEL: browser-fixture
+          MATERIAL_RESEARCH_AI_ENDPOINT: http://127.0.0.1:6124/responses
+          TEAMPLESPACE_MATERIALS_RESEARCH_KEY: browser-fixture
           AUTH_SECURE_COOKIE: 'false'
           AUTH_SECRET: ci-slide-viewers-local-test-only-2026
           SPRING_MAIL_HOST: 127.0.0.1
@@ -115,6 +119,8 @@ jobs:
           curl -fsS --retry 60 --retry-connrefused --retry-delay 1 "$BACKEND_ORIGIN/v1/capabilities" -o /dev/null
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$FRONTEND_ORIGIN/v1/capabilities" -o /dev/null
           "$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-slide-viewers.py
+      - name: 기존 자료의 백그라운드 조사와 공동 편집 충돌 확인
+        run: '"$RUNNER_TEMP/viewers-venv/bin/python" scripts/check-material-research.py'
       - name: 실행 오류 확인
         if: failure()
         run: |
