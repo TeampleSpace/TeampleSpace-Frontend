@@ -4,6 +4,7 @@ import type {
   Element,
   ElementPatch,
   Presentation,
+  ShapeElement,
   Slide,
   TextElement,
 } from '../../../entities/presentation/schema.ts'
@@ -28,6 +29,10 @@ function colorOf(userId: string) {
 }
 
 type Drag = { id: string; startX: number; startY: number; dx: number; dy: number; moved: number; guides: Guide[] }
+
+type RadiusDrag = {
+  id: string; version: number; pointerId: number; x: number; y: number; initial: number; value: number
+}
 
 // 이 거리 안으로 가까워지면 기준선에 붙인다. 화면 픽셀 단위다
 const snapDistance = 6
@@ -123,12 +128,17 @@ export function SlideStage({
   onPointer,
 }: Props) {
   const [drag, setDrag] = useState<Drag>()
+  const [radiusDrag, setRadiusDrag] = useState<RadiusDrag>()
   const stage = useRef<HTMLDivElement>(null)
   // 위에 그려진 요소가 먼저 잡히도록 그리는 순서와 같게 둔다
   const elements = slide.elements
     .filter((element) => !element.deletedAt)
     .sort((a, b) => a.geometry.z - b.geometry.z)
   const byId = (id: string) => elements.find((element) => element.id === id)
+
+  const selected = elements.find((element) => element.id === selectedId)
+  const box = selected?.type === 'shape' && selected.content.shape === 'rect' && !locked(selected.id) ? selected : undefined
+  const activeRadius = box && radiusDrag?.id === box.id && radiusDrag.version === box.version ? radiusDrag : undefined
 
   // 끄는 동안에는 화면에서만 미리 옮겨 보여 준다
   const moved = (element: Element): Element =>
@@ -142,7 +152,17 @@ export function SlideStage({
           },
         } as Element)
       : element
-  const shown = drag ? { ...slide, elements: slide.elements.map(moved) } : slide
+  const shown = activeRadius ? { ...slide, elements: slide.elements.map((element) =>
+    element.id === activeRadius.id && element.type === 'shape'
+      ? { ...element, style: { ...element.style, cornerRadius: activeRadius.value } } : element) }
+    : drag ? { ...slide, elements: slide.elements.map(moved) } : slide
+
+  function finishRadius(element: ShapeElement, value: number) {
+    if (value === (element.style.cornerRadius ?? 0) || locked(element.id)) return
+    onChange(element.id, { style: { ...element.style, cornerRadius: value } })
+    onCommit(element.id)
+  }
+
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>, id: string) {
     event.stopPropagation()
@@ -265,6 +285,10 @@ export function SlideStage({
             />
           )
         })}
+        {box && (
+          <CornerHandle element={box} scale={scale} drag={activeRadius} setDrag={setRadiusDrag}
+            onCommit={(value) => finishRadius(box, value)} />
+        )}
         {drag?.guides.map((guide) => (
           <div
             key={`${guide.axis}${guide.at}`}
@@ -317,6 +341,65 @@ export function SlideStage({
           />
         )}
       </SlideRenderer>
+    </div>
+  )
+}
+
+function CornerHandle({ element, scale, drag, setDrag, onCommit }: {
+  element: ShapeElement
+  scale: number
+  drag?: RadiusDrag
+  setDrag: (next?: RadiusDrag) => void
+  onCommit: (value: number) => void
+}) {
+  const { x, y, width, height, rotation } = element.geometry
+  const maximum = Math.min(width, height) / 2
+  const clamp = (value: number) => Math.max(0, Math.min(maximum, value))
+  const radius = clamp(drag?.value ?? element.style.cornerRadius ?? 0)
+  const inset = Math.min(12 / scale, width / 4, height / 4)
+  function projected(event: PointerEvent<HTMLButtonElement>, start: RadiusDrag) {
+    const radians = rotation * Math.PI / 180
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    return clamp(Math.round(start.initial + (dx * Math.cos(radians) + dy * Math.sin(radians)) / scale))
+  }
+  return (
+    <div className={styles.cornerFrame} style={{ left: x, top: y, width, height, transform: `rotate(${rotation}deg)` }}>
+      <button type="button" className={styles.cornerHandle} role="slider" aria-label="모서리 반경 조절"
+        title="끌어서 모서리 반경 조절" aria-valuemin={0} aria-valuemax={maximum} aria-valuenow={radius}
+        aria-valuetext={`${radius}px`} data-radius={drag ? `${radius}px` : undefined}
+        style={{ left: inset + radius, top: inset, transform: `translate(-50%, -50%) scale(${1 / scale})` }}
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return
+          event.stopPropagation()
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setDrag({ id: element.id, version: element.version, pointerId: event.pointerId,
+            x: event.clientX, y: event.clientY, initial: radius, value: radius })
+        }}
+        onPointerMove={(event) => {
+          if (drag?.pointerId === event.pointerId) setDrag({ ...drag, value: projected(event, drag) })
+        }}
+        onPointerUp={(event) => {
+          if (drag?.pointerId !== event.pointerId) return
+          const value = projected(event, drag)
+          setDrag(undefined)
+          if (value !== drag.initial) onCommit(value)
+        }}
+        onPointerCancel={() => setDrag(undefined)}
+        onLostPointerCapture={() => setDrag(undefined)}
+        onKeyDown={(event) => {
+          const step = event.shiftKey ? 10 : 1
+          const values: Record<string, number> = { ArrowLeft: radius - step, ArrowDown: radius - step,
+            ArrowRight: radius + step, ArrowUp: radius + step, Home: 0, End: maximum }
+          if (event.key === 'Escape') {
+            setDrag(undefined)
+            return
+          }
+          if (!(event.key in values)) return
+          event.preventDefault()
+          event.stopPropagation()
+          onCommit(clamp(values[event.key]))
+        }} />
     </div>
   )
 }

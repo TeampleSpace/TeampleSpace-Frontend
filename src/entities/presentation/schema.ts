@@ -64,6 +64,7 @@ export const shapeElementSchema = z.object({
     stroke: color.nullable(),
     strokeWidth: z.number().min(0),
     cornerRadius: z.number().min(0).optional(),
+    gradient: z.object({ startColor: color, endColor: color, angle: z.number().min(0).max(360) }).optional(),
   }),
 })
 
@@ -95,6 +96,7 @@ export const elementSchema = z.discriminatedUnion('type', [
   imageElementSchema,
 ])
 export type Element = z.infer<typeof elementSchema>
+export type ShapeElement = z.infer<typeof shapeElementSchema>
 export type TextElement = z.infer<typeof textElementSchema>
 
 export const slideSchema = z.object({
