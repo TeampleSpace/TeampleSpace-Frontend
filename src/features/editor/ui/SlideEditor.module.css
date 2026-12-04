@@ -92,3 +92,10 @@
 .shortcuts div { display: grid; grid-template-columns: minmax(160px, auto) 1fr; gap: var(--space-16); font: var(--text-body); }
 .shortcuts dt { font-weight: 600; color: var(--color-ink); }
 .shortcuts dd { margin: 0; color: var(--color-secondary); }
+
+.insertTools { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.insertTools button { min-height: 36px; }
+.colorField { display: flex; flex-wrap: wrap; gap: 4px; }
+.position input[type='color'] { width: 38px; padding: 1px; cursor: pointer; }
+.position input[type='checkbox'] { width: 16px; min-height: 16px; }
+.colorField label { padding: 0 var(--space-8); }
