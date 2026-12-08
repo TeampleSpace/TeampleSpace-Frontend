@@ -168,7 +168,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
       {job && <p className={own.heading}>{researchTopic(job) || topic || '자료 조사'}{targeted && targetTitle && ` · ${targetTitle}에 ${operationLabels[operation]}`}</p>}
       {running(job) && <div className={styles.form}>
         <p role="status" className={own.progress}>{job?.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}</p>
-        <p className={styles.guide}>창을 닫아도 조사는 계속돼요. 자료조사 현황에서 진행 상태와 결과를 다시 볼 수 있어요.</p>
+        <p className={styles.guide}>창을 닫아도 조사는 계속돼요. AI 탭의 지난 대화에서 진행 상태와 결과를 다시 볼 수 있어요.</p>
         <RequestError error={pollError} action={<Button variant="text" onClick={() => setPoll(value => value + 1)}>상태 다시 확인</Button>} />
       </div>}
       {failed && <p role="alert">{job?.status === 'canceled' ? '조사를 취소했어요.' : job?.error?.message ?? '자료를 조사하지 못했어요.'}</p>}
