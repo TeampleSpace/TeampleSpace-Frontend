@@ -17,7 +17,7 @@ import { MaterialDetail } from './MaterialDetail.tsx'
 import type { ManageAction } from './MaterialDetail.tsx'
 import { MaterialCreateDialog } from './MaterialCreateDialog.tsx'
 import type { InputType } from './MaterialCreateDialog.tsx'
-import { ResearchHistory } from './ResearchHistory.tsx'
+import { ResearchChat } from './ResearchChat.tsx'
 import { ResearchDialog } from './ResearchDialog.tsx'
 import { MaterialDialogs } from './MaterialDialogs.tsx'
 import { TeamComments } from './TeamComments.tsx'
@@ -101,8 +101,10 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const [createDirty, setCreateDirty] = useState(false)
   // AI 자료 조사 창. 작성 중 보호는 자료 추가 창과 같은 값을 쓴다
   const [researching, setResearching] = useState<{ material?: Material; edit?: boolean; job?: Job } | null>(null)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const researchEnabled = useSession().capabilities?.featureFlags.materialResearch === true
+  // AI 탭에서 자료를 고르지 않았으면 조사 대화를 보여 준다
+  const chatting = researchEnabled && kind === 'research' && !paramId
+  const threadId = params.get('thread')
   // 원문을 보고 있는 자료
   const [viewingId, setViewingId] = useState<string | null>(null)
   const [retry, setRetry] = useState<{ busy: boolean; error?: unknown }>({ busy: false })
@@ -111,7 +113,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const generation = useRef(0)
   const loadedPages = useRef({ key: '', count: 1 })
   const moreLock = useRef(false)
-  const selectedId = paramId ?? pinnedId
+  const selectedId = chatting ? null : paramId ?? pinnedId
   const visibleList = list?.key === key ? list : null
   const visible = detail?.id === selectedId ? detail : null
   const summaryTarget = visible?.status === 'ready' && visible.currentRevision ? `${visible.id}:${visible.currentRevision.id}` : null
@@ -296,10 +298,16 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   }
 
   const add = (type: InputType) => setCreate({ type })
-  const researchActions = researchEnabled && <>
-    <Button variant="secondary" onClick={() => setHistoryOpen(true)}>자료조사 현황</Button>
-    <Button variant="secondary" onClick={() => setResearching({ material: visible?.status === 'ready' ? visible : undefined })}>AI 자료 조사</Button>
-  </>
+  // 대화와 자료 이동은 화면 안의 이동이라 미저장 확인 없이 주소만 바꾼다
+  const moveTo = (change: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(params)
+    change(next)
+    skipGuard.current = true
+    try { setParams(next) } finally { skipGuard.current = false }
+  }
+  const researchActions = researchEnabled && <Button variant="secondary" onClick={() => moveTo((next) => {
+    next.set('kind', 'research'); next.delete('material'); next.delete('thread')
+  })}>AI 자료 조사</Button>
   const heading = <div className={styles.heading}>
     <div className={styles.headingTitle}><h1>자료</h1><p>팀 자료를 추가하고 원문을 확인하세요.</p></div>
     <div className={styles.actions}>
@@ -308,8 +316,6 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
     </div>
   </div>
   const overlays = <>
-    {historyOpen && <ResearchHistory projectId={project.id} onClose={() => setHistoryOpen(false)} onError={onError}
-      onOpen={job => { setHistoryOpen(false); setResearching({ job }) }} />}
     {researching && <ResearchDialog project={project} material={researching.material} initialJob={researching.job}
       initialOperation={researching.edit ? 'append' : 'new'} onClose={() => { setResearching(null); setCreateDirty(false) }}
       onDone={(material) => { setResearching(null); created(material) }} onDirtyChange={setCreateDirty} onError={onError} />}
@@ -326,7 +332,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   if (!shown) return <><div className={styles.page}><p className={styles.project}>{project.name}</p>{heading}<StatusPanel kind="loading" title="자료를 불러오고 있어요" /></div>{overlays}</>
 
   // 자료가 하나도 없는 프로젝트
-  if (visibleList?.counts.all === 0 && !q && !paramId) return <><div className={styles.empty}>
+  if (visibleList?.counts.all === 0 && !q && !paramId && !chatting) return <><div className={styles.empty}>
     <p className={styles.project}>{project.name}</p>
     <h1>아직 자료가 없어요</h1>
     <p className={styles.emptyLead}>파일, 웹 링크 또는 메모를 추가하세요.</p>
@@ -352,7 +358,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
         </label>
         <nav className={styles.filters} aria-label="자료 유형">
           {kinds.map((value) => <Link key={value} replace aria-current={kind === value ? 'true' : undefined}
-            to={searchWith((next) => { if (value) next.set('kind', value); else next.delete('kind'); next.delete('material') })}>
+            to={searchWith((next) => { if (value) next.set('kind', value); else next.delete('kind'); next.delete('material'); if (value !== 'research') next.delete('thread') })}>
             {value ? tabLabels[value] : '전체'} {shown.counts[value || 'all'] ?? 0}
           </Link>)}
         </nav>
@@ -396,8 +402,12 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
         {!visible && selectedId && !gone && (detailError?.id === selectedId
           ? <RequestError error={detailError.reason} action={<Button onClick={() => setDetailRevision((value) => value + 1)}>다시 불러오기</Button>} />
           : <StatusPanel kind="loading" title="자료를 불러오고 있어요" />)}
-        {!selectedId && !visibleList && <StatusPanel kind="loading" title="자료를 불러오고 있어요" />}
-        {!selectedId && visibleList && (q && visibleList.counts.all === 0 ? <div className={styles.guidance}>
+        {chatting && <ResearchChat projectId={project.id} threadId={threadId} onError={onError} onDirtyChange={setCreateDirty}
+          onThread={(id) => moveTo((next) => { if (id) next.set('thread', id); else next.delete('thread') })}
+          onAdded={() => setListRevision((value) => value + 1)}
+          onOpenMaterial={(id) => moveTo((next) => next.set('material', id))} />}
+        {!chatting && !selectedId && !visibleList && <StatusPanel kind="loading" title="자료를 불러오고 있어요" />}
+        {!chatting && !selectedId && visibleList && (q && visibleList.counts.all === 0 ? <div className={styles.guidance}>
           <p>‘{q}’에 대한 자료가 없어요</p>
           <p>검색어를 바꾸거나 새로운 자료를 추가해 보세요.</p>
           <div className={styles.actions}><Button onClick={() => setInput('')}>검색 지우기</Button><Button variant="secondary" onClick={() => add('file')}>자료 추가</Button></div>

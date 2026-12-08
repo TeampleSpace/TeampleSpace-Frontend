@@ -25,6 +25,10 @@ export const jobSchema = z.object({
   research: z.object({
     topic: z.string(), operation: z.enum(['new', 'append', 'revise', 'organize']),
     materialKind: materialKindSchema.optional(), materialId: z.string().optional(), materialTitle: z.string().optional(), appliedMaterialId: z.string().optional(), applicationConflict: z.boolean().optional(),
+    // 이어 묻는 조사가 속한 대화의 첫 조사와 바로 앞 조사
+    threadId: z.string().optional(), followUpJobId: z.string().optional(),
+    // 조사를 요청한 팀원. 이어 묻기와 자료 추가는 이 팀원만 한다
+    requester: z.object({ id: z.string(), name: z.string() }).optional(),
   }).optional(),
   resultRef: z.record(z.string(), z.unknown()).nullable().optional(),
   error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean().optional() }).nullable().optional(),

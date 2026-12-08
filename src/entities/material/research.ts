@@ -33,18 +33,20 @@ export function researchTopic(job: Job) {
   return job.research?.topic ?? (typeof job.resultRef?.topic === 'string' ? job.resultRef.topic : '')
 }
 
+const page = z.object({ items: z.array(jobSchema), nextCursor: z.string().nullable() })
+
 export function createResearchApi(client: ApiClient) {
   const path = (projectId: string) => `/projects/${encodeURIComponent(projectId)}`
   return {
-    start: (projectId: string, topic: string, key: string, target?: ResearchTarget) =>
+    start: (projectId: string, topic: string, key: string, target?: ResearchTarget | { followUpJobId: string }) =>
       client.request(`${path(projectId)}/research-jobs`, jobSchema, {
         method: 'POST', body: { topic, ...target }, idempotencyKey: key, timeoutMs: 15000,
       }),
-    list: (projectId: string, cursor?: string, signal?: AbortSignal) => {
-      const query = new URLSearchParams({ type: 'material_research', limit: '20' })
-      if (cursor) query.set('cursor', cursor)
-      return client.request(`${path(projectId)}/jobs?${query}`, z.object({ items: z.array(jobSchema), nextCursor: z.string().nullable() }), { timeoutMs: 10000, signal })
-    },
+    // 대화의 첫 조사 목록과 한 대화의 이어 묻기. 서버는 최근 것부터 준다
+    threads: (projectId: string, signal?: AbortSignal) =>
+      client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'project', limit: '30' })}`, page, { timeoutMs: 10000, signal }),
+    thread: (projectId: string, threadId: string, signal?: AbortSignal) =>
+      client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'research_thread', targetId: threadId, limit: '100' })}`, page, { timeoutMs: 10000, signal }),
     apply: (projectId: string, jobId: string, body: { title: string }) =>
       client.request(`${path(projectId)}/research-jobs/${encodeURIComponent(jobId)}/apply`, z.object({ material: materialSchema }), {
         method: 'POST', body, timeoutMs: 20000,
