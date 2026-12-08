@@ -33,7 +33,7 @@ test('새 대화를 시작하면 첫 조사로 대화를 연다', async () => {
   fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: ' 스택 ' } })
   expect(props.onDirtyChange).toHaveBeenLastCalledWith(true)
   fireEvent.keyDown(screen.getByLabelText('조사할 주제'), { key: 'Enter' })
-  await vi.waitFor(() => expect(props.onThread).toHaveBeenCalledWith('root'))
+  await vi.waitFor(() => expect(props.onThread).toHaveBeenCalledWith('root', true))
   expect(start).toHaveBeenCalledWith('project', '스택', expect.any(String), undefined)
 })
 
@@ -68,4 +68,18 @@ test('다른 팀원의 대화는 읽기만 한다', async () => {
   expect(screen.queryByRole('button', { name: '자료로 추가' })).toBeNull()
   expect(screen.queryByRole('button', { name: '조사 취소' })).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+test('지난 대화가 많으면 다음 쪽을 이어서 보여 준다', async () => {
+  const other = { id: 'other', name: '민지' }
+  const threads = vi.spyOn(researchApi, 'threads')
+    .mockResolvedValueOnce({ items: [job('a', '첫 주제', other)], nextCursor: 'next' })
+    .mockResolvedValueOnce({ items: [job('a', '첫 주제', other), job('b', '오래된 주제', other)], nextCursor: null })
+  const props = mount(null)
+  fireEvent.click(await screen.findByRole('button', { name: '지난 대화 더 보기' }))
+  fireEvent.click(await screen.findByRole('button', { name: /오래된 주제/ }))
+  expect(props.onThread).toHaveBeenCalledWith('b')
+  expect(threads).toHaveBeenLastCalledWith('project', 'next')
+  expect(screen.getAllByRole('button', { name: /첫 주제/ })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: '지난 대화 더 보기' })).toBeNull()
 })
