@@ -7,7 +7,6 @@ import { parseResearchResult, researchApi } from '../../../entities/material/res
 import type { ResearchResult } from '../../../entities/material/research.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import type { Project } from '../../../entities/project/model.ts'
-import { ResearchHistory } from './ResearchHistory.tsx'
 import { ResearchDialog } from './ResearchDialog.tsx'
 
 const date = '2026-11-26T00:00:00Z'
@@ -112,15 +111,9 @@ test('진행 중인 창을 닫아도 조사 취소를 보내지 않는다', asyn
   expect(props.onDirtyChange).toHaveBeenLastCalledWith(false)
 })
 
-test('현황에서 다른 팀원이 시작한 자료 수정 결과를 다시 열고 자동 반영된 자료를 연다', async () => {
+test('자동 반영된 자료 수정 결과를 다시 열면 반영한 자료를 연다', async () => {
   const done: Job = { ...queued, status: 'succeeded', resultRef: result,
     research: { topic: result.topic, materialId: 'link', appliedMaterialId: 'link', materialKind: 'link', materialTitle: '기존 글', operation: 'revise' } }
-  vi.spyOn(researchApi, 'list').mockResolvedValue({ items: [done], nextCursor: null })
-  const open = vi.fn()
-  const view = render(<ResearchHistory projectId={project.id} onOpen={open} onClose={vi.fn()} onError={vi.fn()} />)
-  fireEvent.click(await screen.findByRole('button', { name: /대학생 AI 활용/ }))
-  expect(open).toHaveBeenCalledWith(done)
-  view.unmount()
   const read = vi.spyOn(materialsApi, 'get').mockResolvedValue({ id: 'link' } as Material)
   const apply = vi.spyOn(researchApi, 'apply')
   render(<ResearchDialog project={project} initialJob={done} onDone={vi.fn()} onClose={vi.fn()} onDirtyChange={vi.fn()} onError={vi.fn()} />)

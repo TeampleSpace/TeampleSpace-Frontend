@@ -55,11 +55,10 @@ def start(page, topic, operation="append"):
     return job["id"]
 
 
-def open_result(page, topic):
-    page.get_by_role("button", name="자료조사 현황").click()
-    history = page.get_by_role("dialog", name="자료조사 현황")
-    history.get_by_role("button", name=re.compile(re.escape(topic) + r".*완료", re.S)).click()
-    return page.get_by_role("dialog", name="AI 자료 조사")
+def open_result(page, project, job):
+    # 조사 결과는 AI 탭의 대화에서 다시 본다
+    page.goto(f"{ORIGIN}/projects/{project}/materials?kind=research&thread={job}")
+    return page.get_by_role("region", name="AI 자료 조사")
 
 
 def check(owner, member, project, requests):
@@ -76,8 +75,8 @@ def check(owner, member, project, requests):
     assert request["topic"] == "스택 연산 조사"
     owner.close()
     reply.put("스택에서 제거할 원소는 맨 위에 있다.")
-    result = open_result(member, "스택 연산 조사")
-    result.get_by_role("button", name="반영한 자료 열기").click()
+    result = open_result(member, project, job)
+    result.get_by_role("button", name="자료 열기").click()
     expect(member.get_by_role("textbox", name="메모 내용")).to_contain_text("제거할 원소는 맨 위에 있다.")
     saved = member.request.get(f"{ORIGIN}/v1/jobs/{job}").json()
     assert saved["research"]["appliedMaterialId"] == item["id"]
@@ -98,14 +97,14 @@ def check(owner, member, project, requests):
         editor.press("Tab")
     assert saved.value.ok
     reply.put("충돌한 조사 본문")
-    result = open_result(member, "스택 충돌 검사")
-    expect(result.get_by_text(re.compile("자동 반영하지 못했어요"))).to_be_visible()
+    result = open_result(member, project, job)
+    expect(result.get_by_text(re.compile("자동으로 반영하지 못했어요"))).to_be_visible()
     expect(result.get_by_text(re.compile("충돌한 조사 본문"))).to_be_visible()
     actual = member.request.get(f"{ORIGIN}/v1/jobs/{job}").json()
     assert actual["research"].get("applicationConflict") is True
     owner.reload()
     expect(owner.get_by_role("textbox", name="메모 내용")).to_have_text("팀원이 조사 중 작성한 원문")
-    print("팀원이 수정한 본문을 유지하고 미반영 정리 결과를 조사 현황에서 확인", flush=True)
+    print("팀원이 수정한 본문을 유지하고 미반영 정리 결과를 AI 탭 대화에서 확인", flush=True)
 
     markdown = "기존 자료의 설명을 보존한다. " * 650 + "원문 마지막 문장"
     long_memo = post(owner, f"/projects/{project}/materials/memo", {"title": "긴 자료", "markdown": markdown}).json()["material"]
