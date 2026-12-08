@@ -43,8 +43,8 @@ export function createResearchApi(client: ApiClient) {
         method: 'POST', body: { topic, ...target }, idempotencyKey: key, timeoutMs: 15000,
       }),
     // 대화의 첫 조사 목록과 한 대화의 이어 묻기. 서버는 최근 것부터 준다
-    threads: (projectId: string, signal?: AbortSignal) =>
-      client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'project', limit: '30' })}`, page, { timeoutMs: 10000, signal }),
+    threads: (projectId: string, cursor?: string, signal?: AbortSignal) =>
+      client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'project', limit: '30', ...(cursor && { cursor }) })}`, page, { timeoutMs: 10000, signal }),
     thread: (projectId: string, threadId: string, signal?: AbortSignal) =>
       client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'research_thread', targetId: threadId, limit: '100' })}`, page, { timeoutMs: 10000, signal }),
     apply: (projectId: string, jobId: string, body: { title: string }) =>

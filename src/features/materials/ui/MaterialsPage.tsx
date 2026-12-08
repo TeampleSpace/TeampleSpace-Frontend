@@ -245,7 +245,11 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const blocks: BlockerFunction = ({ currentLocation, nextLocation }) => {
     if (skipGuard.current) return false
     if (createDirty || currentLocation.pathname !== nextLocation.pathname) return true
-    return (new URLSearchParams(nextLocation.search).get('material') ?? pinnedId) !== selectedId
+    const next = new URLSearchParams(nextLocation.search)
+    const nextId = next.get('material')
+    // AI 탭에서 자료를 고르지 않으면 대화가 열려 자료 상세가 닫힌다
+    const nextChatting = researchEnabled && next.get('kind') === 'research' && !nextId
+    return (nextChatting ? null : nextId ?? pinnedId) !== selectedId
   }
 
   async function more() {
@@ -298,11 +302,11 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   }
 
   const add = (type: InputType) => setCreate({ type })
-  // 대화와 자료 이동은 화면 안의 이동이라 미저장 확인 없이 주소만 바꾼다
-  const moveTo = (change: (next: URLSearchParams) => void) => {
+  // 화면 안의 이동도 잃을 입력이 있으면 미저장 확인을 거친다. 방금 보낸 질문의 대화로 옮길 때만 건너뛴다
+  const moveTo = (change: (next: URLSearchParams) => void, skip = false) => {
     const next = new URLSearchParams(params)
     change(next)
-    skipGuard.current = true
+    skipGuard.current = skip
     try { setParams(next) } finally { skipGuard.current = false }
   }
   const researchActions = researchEnabled && <Button variant="secondary" onClick={() => moveTo((next) => {
@@ -402,8 +406,8 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
         {!visible && selectedId && !gone && (detailError?.id === selectedId
           ? <RequestError error={detailError.reason} action={<Button onClick={() => setDetailRevision((value) => value + 1)}>다시 불러오기</Button>} />
           : <StatusPanel kind="loading" title="자료를 불러오고 있어요" />)}
-        {chatting && <ResearchChat projectId={project.id} threadId={threadId} onError={onError} onDirtyChange={setCreateDirty}
-          onThread={(id) => moveTo((next) => { if (id) next.set('thread', id); else next.delete('thread') })}
+        {chatting && <ResearchChat key={threadId ?? ''} projectId={project.id} threadId={threadId} onError={onError} onDirtyChange={setCreateDirty}
+          onThread={(id, sent) => moveTo((next) => { if (id) next.set('thread', id); else next.delete('thread') }, sent)}
           onAdded={() => setListRevision((value) => value + 1)}
           onOpenMaterial={(id) => moveTo((next) => next.set('material', id))} />}
         {!chatting && !selectedId && !visibleList && <StatusPanel kind="loading" title="자료를 불러오고 있어요" />}

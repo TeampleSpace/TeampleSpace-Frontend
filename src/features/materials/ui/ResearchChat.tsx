@@ -16,13 +16,13 @@ const operationLabels = { append: '내용 추가', revise: '내용 수정', orga
 
 // AI 탭의 조사 대화. 대화는 팀원 모두 읽고 질문한 팀원만 이어 묻고 자료로 추가한다
 export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMaterial, onDirtyChange, onError }: {
-  projectId: string; threadId: string | null; onThread: (id: string | null) => void
+  projectId: string; threadId: string | null; onThread: (id: string | null, sent?: boolean) => void
   onAdded: (material: Material) => void; onOpenMaterial: (id: string) => void
   onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
 }) {
   const me = useSession().user?.id
   const [thread, setThread] = useState<{ id: string; jobs: Job[] }>()
-  const [threads, setThreads] = useState<Job[]>()
+  const [threads, setThreads] = useState<{ items: Job[]; nextCursor: string | null }>()
   const [loadError, setLoadError] = useState<unknown>()
   const [reload, setReload] = useState(0)
   const [draft, setDraft] = useState('')
@@ -65,8 +65,8 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   useEffect(() => {
     if (threadId) return
     const controller = new AbortController()
-    researchApi.threads(projectId, controller.signal).then((page) => {
-      if (!controller.signal.aborted) { setThreads(page.items); setLoadError(undefined) }
+    researchApi.threads(projectId, undefined, controller.signal).then((page) => {
+      if (!controller.signal.aborted) { setThreads(page); setLoadError(undefined) }
     }).catch((reason) => { if (!controller.signal.aborted) { setLoadError(reason); onError(reason) } })
     return () => controller.abort()
   }, [projectId, threadId, reload, onError])
@@ -96,7 +96,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
       const root = queued.research?.threadId ?? queued.id
       if (followUp && threadId === root) setThread(current => current?.id === root ? { id: root, jobs: [...current.jobs, queued] } : current)
       onDirtyChange(false)
-      if (root !== threadId) onThread(root); else setReload(value => value + 1)
+      if (root !== threadId) onThread(root, true); else setReload(value => value + 1)
     } catch (reason) {
       if (!isUncertain(reason)) sendRetry.current = null
       throw reason
@@ -108,6 +108,13 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
     setThread(current => current && { ...current, jobs: current.jobs.map(item => item.id === job.id && item.research
       ? { ...item, research: { ...item.research, appliedMaterialId: applied.material.id } } : item) })
     onAdded(applied.material)
+  })
+  // 지난 대화는 30개씩 이어 붙인다
+  const more = () => guarded('more', async () => {
+    if (!threads?.nextCursor) return
+    const page = await researchApi.threads(projectId, threads.nextCursor)
+    setThreads(current => current && { nextCursor: page.nextCursor,
+      items: [...current.items, ...page.items.filter(item => !current.items.some(old => old.id === item.id))] })
   })
   const cancel = (job: Job) => guarded(job.id, async () => {
     await materialsApi.cancelJob(job.id)
@@ -143,13 +150,14 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
       <h3>지난 대화</h3>
       <RequestError error={loadError} action={<Button variant="text" onClick={() => setReload(value => value + 1)}>다시 불러오기</Button>} />
       {!threads && !loadError && <p role="status">대화를 불러오고 있어요.</p>}
-      {threads?.length === 0 && <p className={styles.note}>아직 대화가 없어요. 아래에 주제를 입력해 시작하세요.</p>}
-      {threads && threads.length > 0 && <ul>{threads.map(job => <li key={job.id}>
+      {threads?.items.length === 0 && <p className={styles.note}>아직 대화가 없어요. 아래에 주제를 입력해 시작하세요.</p>}
+      {threads && threads.items.length > 0 && <ul>{threads.items.map(job => <li key={job.id}>
         <button type="button" onClick={() => onThread(job.id)}>
           <span>{researchTopic(job) || '주제 조사'}</span>
           <small>{job.research?.requester?.id === me ? '내 대화' : `${job.research?.requester?.name ?? '팀원'} 님`} · {formatWhen(job.createdAt)}</small>
         </button>
       </li>)}</ul>}
+      {threads?.nextCursor && <Button variant="secondary" loading={busy === 'more'} onClick={() => void more()}>지난 대화 더 보기</Button>}
     </div>
     <RequestError error={error} />
     {composer}
