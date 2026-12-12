@@ -95,5 +95,6 @@ test('탈퇴 요청이 구독이나 처리 중인 결제로 거절되면 서버 
   expect(await dialog.findByText('구독을 먼저 해지해 주세요. 이용 기간이 끝난 뒤에 탈퇴할 수 있어요')).toBeTruthy()
   expect(remove).toHaveBeenCalledTimes(2)
   expect(remove.mock.calls[1][0]).toBe('proof')
-  expect(read).toHaveBeenCalledTimes(3)
+  // 거절 안내가 먼저 그려지고 구독은 그 뒤의 효과에서 다시 읽는다
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3))
 })
