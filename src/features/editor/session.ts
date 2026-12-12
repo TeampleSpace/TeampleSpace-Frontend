@@ -750,6 +750,15 @@ export function createEditorSession(options: {
       entry.status = 'failed'
       return
     }
+    // 로그인이 끝났거나 프로젝트에 접근할 수 없으면 다시 시도해도 저장되지 않는다. 연결 거절처럼 편집을 멈추고 이유를 알린다
+    // 토큰을 새로 받아도 남은 CSRF 거절은 권한 문제가 아니라 다시 시도할 수 있게 둔다
+    if (error.status === 401 || (error.status === 403 && error.code !== 'CSRF_INVALID')) {
+      entry.status = 'failed'
+      rejected = error
+      connection = 'offline'
+      stop()
+      return
+    }
     entry.flight = undefined
     if (error.code === 'EDIT_GROUP_CLOSED') {
       // 반영되지 않은 요청이다. 닫힌 묶음을 버리고 새 묶음과 새 요청으로 보낸다
