@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { researchApi } from '../../../entities/material/research.ts'
@@ -7,6 +7,7 @@ import type { Job, Material } from '../../../entities/material/model.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import type { User } from '../../../entities/session/model.ts'
 import { ResearchChat } from './ResearchChat.tsx'
+import saved from '../../../../contracts/examples/material-research-save-result.json'
 
 const date = '2026-12-08T00:00:00Z'
 const me = { id: 'me', name: '나' }
@@ -16,7 +17,7 @@ const job = (id: string, topic: string, requester = me, extra: Partial<Job> = {}
   resultRef: { type: 'material_research', topic, markdown: `## ${topic} 정리\n- 핵심 내용 [1]`, sources: [{ title: '참고 문서', url: 'https://example.com/a' }] },
   ...extra,
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 function mount(threadId: string | null) {
   const props = { onThread: vi.fn(), onAdded: vi.fn(), onOpenMaterial: vi.fn(), onDirtyChange: vi.fn(), onError: vi.fn() }
@@ -52,8 +53,9 @@ test('내 대화는 결과를 자료로 추가하고 마지막 답변에 이어 
   fireEvent.click(await screen.findByRole('button', { name: '자료 열기' }))
   expect(props.onOpenMaterial).toHaveBeenCalledWith('memo')
 
-  fireEvent.change(screen.getByLabelText('이어서 물어보기'), { target: { value: '괄호 검사 예시' } })
-  fireEvent.click(screen.getByRole('button', { name: '이어 묻기' }))
+  expect(screen.getByText('자료에 추가해 달라고 말하면 마지막 답변을 자료로 추가해요. 표로 정리해 달라고 함께 말할 수 있어요')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('이어서 묻거나 요청하기'), { target: { value: '괄호 검사 예시' } })
+  fireEvent.click(screen.getByRole('button', { name: '보내기' }))
   await vi.waitFor(() => expect(start).toHaveBeenCalledWith('project', '괄호 검사 예시', expect.any(String), { followUpJobId: 'second' }))
   expect(props.onThread).not.toHaveBeenCalled()
 })
@@ -82,4 +84,80 @@ test('지난 대화가 많으면 다음 쪽을 이어서 보여 준다', async (
   expect(threads).toHaveBeenLastCalledWith('project', 'next')
   expect(screen.getAllByRole('button', { name: /첫 주제/ })).toHaveLength(1)
   expect(screen.queryByRole('button', { name: '지난 대화 더 보기' })).toBeNull()
+})
+
+const follow = (id: string, topic: string, after: string, extra: Partial<Job> = {}) =>
+  job(id, topic, me, { research: { topic, operation: 'new', requester: me, threadId: 'root', followUpJobId: after }, ...extra })
+
+test('말로 추가한 답변은 추가 결과를 위에 두고 추가한 내용을 접고 펼친다', async () => {
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '생성형 AI', me, { research: { topic: '생성형 AI', operation: 'new', requester: me, threadId: 'root', appliedMaterialId: 'memo' } }))
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('save', saved.topic, 'root', { resultRef: saved, research: { topic: saved.topic, operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
+  const props = mount('root')
+  expect(await screen.findByText('확인 전')).toBeTruthy()
+  expect(screen.getByText(/자료에 추가$/)).toBeTruthy()
+  expect(screen.getByText('AI가 추가한 자료예요. 자료에서 내용을 확인해 주세요')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '자료로 추가' })).toBeNull()
+  // 표로 다시 쓴 본문은 펼친 채로 시작한다
+  const toggle = screen.getByRole('button', { name: '추가한 내용 접기' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('table')).toBeTruthy()
+  fireEvent.click(toggle)
+  expect(screen.getByRole('button', { name: '추가한 내용 보기' }).getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('table')).toBeNull()
+  const open = screen.getAllByRole('button', { name: '자료 열기' })
+  expect(open).toHaveLength(2)
+  fireEvent.click(open[1])
+  expect(props.onOpenMaterial).toHaveBeenCalledWith('memo')
+})
+
+test('앞선 답변을 그대로 추가하면 추가한 내용을 접은 채로 시작한다', async () => {
+  const root = job('root', '스택')
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(root)
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('save', '자료에 추가해 줘', 'root', { resultRef: { ...root.resultRef, action: 'save' } })], nextCursor: null })
+  mount('root')
+  expect((await screen.findByRole('button', { name: '추가한 내용 보기' })).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('형태만 바꾼 답변은 조사한 질문을 제목으로 자료에 추가한다', async () => {
+  const root = job('root', '스택')
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(root)
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('rewrite', '표로 바꿔 줘', 'root', { resultRef: { ...root.resultRef, action: 'rewrite', markdown: '| 항목 | 값 |\n| --- | --- |\n| 스택 | 후입선출 [1] |' } })], nextCursor: null })
+  const apply = vi.spyOn(researchApi, 'apply').mockResolvedValue({ material: { id: 'memo' } as Material })
+  mount('root')
+  expect(await screen.findByText(/형태만 바꿈$/)).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: '자료로 추가' })[1])
+  await vi.waitFor(() => expect(apply).toHaveBeenCalledWith('project', 'rewrite', { title: '스택' }))
+})
+
+test('이어 보낸 요청은 확인 중으로 보이고 말로 추가가 끝나면 자료 목록을 다시 읽게 한다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const root = job('root', '스택')
+  vi.spyOn(materialsApi, 'job').mockResolvedValueOnce(root)
+    .mockResolvedValue({ ...root, research: { ...root.research!, appliedMaterialId: 'memo' } })
+  vi.spyOn(researchApi, 'thread').mockResolvedValueOnce({ items: [follow('save', '자료에 추가해 줘', 'root', { status: 'running', resultRef: null })], nextCursor: null })
+    .mockResolvedValue({ items: [follow('save', '자료에 추가해 줘', 'root', { resultRef: { ...root.resultRef, action: 'save' }, research: { topic: '자료에 추가해 줘', operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
+  const props = mount('root')
+  expect(await screen.findByText('요청을 확인하고 있어요')).toBeTruthy()
+  expect(screen.getByText('조사가 끝나면 이어서 물어볼 수 있어요.')).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2000))
+  await vi.waitFor(() => expect(props.onAdded).toHaveBeenCalledWith())
+  expect(screen.getByText('자료로 추가했어요.')).toBeTruthy()
+  expect(screen.getByText('확인 전')).toBeTruthy()
+})
+
+test('이어 보낸 요청이 실패하면 자료가 추가되지 않았다고 알린다', async () => {
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '스택'))
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('save', '자료에 추가해 줘', 'root', {
+    status: 'failed', resultRef: null, error: { code: 'JOB_RESEARCH_INVALID_RESULT', message: '요청을 처리한 결과를 읽지 못했어요.', retryable: false } })], nextCursor: null })
+  mount('root')
+  expect((await screen.findByRole('alert')).textContent).toBe('요청을 처리한 결과를 읽지 못했어요. 자료는 추가되지 않았어요. 같은 내용을 다시 보내 보세요')
+})
+
+test('답변이 없는 대화에는 말로 추가하는 안내를 두지 않는다', async () => {
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '자료에 추가해 줘', me, { status: 'failed', resultRef: null }))
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [], nextCursor: null })
+  mount('root')
+  expect(await screen.findByLabelText('조사할 주제')).toBeTruthy()
+  expect(screen.queryByText(/자료에 추가해 달라고 말하면/)).toBeNull()
+  expect(screen.getByRole('button', { name: '조사 시작' })).toBeTruthy()
 })
