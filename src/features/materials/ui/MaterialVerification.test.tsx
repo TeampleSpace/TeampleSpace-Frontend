@@ -277,6 +277,32 @@ test('자료를 다시 읽을 때 다른 팀원이 만든 더 새 대조 작업�
   expect(screen.getByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
 })
 
+test('취소 응답으로 끝난 작업을 늦게 온 진행 중 조회 응답이 덮지 않는다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  vi.spyOn(materialsApi, 'verifySources').mockResolvedValue(job)
+  let release = () => {}
+  const late = new Promise<void>((resolve) => { release = resolve })
+  // 첫 조회는 바로 진행 중으로 답하고 다음 조회는 취소 응답 직후에 도착한다
+  const poll = vi.spyOn(materialsApi, 'job').mockResolvedValueOnce({ ...job, status: 'running' })
+    .mockImplementation(() => late.then(() => ({ ...job, status: 'running' as const })))
+  vi.spyOn(materialsApi, 'cancelJob').mockImplementation(async () => {
+    queueMicrotask(release)
+    return { ...job, status: 'succeeded', resultRef: result }
+  })
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  mount(material)
+  fireEvent.click(screen.getByRole('button', { name: '출처 대조' }))
+  const cancel = await screen.findByRole('button', { name: '대조 취소' })
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(poll).toHaveBeenCalledTimes(2)
+  fireEvent.click(cancel)
+  expect(await screen.findByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(screen.queryByRole('button', { name: '대조 취소' })).toBeNull()
+  expect(poll).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
+})
+
 test('취소하기 전에 대조가 끝났으면 취소 응답의 결과를 보여 준다', async () => {
   vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
   vi.spyOn(materialsApi, 'verifySources').mockResolvedValue(job)
