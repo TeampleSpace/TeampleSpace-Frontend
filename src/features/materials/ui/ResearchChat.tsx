@@ -33,6 +33,8 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const sendRetry = useRef<{ intent: string; key: string } | null>(null)
   const lock = useRef(false)
   const watching = useRef(new Set<string>())
+  // 마지막으로 읽은 대화. 처음 읽을 때는 지켜보던 요청이 없어도 추가된 자료를 알린다
+  const opened = useRef<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const inputId = useId()
   const jobs = thread?.id === threadId ? thread.jobs : undefined
@@ -53,12 +55,15 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
         const [root, rest] = await Promise.all([materialsApi.job(threadId!, controller.signal), researchApi.thread(projectId, threadId!, controller.signal)])
         if (controller.signal.aborted) return
         const next = [root, ...rest.items.reverse()]
-        // 말로 추가한 요청이 끝나면 자료 목록을 다시 읽게 한다. 앞선 답변의 추가 표시는 같은 응답에 담겨 온다
-        const added = next.some(job => watching.current.has(job.id) && job.status === 'succeeded' && job.research?.appliedMaterialId)
+        // 말로 추가한 요청이 끝나면 자료 목록을 다시 읽게 한다. 떠났다가 다시 열면 지켜보던 요청이 비어 처음 읽은 결과로 알린다
+        const first = opened.current !== threadId
+        opened.current = threadId
+        const added = next.some(job => (first || watching.current.has(job.id)) && job.status === 'succeeded' && job.research?.appliedMaterialId)
         watching.current = new Set(next.filter(running).map(job => job.id))
         setThread({ id: threadId!, jobs: next }); setLoadError(undefined)
         if (added) addedBySaying()
-        if (next.some(running)) timer = setTimeout(() => void read(), 2000)
+        // 두 조회는 따로 읽어 추가 완료를 다르게 볼 수 있으니 추가를 알아채면 한 번 더 읽는다
+        if (added || next.some(running)) timer = setTimeout(() => void read(), added ? 0 : 2000)
       } catch (reason) {
         if (controller.signal.aborted) return
         setLoadError(reason); onError(reason)
