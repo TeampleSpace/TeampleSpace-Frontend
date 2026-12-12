@@ -1123,8 +1123,8 @@ export function createEditorSession(options: {
       await client.request(`/projects/${projectId}/presence`, emptySchema, { method: 'POST', body, timeoutMs: requestTimeoutMs })
       pointerSent = key
     } catch {
-      // 커서는 다음 움직임에 다시 보낸다
-      pointerSent = undefined
+      // 바로 다시 보내지 않고 다음 움직임이나 주기 갱신 때 보낸다
+      pointerSent = key
     } finally {
       pointerBusy = false
     }

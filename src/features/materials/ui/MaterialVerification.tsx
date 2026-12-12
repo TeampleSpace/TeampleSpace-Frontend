@@ -96,7 +96,8 @@ export function MaterialVerification({ material, onChanged, onError }: {
       try {
         const latest = await materialsApi.job(id, controller.signal)
         if (controller.signal.aborted) return
-        setCheck(applied(latest))
+        // 취소 응답으로 이미 끝난 작업이면 늦게 온 진행 중 응답을 버린다
+        setCheck((current) => current.job?.id === latest.id && inProgress(current.job) ? applied(latest)(current) : current)
         if (!inProgress(latest)) return
       } catch (reason) {
         if (controller.signal.aborted) return
