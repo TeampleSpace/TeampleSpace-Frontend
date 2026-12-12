@@ -4,6 +4,7 @@ import page from '../../../shared/ui/PageLayout.module.css'
 import buttons from '../../../shared/ui/Button.module.css'
 import { useSession } from '../../../entities/session/sessionContext.ts'
 import styles from './BillingPage.module.css'
+import { PlanSelection } from './PlanSelection.tsx'
 
 const accountPath = '/account'
 const subscriptionPath = '/account/subscription'
@@ -12,15 +13,10 @@ const completePreviewPath = '/account/subscription/preview/complete'
 const interruptedPreviewPath = '/account/subscription/preview/interrupted'
 const primaryLink = `${buttons.button} ${buttons.primary}`
 const secondaryLink = `${buttons.button} ${buttons.secondary}`
-// 요금제 기획안에서 확정된 가격과 제공량
-const plans = [
-  ['무료', '0원, AI 호출 월 1회, 프로젝트 1개'],
-  ['일반', '월 3,500원, AI 호출 월 10회, 프로젝트 3개까지'],
-  ['프로', '월 7,500원, AI 호출 월 30회, 프로젝트 무제한, 추가 템플릿'],
-]
-
+// 서버의 결제 설정이 켜져 있으면 요금제와 사용량을, 꺼져 있으면 준비 중 안내를 보여 준다
 export function SubscriptionPage() {
-  const { user } = useSession()
+  const { user, capabilities } = useSession()
+  if (capabilities?.featureFlags.billing === true) return <PlanSelection />
 
   return (
     <div className={styles.page}>
@@ -40,7 +36,6 @@ export function SubscriptionPage() {
           <dl className={styles.details}>
             <div><dt>구독 계정</dt><dd>{user?.email ?? user?.name ?? '계정 정보 없음'}</dd></div>
             <div><dt>결제 주기</dt><dd>매월</dd></div>
-            {plans.map(([name, terms]) => <div key={name}><dt>{name}</dt><dd>{terms}</dd></div>)}
           </dl>
           <div className={styles.conditions}>
             <h3>구독 전에 확인해 주세요</h3>
@@ -51,8 +46,6 @@ export function SubscriptionPage() {
         <section className={styles.panel} aria-labelledby="subscription-summary">
           <h2 id="subscription-summary">결제 요약</h2>
           <p className={styles.note}>개인 월 구독</p>
-          <p className={styles.price}>월 3,500원부터</p>
-          <p className={styles.note}>일반은 월 3,500원, 프로는 월 7,500원이에요. 세금 포함 여부는 결제 전에 안내합니다.</p>
           <Button className={styles.purchase} disabled>결제 서비스 준비 중</Button>
           <p className={styles.caption}>결제 서비스가 연결되기 전에는 구독이 시작되지 않습니다.</p>
         </section>
@@ -80,12 +73,12 @@ export function BillingManagePage() {
         </div>
       </header>
       <section className={styles.narrow} aria-labelledby="billing-management">
-        <h2 id="billing-management">일반 플랜, 월 3,500원</h2>
+        <h2 id="billing-management">일반 플랜</h2>
         <p className={styles.active}>이용 중</p>
         <dl className={styles.details}>
           <div><dt>구독 계정</dt><dd>{user?.email ?? user?.name ?? '계정 정보 없음'}</dd></div>
         </dl>
-        <p className={styles.note}>AI 호출 월 10회, 직접 만드는 프로젝트 3개까지예요. 다음 결제일은 결제 내역에서 확인하세요.</p>
+        <p className={styles.note}>요금과 한도는 요금제 화면에서 확인할 수 있어요. 다음 결제일은 결제 내역에서 확인하세요.</p>
         <div className={styles.actions}>
           <Button variant="secondary" disabled>결제 수단 및 청구 내역</Button>
           <Button variant="secondary" disabled>자동 갱신 관리</Button>

@@ -11,6 +11,7 @@ import capabilitiesExample from '../../../../contracts/examples/capabilities.jso
 import { createMaterialsMock } from '../../../mocks/materials.ts'
 import type { MaterialsMock } from '../../../mocks/materials.ts'
 import { sha256Hex } from '../upload.ts'
+import { usageLimitEvent } from '../../../shared/api/client.ts'
 import * as Y from 'yjs'
 import { Editor } from '@tiptap/react'
 import { memoExtensions } from '../memoExtensions.ts'
@@ -136,6 +137,23 @@ test('업로드 실패는 다시 올리고 분석 실패는 자료에 남아 따
   expect(screen.getByText(/파일을 읽을 수 없어요/)).toBeTruthy()
   expect(calls('POST /v1/projects').filter((call) => call.path.endsWith('/uploads'))).toHaveLength(2)
   expect(mock.count()).toBe(2)
+})
+
+test('업로드가 한도 초과로 거절되면 한도 안내만 알리고 실패 창 없이 고른 파일을 남긴다', async () => {
+  const notified = vi.fn()
+  window.addEventListener(usageLimitEvent, notified)
+  mount()
+  await openAdd()
+  fireEvent.change(dialog().getByLabelText('자료 파일'), { target: { files: [pdf()] } })
+  mock.faults.failNext = { match: `POST /v1/projects/${mock.projectId}/uploads`, code: 'USAGE_LIMIT_EXCEEDED',
+    extra: { metric: 'uploadBytes', limit: 1048576, used: 7168, resetsAt: null, planKey: 'free' } }
+  submit()
+  await waitFor(() => expect(notified).toHaveBeenCalledTimes(1))
+  window.removeEventListener(usageLimitEvent, notified)
+  await waitFor(() => expect((dialog().getByRole('button', { name: '자료 추가' }) as HTMLButtonElement).disabled).toBe(false))
+  expect(screen.queryByRole('dialog', { name: '자료를 추가하지 못했어요' })).toBeNull()
+  expect(dialog().getByText(/교내 일회용품 조사/)).toBeTruthy()
+  expect(mock.count()).toBe(1)
 })
 
 test('여러 PDF는 차례로 올리고 실패한 파일만 이유와 함께 남겨 다시 올린다', async () => {

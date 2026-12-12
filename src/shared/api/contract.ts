@@ -46,6 +46,12 @@ export const errorBodySchema = z.object({
     retryable: z.boolean(),
     fieldErrors: z.array(fieldErrorSchema).optional(),
     currentVersions: currentVersionsSchema.optional(),
+    // 요금제 한도 초과일 때만 온다
+    metric: z.string().optional(),
+    limit: z.number().int().optional(),
+    used: z.number().int().optional(),
+    resetsAt: z.string().nullable().optional(),
+    planKey: z.string().optional(),
   }),
   requestId: z.string(),
 })

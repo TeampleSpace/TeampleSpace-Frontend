@@ -15,6 +15,7 @@ import page from '../../../shared/ui/PageLayout.module.css'
 import buttonStyles from '../../../shared/ui/Button.module.css'
 import authStyles from './Auth.module.css'
 import account from './Account.module.css'
+import { SubscriptionEntry } from '../../billing/ui/SubscriptionEntry.tsx'
 
 export default function Account() {
   const { user, setUser, capabilities, refresh } = useSession()
@@ -102,11 +103,11 @@ export default function Account() {
           <option value="system">시스템 설정</option><option value="light">라이트</option><option value="dark">다크</option>
         </select></div>
       </section>
-      <section className={page.section} aria-labelledby="account-subscription">
+      {capabilities?.featureFlags.billing === true ? <SubscriptionEntry /> : <section className={page.section} aria-labelledby="account-subscription">
         <h2 id="account-subscription">구독 및 결제</h2>
         <p>개인 월 구독 요금제를 확인할 수 있어요. 결제 서비스는 준비 중이에요.</p>
         <div><Link className={`${buttonStyles.button} ${buttonStyles.secondary}`} to="/account/subscription">요금제 보기</Link></div>
-      </section>
+      </section>}
       <section className={account.withdrawal}>
         <div><h2>회원 탈퇴</h2><p>소유 프로젝트를 이전하거나 삭제한 뒤 탈퇴할 수 있어요 <Link to="/">프로젝트 보기</Link></p>
           {user.ownedProjectCount > 0 && <p>현재 소유한 프로젝트 {user.ownedProjectCount}개</p>}

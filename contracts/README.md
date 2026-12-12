@@ -15,6 +15,7 @@
 | `schemas/api.schema.json` | 오류, 요소 수정 요청과 응답, 이벤트, 작업, 기능 지원 정보, 세션 초기 정보, 동기화 스냅샷 |
 | `schemas/stage-1.schema.json`, `stage-1.md` | 인증, 계정, 프로젝트, 팀원, 초대 |
 | `schemas/stage-2.schema.json`, `stage-2.md` | 자료, 업로드, 원문, 팀 메모와 작업의 경로, 권한, 상태 전이 |
+| `schemas/billing.schema.json`, `billing.md` | 요금제, 내 구독과 사용량 |
 | `error-codes.json` | 오류 코드와 HTTP 상태, 근거 |
 | `examples/` | 형식별 예제 |
 | `examples/invalid/` | 스키마가 거절해야 하는 예제 |
@@ -231,6 +232,8 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 메모 조각 압축 | `POST /v1/materials/{materialId}/memo-updates/compaction` | `MemoCompactRequest` | 구현. 204로 응답한다. 덩어리는 8MB까지다 | 4단계 |
 | 메모 커서 상태 | `POST /v1/materials/{materialId}/memo-awareness` | `MemoAwarenessRequest` | 구현. 204로 응답하고 같은 프로젝트 구독에 `memo.awareness`를 보낸다. 저장하지 않고 16KB까지 받는다 | 4단계 |
 | 동기화 스냅샷 | `GET /v1/projects/{projectId}/sync-snapshot` | `SyncSnapshot` | `scope=editor`만 구현. 그 밖의 값은 `VALIDATION_FAILED`다. 요소가 자료를 참조하기 전이라 `materials`는 비어 있다 | 4단계 |
+| 요금제 조회 | `GET /v1/billing/plans` | `BillingPlans` | 구현. 설정에서 구독이 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.billing`이 false다. 결제는 아직 열지 않았다, [구독 계약](billing.md) | 구독 1단계 |
+| 내 구독 조회 | `GET /v1/me/subscription` | `Subscription` | 구현. 모든 사용자가 free이고 한국 시간 달력 월의 사용량과 한도를 돌려준다 | 구독 1단계 |
 | 기능 지원 정보 | `GET /v1/capabilities` | `Capabilities` | 제공자와 약관 설정을 반영한 HTTP 응답 구현 | 1단계 |
 | 세션 초기 정보 | `GET /v1/auth/bootstrap` | `AuthBootstrap` | 쿠키 기반 익명 및 인증 세션과 CSRF 토큰 발급 구현 | 1단계 |
 | 발표 템플릿 목록 | `GET /v1/templates` | `TemplateCatalog` | 공개 개정과 옵션 조회 | 3단계 |
@@ -246,6 +249,8 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 작업 조회 | `GET /v1/jobs/{jobId}` | `Job` | 구현. 임대 선점과 내부 재시도, 시험이 있다 | 2단계 |
 | 작업 취소 | `POST /v1/jobs/{jobId}/cancel` | `Job` | 구현. 요청자와 소유자만 취소하고 완료와의 경합 시험이 있다 | 2단계 |
 | AI 자료 조사 | `POST /v1/projects/{projectId}/research-jobs` | `MaterialResearchJobRequest`, `Job`, `MaterialResearchResult` | 구현. 웹 검색으로 정리한 글과 확인한 출처를 작업 결과에 담는다. 새 결과를 한 번만 저장하거나 지정한 자료에 자동 반영한다. 제공자가 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.materialResearch`가 false다 | 2단계 |
+| 팀원 확인 표시 | `PUT /v1/materials/{materialId}/verification` | `MaterialVerificationRequest`, `MaterialVerificationResponse` | 구현. 조사로 만든 메모의 현재 개정에 확인한 팀원과 시각을 남기고 본문이 바뀌면 확인 전으로 돌아간다 | 2단계 |
+| 출처 대조 | `POST /v1/materials/{materialId}/verification-jobs` | `MaterialVerificationJobRequest`, `Job`, `MaterialVerificationResult` | 구현. 인용 문장을 출처 페이지와 대조해 문장별 판단을 작업 결과에 담는다. 내부 주소는 요청하지 않는다. 제공자가 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.materialVerification`이 false다 | 2단계 |
 | 자료 목록 | `GET /v1/projects/{projectId}/materials` | `MaterialList` | 검색, 필터, 유형별 개수, 커서 페이지 구현. `kind=research`는 AI 자료 조사로 저장한 메모만 돌려준다 | 2단계 |
 | 자료 상세 | `GET /v1/materials/{materialId}` | `Material` | 구현 | 2단계 |
 | 자료 이름과 본문 변경 | `PATCH /v1/materials/{materialId}` | `MaterialPatchRequest`, `Material` | 버전 비교 저장과 마크다운 개정 추가 구현 | 2단계 |
@@ -254,6 +259,8 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 팀 메모 조회 | `GET /v1/materials/{materialId}/note` | `MaterialNote` | 구현 | 2단계 |
 | 팀 메모 저장 | `PUT /v1/materials/{materialId}/note` | `MaterialNotePutRequest`, `MaterialNoteSaveResponse` | 버전 비교 저장 구현 | 2단계 |
 | 업로드 준비 | `POST /v1/projects/{projectId}/uploads` | `UploadRequest`, `UploadTicket` | 형식과 크기 검사, 서명한 전송 주소 발급 구현 | 2단계 |
+| 메모 이미지 등록 | `POST /v1/projects/{projectId}/images` | `ProjectImageRequest`, `ProjectImage` | 구현. kind image로 준비한 PNG, JPEG, GIF, WebP를 내용으로 검사해 프로젝트 이미지로 확정한다 | 2단계 |
+| 메모 이미지 받기 | `GET /v1/projects/{projectId}/images/{fileObjectId}` | 이미지 바이트 | 구현. 그 프로젝트의 활성 팀원만 받고 다른 프로젝트 주소는 `NOT_FOUND`다 | 2단계 |
 | 파일 자료 등록 | `POST /v1/projects/{projectId}/materials/file` | `FileMaterialRequest`, `MaterialCreated` | 크기, 체크섬, PDF 형식 검사 뒤 원본 확정과 멱등 등록 구현 | 2단계 |
 | 분석 다시 시도 | `POST /v1/materials/{materialId}/reprocess` | `MaterialCreated` | 보관한 원본으로 새 작업을 만드는 멱등 요청 구현 | 2단계 |
 | 원문 조회 | `GET /v1/materials/{materialId}/source` | `MaterialSource` | 구현. 파일은 짧게 유효한 주소, 마크다운과 링크는 본문을 돌려준다 | 2단계 |

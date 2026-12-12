@@ -3,13 +3,67 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `36320da`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `9066469`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-12 동시 요청의 사용량 한도 판정
+
+- 같은 사용자가 동시에 보낸 요청도 남은 한도만큼만 만들어지고 나머지는 `USAGE_LIMIT_EXCEEDED`로 거절한다. 작업 등록, 프로젝트 생성, 업로드 준비에 모두 적용된다
+- 스키마와 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 메모 이미지와 조사 웹 이미지
+
+기준 커밋은 `9066469`다.
+
+- 업로드 준비의 kind에 `image`가 추가된다. PNG, JPEG, GIF, WebP를 10MB까지 받고 `uploadTypes`에 image 항목이 생긴다
+- `POST /v1/projects/{projectId}/images`로 이미지를 등록하고 `GET /v1/projects/{projectId}/images/{fileObjectId}`로 받는다. 메모 본문에는 `![설명](url)`로 넣는다
+- 조사 결과 `MaterialResearchResult`에 `images`가 추가된다. 새 자료로 저장하면 이미지를 프로젝트 이미지로 복사해 출처 목록 앞에 넣는다
+
+## 2026-12-12 조사 자료의 팀원 확인 표시와 출처 대조
+
+기준 커밋은 `1aafca3`다.
+
+- 자료 목록과 상세에 `verification`이 추가된다. 조사로 만든 메모만 `{ status, verifiedBy, verifiedAt }`이고 그 밖의 자료는 null이다. `verifiedBy`는 `createdBy`와 같은 `{ userId, name }`이다
+- `PUT /v1/materials/{materialId}/verification`으로 현재 개정에 확인 표시를 붙이거나 뗀다. 본문이 바뀌면 `unverified`로 돌아간다
+- `POST /v1/materials/{materialId}/verification-jobs`로 인용 문장과 출처를 대조한다. 결과는 `MaterialVerificationResult`이고 확인 표시를 바꾸지 않는다
+- `featureFlags.materialVerification`과 작업 오류 코드 `JOB_VERIFICATION_PROVIDER_UNAVAILABLE`, `JOB_VERIFICATION_INVALID_RESULT`, `JOB_VERIFICATION_ACCESS_REVOKED`를 추가
+
+## 2026-12-12 인증 요청의 접속 주소별 제한
+
+- `GET /v1/auth/bootstrap`이 쿠키 없이 새 익명 세션을 만들 때 같은 접속 주소에서 시간당 120회를 넘으면 429 `RATE_LIMITED`와 `Retry-After`를 돌려준다. 쿠키가 있는 요청은 세지 않는다
+- `POST /v1/auth/challenges`는 같은 접속 주소에서 시간당 30회, 같은 주소와 이메일 조합으로 5회, 이메일 하나에 15회까지다. 접속 주소를 구분할 수 없는 서버에서는 지금처럼 이메일 하나에 5회다. 넘으면 기존과 같은 429 `RATE_LIMITED`다
+- 스키마와 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 요금제 사용량 한도 적용
+
+기준 커밋은 `394786b`다.
+
+- 구독이 켜져 있으면 작업 등록, 프로젝트 생성, 업로드 준비에서 한도를 확인한다. 넘으면 아무것도 만들지 않고 `USAGE_LIMIT_EXCEEDED`(403)다
+- `ErrorResponse`의 error에 `metric`, `limit`, `used`, `resetsAt`, `planKey`가 추가됐다. 이 오류에서만 오고 프로젝트 수와 용량의 `resetsAt`은 null이다. 예제는 `error-usage-limit-exceeded.json`이다
+- 같은 멱등키로 다시 보낸 요청은 다시 세지 않는다. 구독이 꺼져 있으면 지금처럼 한도를 적용하지 않는다
+## 2026-12-12 네이버 이메일을 대표 이메일로 쓰지 않음
+
+- 네이버로 새로 가입하면 대표 이메일 없이 계정이 만들어진다. `/v1/me`의 email은 null이고 연결 계정 목록에는 가려진 네이버 이메일이 그대로 보인다
+- 이미 네이버 이메일이 대표 이메일인 계정은 대표 이메일만 비운다. 스키마와 오류 코드는 바뀌지 않는다
+- 네이버 가입자와 같은 주소로 이메일, 구글, 카카오 가입을 해도 `IDENTITY_CONFLICT`가 나지 않고 서로 다른 계정이 된다
+
+## 2026-12-12 요금제와 내 구독 조회
+
+기준 커밋은 `983f82a`다.
+
+- `GET /v1/billing/plans`와 `GET /v1/me/subscription`을 추가했다. 형식은 `billing.schema.json`의 `BillingPlans`, `Subscription`이고 설명은 `billing.md`에 있다
+- 서버에서 구독을 켜면 `featureFlags.billing`이 true가 된다. 꺼져 있으면 두 요청은 `SERVICE_UNAVAILABLE`이다
+- `limits`와 `usage`는 한도 이름을 키로 하는 객체이고 모르는 이름은 무시한다. 금액과 한도는 요금 검토에 따라 바뀌며 바뀌면 `planVersion`이 달라진다
+- 오류 코드 `USAGE_LIMIT_EXCEEDED`(403)를 추가했다. 한도 적용은 다음 변경에서 연다
 
 ## 2026-12-12 AI 자료 조사 대화로 답변 저장
+
+기준 커밋은 `f7bf33c`다.
 
 - 이어 묻는 조사는 먼저 요청의 의도를 나눈다. 조사 결과 `MaterialResearchResult`에 선택 항목 `action`이 추가되고 값은 `research`, `save`, `rewrite`다. 없으면 `research`로 본다
 - `save`는 앞선 답변을 새 메모 자료로 저장한 결과다. 저장한 자료는 research.appliedMaterialId로 확인하고 앞선 조사 작업에도 남는다. 이미 저장한 답변이면 그 자료를 돌려준다
 - `rewrite`는 앞선 답변의 형태만 바꾼 결과다. 자료는 만들지 않고 apply나 저장 요청으로 저장한다
+- 분류 요청이 실패하면 `JOB_RESEARCH_PROVIDER_UNAVAILABLE`, 분류 결과를 읽을 수 없으면 `JOB_RESEARCH_INVALID_RESULT`로 끝나고 저장하지 않는다
+- 저장한 자료가 삭제됐으면 apply에 title을 보내거나 대화로 저장을 요청해 다시 저장할 수 있다. 빈 객체로 apply하면 `MATERIAL_DELETED`다
 
 ## 2026-12-08 AI 자료 조사 이어 묻기
 
