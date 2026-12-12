@@ -38,13 +38,18 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); localStor
 function mount(data?: Subscription) {
   vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
   if (data) vi.spyOn(billingApi, 'subscription').mockResolvedValue(data)
+  vi.spyOn(billingApi, 'transactions').mockResolvedValue({ items: [], nextCursor: null })
   const capabilities = authCapabilitiesSchema.parse({ ...sampleCapabilities, featureFlags: { billing: true } })
   render(<SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
     <MemoryRouter><SubscriptionManagePage /></MemoryRouter>
   </SessionContext>)
 }
 const plan = async (name: string) => within((await screen.findByRole('heading', { level: 2, name })).closest('section')!)
-const row = (card: ReturnType<typeof within>, term: string) => card.getByText(term, { selector: 'dt' }).nextElementSibling?.textContent
+const row = (card: ReturnType<typeof within>, term: string) => {
+  const value = card.getByText(term, { selector: 'dt' }).nextElementSibling!.cloneNode(true) as HTMLElement
+  value.querySelectorAll('button').forEach((button) => button.remove())
+  return value.textContent
+}
 
 test('구독 없음, 이용 중, 하위 변경 예약, 해지 예정, 결제 재시도 중을 서버 응답대로 그린다', async () => {
   mount(free)
