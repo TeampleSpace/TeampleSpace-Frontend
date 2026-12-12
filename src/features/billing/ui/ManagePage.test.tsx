@@ -272,3 +272,15 @@ test('어떤 요청이든 성공하면 끊겼던 다른 요청의 키를 버려 
   await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2))
   expect(cancel.mock.calls[1][0]).not.toBe(cancel.mock.calls[0][0])
 })
+
+test('같은 키의 요청을 아직 처리 중이라는 응답은 결과 모름으로 보고 같은 키로 다시 보낸다', async () => {
+  mount(active)
+  const cancel = vi.spyOn(billingApi, 'cancel').mockRejectedValueOnce(apiError(409, 'REQUEST_IN_PROGRESS')).mockResolvedValue({ subscription: scheduled })
+  fireEvent.click(await screen.findByRole('button', { name: '해지 예약' }))
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
+  expect(await dialog.findByText('해지 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: '다시 시도' }))
+  expect(await screen.findByText(/^해지를 예약했어요/)).toBeTruthy()
+  expect(cancel.mock.calls[1][0]).toBe(cancel.mock.calls[0][0])
+})

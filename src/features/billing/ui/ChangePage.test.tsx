@@ -156,3 +156,26 @@ test('차액 결제 뒤 상태 조회가 거절돼도 계속 묻다가 30초에 
   await waitFor(() => expect(pay).toHaveBeenCalledTimes(2))
   expect(pay.mock.calls[1][1]).toBe(pay.mock.calls[0][1])
 })
+
+test('같은 키의 결제를 아직 처리 중이라는 응답은 결과 모름으로 보고 같은 키로 다시 보낸다', async () => {
+  const { router } = mount(basic, '/account/subscription/change?plan=pro')
+  vi.spyOn(billingApi, 'upgradeQuote').mockResolvedValue(quote)
+  const pay = vi.spyOn(billingApi, 'upgrade').mockRejectedValueOnce(apiError(409, 'REQUEST_IN_PROGRESS')).mockResolvedValue(processing)
+  vi.spyOn(billingApi, 'checkout').mockResolvedValue(succeeded)
+  const summary = within(await screen.findByRole('region', { name: '변경 요약' }))
+  fireEvent.click(await summary.findByRole('button', { name: '차액 결제하고 변경' }))
+  expect(await summary.findByText('차액 결제 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
+  fireEvent.click(summary.getByRole('button', { name: '다시 시도' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/account/subscription/manage'), { timeout: 4000 })
+  expect(pay.mock.calls[1][1]).toBe(pay.mock.calls[0][1])
+})
+
+test('응답을 기다리는 동안 다른 화면으로 가면 끝난 뒤에 구독 관리로 끌어오지 않는다', async () => {
+  const { router } = mount(proActive, '/account/subscription/change?plan=basic')
+  let finish: (value: { subscription: Subscription }) => void = () => undefined
+  vi.spyOn(billingApi, 'downgrade').mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+  fireEvent.click(await screen.findByRole('button', { name: '변경 예약' }))
+  await act(() => router.navigate('/account/subscription'))
+  await act(async () => finish({ subscription: pro }))
+  expect(router.state.location.pathname).toBe('/account/subscription')
+})
