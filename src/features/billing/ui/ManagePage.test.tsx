@@ -178,6 +178,8 @@ test('환불받고 해지하면 확인 단계를 거쳐 한 번만 요청하고 
   expect(screen.queryByRole('button', { name: '해지 예약' })).toBeNull()
   expect(await screen.findByText('환불하고 무료 플랜으로 바꿨어요', undefined, { timeout: 4000 })).toBeTruthy()
   expect(await plan('무료 플랜')).toBeTruthy()
+  // 구독이 바뀌었으니 환불 기록이 보이도록 결제 내역을 다시 읽는다
+  await waitFor(() => expect(vi.mocked(billingApi.transactions).mock.calls.length).toBeGreaterThanOrEqual(3))
 
   fireEvent.click(screen.getByRole('button', { name: '닫기' }))
   expect(screen.queryByText('환불하고 무료 플랜으로 바꿨어요')).toBeNull()

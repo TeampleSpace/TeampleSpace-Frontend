@@ -14,10 +14,16 @@ import type { CheckoutStatus, Subscription } from '../../../entities/billing/mod
 import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import { ApiError, TransportError } from '../../../shared/api/client.ts'
-import { lastCheckout, rememberCheckout } from '../toss.ts'
+import { lastCheckout, openCardRegistration, rememberCheckout, returnPath } from '../toss.ts'
 import { BillingReturnPage } from './BillingReturn.tsx'
 import { SubscriptionManagePage } from './ManagePage.tsx'
 import { PlanSelection } from './PlanSelection.tsx'
+
+// 토스 등록창은 열 수 없으니 필요한 테스트에서만 창을 닫은 것처럼 돌아오게 바꾼다
+vi.mock('../toss.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../toss.ts')>()
+  return { ...original, openCardRegistration: vi.fn(original.openCardRegistration) }
+})
 
 const plans = billingPlansSchema.parse({ ...samplePlans, checkoutEnabled: true })
 const scheduled = subscriptionSchema.parse(sampleCancel.subscription)
@@ -159,4 +165,19 @@ test('같은 키의 요청을 처리 중이라는 응답에는 같은 키로 다
   await act(async () => finish(start))
   expect(assign).not.toHaveBeenCalled()
   expect(lastCheckout()).toBeUndefined()
+})
+
+test('복귀 화면에서 다른 카드로 바꾸다 등록창을 닫으면 새 결제 기준으로 취소를 안내한다', async () => {
+  rememberCheckout(start)
+  vi.spyOn(billingApi, 'confirmCheckout').mockResolvedValue(status({
+    status: 'succeeded', amountMinor: 3500, failure: { code: 'BILLING_CARD_DECLINED', message: 'x', retryable: true },
+  }, pastDue))
+  const next = { ...start, checkout: { ...start.checkout, id: 'next-change' } }
+  vi.spyOn(billingApi, 'startCardChange').mockResolvedValue(next)
+  const ask = vi.spyOn(billingApi, 'checkout').mockResolvedValue(status({ id: 'next-change', status: 'pending' }))
+  vi.mocked(openCardRegistration).mockImplementationOnce(async (opened, go) => go(returnPath(opened.checkout.id, { code: 'PAY_PROCESS_CANCELED' })))
+  mount(back)
+  fireEvent.click(await screen.findByRole('button', { name: '다른 카드로 변경' }))
+  expect(await screen.findByRole('heading', { name: '카드 변경을 취소했어요' })).toBeTruthy()
+  expect(ask).toHaveBeenCalledWith('next-change', expect.anything())
 })
