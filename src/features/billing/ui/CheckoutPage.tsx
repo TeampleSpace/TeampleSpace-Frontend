@@ -175,7 +175,8 @@ export function CheckoutPage() {
                 <div key={id} className={styles.consent}>
                   <label>
                     <input type="checkbox" id={`checkout-${id}`} checked={agreed[id]} disabled={opening}
-                      onChange={(event) => setAgreed((current) => ({ ...current, [id]: event.target.checked }))} />
+                      // 값은 누른 때 읽는다. 갱신 함수 안에서 읽으면 그 사이 React가 되돌린 값을 읽을 수 있다
+                      onChange={(event) => { const checked = event.target.checked; setAgreed((current) => ({ ...current, [id]: checked })) }} />
                     {label}
                   </label>
                   <Button variant="text" aria-label={`${label} 보기`} onClick={() => setViewing(id)}>보기</Button>
