@@ -149,6 +149,8 @@ export function createEditorSession(options: {
   let cursors: PresenceCursor[] = []
   // 스냅샷을 다시 읽으라는 신호를 받아 기다리지 않고 바로 다시 연결한다
   let resyncNow = false
+  // 연달아 받은 다시 동기화 신호 수. 충분히 이어진 연결이 있으면 비운다
+  let resyncStreak = 0
   let state: SessionState = {
     connection,
     loaded,
@@ -1072,8 +1074,10 @@ export function createEditorSession(options: {
     }
     if (!running || stream !== controller) return
 
+    const lasted = openedAt > 0 && Date.now() - openedAt >= stableStreamMs
+    if (lasted) resyncStreak = 0
     // 서버는 오래된 구독을 정상 종료한다. 충분히 이어졌던 연결이면 끊김으로 보지 않고 바로 다시 구독한다
-    if (ended && openedAt > 0 && Date.now() - openedAt >= stableStreamMs) {
+    if (ended && lasted) {
       void connect()
       return
     }
@@ -1084,7 +1088,10 @@ export function createEditorSession(options: {
     log('연결 끊김')
     publish()
     shared?.close()
-    const delay = resyncNow ? 0 : Math.min(1000 * 2 ** reconnectAttempt, 10000)
+    // 다시 동기화 신호는 처음 것만 바로 처리하고 이어지면 다른 끊김처럼 간격을 늘린다
+    const wait = (attempt: number) => Math.min(1000 * 2 ** attempt, 10000)
+    const delay = !resyncNow ? wait(reconnectAttempt) : resyncStreak ? wait(resyncStreak - 1) : 0
+    if (resyncNow) resyncStreak += 1
     resyncNow = false
     reconnectAttempt += 1
     reconnectTimer = setTimeout(() => void connect(), delay)

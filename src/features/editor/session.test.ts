@@ -57,6 +57,8 @@ function setup() {
     postGate?: Promise<void>
     // 요소 추가를 서버가 요소 수 상한으로 거절한다
     limitPosts?: boolean
+    // 이벤트 연결마다 다시 동기화하라는 신호만 보내고 닫는다
+    resyncAlways?: boolean
   } = {
     failNextPatch: false,
     failDeletes: 0,
@@ -89,6 +91,10 @@ function setup() {
         return Promise.resolve(new Response(new ReadableStream()))
       }
       if (path.endsWith('/presence') && control.failPresence) return Promise.reject(new TypeError('연결 실패'))
+      if (path.endsWith('/events') && control.resyncAlways) {
+        // 스냅샷이 준 위치를 서버가 받지 않는 상황
+        return Promise.resolve(new Response(`event: snapshot_required\ndata: ${JSON.stringify({ projectId })}\n\n`))
+      }
       if (method === 'DELETE' && control.failDeletes > 0) {
         control.failDeletes -= 1
         return Promise.reject(new TypeError('연결 실패'))
@@ -578,6 +584,44 @@ test('커서가 보관 범위를 벗어나면 스냅샷을 다시 읽어 맞춘�
   expect(a.getState().stats.snapshots).toBe(2)
   expect(a.getState().connection).toBe('online')
   expect(textOf(a)).toBe('둘째 변경')
+})
+
+test('다시 동기화 신호가 이어지면 처음만 바로 읽고 그 뒤로는 간격을 늘리며 오래 이어진 연결 뒤에는 다시 바로 읽는다', async () => {
+  const { server, open, calls, control } = setup()
+  const a = open('user-a')
+  await tick()
+  const snapshots = () => calls.filter((call) => call.path.endsWith('/sync-snapshot')).length
+
+  control.resyncAlways = true
+  server.closeStreams()
+  // 끊긴 연결은 1초 뒤 다시 열리고 첫 신호는 바로 스냅샷을 읽는다
+  await tick(1000)
+  await settle()
+  expect(snapshots()).toBe(2)
+  await tick(1000)
+  await settle()
+  expect(snapshots()).toBe(3)
+  await tick(1000)
+  await settle()
+  expect(snapshots()).toBe(3)
+  await tick(1000)
+  await settle()
+  expect(snapshots()).toBe(4)
+  await tick(20000)
+  await settle()
+  expect(snapshots()).toBeLessThanOrEqual(7)
+
+  control.resyncAlways = false
+  await tick(10000)
+  await settle()
+  expect(a.getState().connection).toBe('online')
+  const recovered = snapshots()
+  await tick(6000)
+  control.resyncAlways = true
+  // 오래 이어진 연결이 닫히면 바로 다시 열고 첫 신호도 바로 읽는다
+  server.closeStreams()
+  await settle()
+  expect(snapshots()).toBe(recovered + 1)
 })
 
 test('여러 번 저장해도 검토 이력은 하나로 묶이고 2초 쉰 뒤의 입력은 새 묶음이 된다', async () => {
