@@ -104,7 +104,8 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
             {!generated ? (
               !running && !failed && <p className={styles.hint}>슬라이드마다 말할 키워드와 다음 장으로 넘어가는 멘트를 만들어요</p>
             ) : !entry || (entry.keywords.length === 0 && entry.stale) ? (
-              <p className={styles.hint}>대본을 만든 뒤에 추가한 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요</p>
+              // 서버는 나중에 추가한 슬라이드와 만들 때 비어 있다가 글이 생긴 슬라이드를 같은 값으로 준다
+              <p className={styles.hint}>대본을 만든 뒤에 추가했거나 글이 생긴 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요</p>
             ) : entry.keywords.length === 0 ? (
               <p className={styles.hint}>슬라이드에 내용이 없어 키워드를 만들지 않았어요</p>
             ) : (
