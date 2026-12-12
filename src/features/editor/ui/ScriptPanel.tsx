@@ -76,12 +76,14 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
         </div>
       </div>
       <div id={bodyId} hidden={collapsed} className={styles.body}>
-        {!script ? (loadError ? (
+        {/* 이미 읽은 대본이 있어도 다시 읽기나 작업 조회가 막히면 알리고 다시 불러오게 한다 */}
+        {loadError !== undefined && (
           <div role="alert" className={editor.notice}>
-            <p>발표 대본을 불러오지 못했어요</p>
+            <p>{script ? '발표 대본을 다시 불러오지 못했어요. 보이는 대본은 이전 내용일 수 있어요' : '발표 대본을 불러오지 못했어요'}</p>
             <Button variant="secondary" onClick={fromAlert(reload)}>다시 불러오기</Button>
           </div>
-        ) : <p className={styles.hint}>발표 대본을 불러오고 있어요</p>) : (
+        )}
+        {!script ? (loadError === undefined && <p className={styles.hint}>발표 대본을 불러오고 있어요</p>) : (
           <>
             {failed && (
               <div role="alert" className={editor.notice}>
