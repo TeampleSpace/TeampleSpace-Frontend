@@ -6,7 +6,7 @@ import type { Script } from '../../../entities/presentation/script.ts'
 import { scriptApi } from '../../../entities/presentation/script.ts'
 import { exampleSnapshot } from '../../../mocks/example.ts'
 import { createMockServer } from '../../../mocks/server.ts'
-import { createApiClient, TransportError } from '../../../shared/api/client.ts'
+import { createApiClient, TransportError, usageLimitEvent } from '../../../shared/api/client.ts'
 import { createEditorSession } from '../session.ts'
 import type { EditorSession } from '../session.ts'
 import { SlideEditor } from './SlideEditor.tsx'
@@ -36,7 +36,7 @@ const none: Script = {
   slides: [first, second].map((slide) => ({ slideId: slide.id, keywords: [], transition: null, stale: true })),
 }
 
-function setup({ script, after = made(), outcomes = [], slideId = first.id, flag = true, failAfterJob = 0 }: {
+function setup({ script, after = made(), outcomes = [], slideId = first.id, flag = true, failAfterJob = 0, limited = false }: {
   script: Script
   after?: Script
   outcomes?: Outcome[]
@@ -44,6 +44,8 @@ function setup({ script, after = made(), outcomes = [], slideId = first.id, flag
   flag?: boolean
   // 작업이 끝난 뒤 대본 읽기를 이 횟수만큼 실패시킨다
   failAfterJob?: number
+  // 만들기 요청을 요금제 한도 초과로 거절한다
+  limited?: boolean
 }) {
   const server = createMockServer(exampleSnapshot)
   const fetchA = server.fetchAs(userA)
@@ -67,6 +69,8 @@ function setup({ script, after = made(), outcomes = [], slideId = first.id, flag
     }
     if (path === `/v1/presentations/${presentationId}/script-jobs`) {
       state.keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '')
+      if (limited) return reply(403, { error: { code: 'USAGE_LIMIT_EXCEEDED', message: '요금제 한도를 넘었습니다.', retryable: false,
+        metric: 'materialAi', limit: 30, used: 30, resetsAt: null, planKey: 'free' }, requestId: 'req_test' })
       return reply(202, job(`job-${state.keys.length}`, 'queued'))
     }
     const cancel = path.match(/^\/v1\/jobs\/(job-\d+)\/cancel$/)
@@ -155,6 +159,18 @@ test('만들기가 실패하면 이전 대본을 남기고 다시 시도하면 �
   expect(document.activeElement).toBe(panel().getAllByRole('button')[0])
   expect(state.keys).toHaveLength(2)
   expect(state.keys[1]).not.toBe(state.keys[0])
+})
+
+test('만들기가 한도 초과로 거절되면 한도 안내에 맡기고 실패 칸을 띄우지 않는다', async () => {
+  const notified = vi.fn()
+  window.addEventListener(usageLimitEvent, notified)
+  const { state } = setup({ script: made(), limited: true })
+  fireEvent.click(await (await ready()).findByRole('button', { name: '대본 다시 만들기' }))
+  await waitFor(() => expect(notified).toHaveBeenCalledTimes(1))
+  window.removeEventListener(usageLimitEvent, notified)
+  expect(state.keys).toHaveLength(1)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(panel().getByText('팀 과제')).toBeTruthy()
 })
 
 test('응답을 못 받은 만들기 요청은 같은 키로 다시 보낸다', async () => {

@@ -28,7 +28,9 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
   const head = useRef<HTMLDivElement>(null)
   const generated = script?.generation != null
   const running = active(job)
-  const failed = !running && (createError !== undefined || job?.status === 'failed')
+  // 한도 초과는 앱 껍데기의 한도 안내가 알리므로 실패 칸을 띄우지 않는다
+  const limited = createError instanceof ApiError && !!createError.usageLimit
+  const failed = !running && (createError !== undefined && !limited || job?.status === 'failed')
   const detail = createError instanceof ApiError ? createError.message
     : createError === undefined && job?.status === 'failed' ? job.error?.message : undefined
   const entry = script?.slides.find((item) => item.slideId === slide.id)
