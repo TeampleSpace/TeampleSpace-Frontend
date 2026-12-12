@@ -98,11 +98,22 @@ export function startMemoSync(options: {
     return loading
   }
 
-  // 놓친 조각을 읽는다. 읽지 못하면 잠시 뒤 다시 읽는다
+  // 놓친 조각을 읽는다. 읽지 못하면 간격을 늘려 다시 읽고 계속 실패하면 멈춰 다시 보내기를 기다린다
   let reloadTimer: ReturnType<typeof setTimeout> | undefined
+  let reloadFails = 0
   function reload() {
     clearTimeout(reloadTimer)
-    load().catch(() => { if (!stopped) reloadTimer = setTimeout(reload, retryDelaysMs[1]) })
+    load().then(() => { reloadFails = 0 }, (reason: unknown) => {
+      if (stopped) return
+      if (reloadFails < retryDelaysMs.length) {
+        reloadTimer = setTimeout(reload, retryDelaysMs[reloadFails++])
+        return
+      }
+      reloadFails = 0
+      offline = true
+      error = reason
+      report()
+    })
   }
 
   async function send() {
