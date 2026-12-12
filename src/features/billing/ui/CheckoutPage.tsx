@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { billingApi } from '../../../entities/billing/api.ts'
 import { formatWon, planName } from '../../../entities/billing/model.ts'
+import type { CheckoutStart } from '../../../entities/billing/model.ts'
 import { useSession } from '../../../entities/session/sessionContext.ts'
 import { ApiError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
@@ -18,6 +19,8 @@ const plansPath = '/account/subscription'
 const primaryLink = `${buttons.button} ${buttons.primary}`
 const secondaryLink = `${buttons.button} ${buttons.secondary}`
 type Consent = 'renewal' | 'refund'
+// 아직 카드 등록 시간이 남은 결제만 다시 쓴다
+const unexpired = (start?: CheckoutStart) => start && Date.parse(start.checkout.expiresAt) > Date.now() ? start : undefined
 
 // 고른 플랜의 정기 결제 동의와 결제 요약. 금액은 서버 값만 쓰고 카드는 결제 서비스 화면에서 받는다
 export function CheckoutPage() {
@@ -33,6 +36,8 @@ export function CheckoutPage() {
   const [blocked, setBlocked] = useState<'progress' | 'subscribed'>()
   // 응답을 받지 못해 다시 누르면 같은 결제를 돌려받도록 같은 키를 쓴다
   const key = useRef<string>(undefined)
+  // 서버가 돌려준 대기 중 결제의 금액이 화면과 달랐던 결제. 그 금액으로 다시 동의받고 이 결제로 등록창을 연다
+  const [held, setHeld] = useState<CheckoutStart>()
 
   const plan = plans.data?.plans.find((item) => item.planKey === params.get('plan'))
   if (capabilities?.featureFlags.billing !== true) return <Navigate to={plansPath} replace />
@@ -42,14 +47,19 @@ export function CheckoutPage() {
   const mine = subscription.data
   const testMode = plans.data?.testMode || mine?.testMode
   const ready = agreed.renewal && agreed.refund
+  // 사용자가 보고 동의하는 금액. 실제 청구 금액과 항상 같아야 한다
+  const amount = held?.checkout.amountMinor ?? plan?.amountMinor ?? 0
   const terms = capabilities.legalDocuments.find((doc) => doc.type === 'terms')
 
   // 금액이나 약관이 바뀌었으니 새 값을 읽고 동의를 다시 받는다
-  function changed() {
+  function changed(reload = true) {
     key.current = undefined
     setAgreed({ renewal: false, refund: false })
     setProblem('changed')
-    plans.retry()
+    if (reload) {
+      setHeld(undefined)
+      plans.retry()
+    }
   }
 
   async function pay() {
@@ -58,14 +68,17 @@ export function CheckoutPage() {
     setProblem(undefined)
     key.current ??= crypto.randomUUID()
     try {
-      const start = await billingApi.startCheckout({
+      // 잡아 둔 결제는 다시 시작하지 않고 그대로 쓴다. 만료됐으면 버리고 처음부터 한다
+      const start = unexpired(held) ?? await billingApi.startCheckout({
         kind: 'subscribe', planKey: plan.planKey, planVersion: plans.data.planVersion, termsVersion: plans.data.termsVersion, termsAccepted: true,
       }, key.current)
-      // 돌려받은 결제의 금액이 화면에서 동의받은 금액과 다르면 등록창을 열지 않는다
-      const { checkout } = start
-      if (checkout.planKey !== plan.planKey || checkout.planVersion !== plans.data.planVersion || checkout.amountMinor !== plan.amountMinor) {
+      // 돌려받은 결제의 금액이 동의받은 금액과 다르면 그 결제를 잡아 두고 그 금액으로 다시 동의받는다
+      if (start.checkout.planKey !== plan.planKey || start.checkout.amountMinor !== amount) {
         setOpening(false)
-        return changed()
+        // 다른 요금제의 결제면 잡아 두지 않고 요금제를 다시 읽는다
+        if (start.checkout.planKey !== plan.planKey) return changed()
+        setHeld(start)
+        return changed(false)
       }
       rememberCheckout(start)
       // 결제 서비스 화면으로 옮겨 가는 동안 버튼을 막아 둔다
@@ -127,7 +140,7 @@ export function CheckoutPage() {
           <section className={base.plan} aria-labelledby="checkout-plan">
             <div className={styles.planHead}>
               <h2 id="checkout-plan">{planName(plan.planKey)} 플랜</h2>
-              <p className={styles.price}><strong>{formatWon(plan.amountMinor)}</strong>매월</p>
+              <p className={styles.price}><strong>{formatWon(amount)}</strong>매월</p>
               <p className={base.note}>매월 자동으로 결제되고 언제든 해지할 수 있어요</p>
             </div>
             <fieldset className={styles.consents}>
@@ -150,7 +163,7 @@ export function CheckoutPage() {
               <Button variant="text" onClick={() => void pay()} disabled={!ready}>다시 시도</Button>
             </div>}
             <dl className={styles.summary}>
-              <div><dt>{planName(plan.planKey)} 플랜</dt><dd className={styles.amount}>{formatWon(plan.amountMinor)}</dd></div>
+              <div><dt>{planName(plan.planKey)} 플랜</dt><dd className={styles.amount}>{formatWon(amount)}</dd></div>
             </dl>
             <p className={base.caption}>오늘 결제 금액, 부가세 포함. 다음 달 같은 날부터 매월 자동으로 결제돼요</p>
             {testMode && <p className={base.caption}>테스트 결제라 실제 금액은 빠져나가지 않아요</p>}
@@ -172,7 +185,7 @@ export function CheckoutPage() {
         </ol>
         {terms && <a href={terms.url} target="_blank" rel="noreferrer">이용약관 보기</a>}
       </> : <ol className={styles.terms}>
-        <li>오늘 {formatWon(plan.amountMinor)}이 결제되고, 다음 달 같은 날부터 매월 같은 금액이 등록한 카드로 자동 결제됩니다</li>
+        <li>오늘 {formatWon(amount)}이 결제되고, 다음 달 같은 날부터 매월 같은 금액이 등록한 카드로 자동 결제됩니다</li>
         <li>구독은 해지하기 전까지 매월 자동으로 갱신됩니다</li>
         <li>결제가 되지 않으면 3일 간격으로 최대 3회 다시 시도하고, 끝내 결제되지 않으면 무료 플랜으로 바뀝니다</li>
         <li>표시 금액은 부가세를 포함한 금액입니다</li>
