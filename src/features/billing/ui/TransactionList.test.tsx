@@ -73,3 +73,32 @@ test('더 보기는 다음 커서로 이어 붙이고 새 첫 줄로 포커스�
   expect(await screen.findAllByText('결제 완료')).toHaveLength(1)
   expect(screen.queryByRole('alert')).toBeNull()
 })
+
+test('더 보기와 처음 읽기가 실패하거나 다시 시도해도 포커스가 결제 내역 안에 남는다', async () => {
+  let broken = true
+  vi.spyOn(billingApi, 'transactions').mockImplementation(async (cursor) => {
+    if (cursor && broken) throw apiError(500, 'INTERNAL')
+    return cursor ? { items: [{ ...paid, id: 'old', occurredAt: '2026-11-12T03:00:00Z' }], nextCursor: null } : page
+  })
+  mount()
+  const more = await screen.findByRole('button', { name: '더 보기' })
+  more.focus()
+  fireEvent.click(more)
+  // 같은 버튼이 다시 시도로 바뀌어 누른 자리에 포커스가 남는다
+  expect((await screen.findByRole('alert')).textContent).toBe('결제 내역을 더 불러오지 못했어요')
+  expect(more.textContent).toBe('다시 시도')
+  expect(document.activeElement).toBe(more)
+  broken = false
+  fireEvent.click(more)
+  await waitFor(() => expect(document.activeElement?.id).toBe('transaction-old'))
+  cleanup()
+
+  let failing = true
+  vi.spyOn(billingApi, 'transactions').mockImplementation(async () => { if (failing) throw apiError(500, 'INTERNAL'); return page })
+  mount()
+  const retry = within(await screen.findByRole('alert')).getByRole('button', { name: '다시 시도' })
+  failing = false
+  fireEvent.click(retry)
+  expect(await screen.findByText('결제 완료')).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '결제 내역' }).closest('section'))
+})
