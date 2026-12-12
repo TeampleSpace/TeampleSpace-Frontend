@@ -125,7 +125,9 @@ function Change() {
       if (Date.now() - started >= giveUpMs) { setProblem({ kind: 'unknown' }); return undefined }
       await new Promise((resolve) => setTimeout(resolve, pollMs))
       if (!alive.current) return undefined
-      result = await billingApi.checkout(result.checkout.id)
+      // 결제 요청은 이미 받아들여졌다. 조회가 실패해도 앞 결과로 계속 묻고 30초에 결과 모름으로 끝낸다
+      const last = result
+      result = await billingApi.checkout(last.checkout.id).catch(() => last)
     }
     key.current = undefined
     if (result.checkout.status === 'succeeded') return upgradedText(result.subscription, paying.planKey)
