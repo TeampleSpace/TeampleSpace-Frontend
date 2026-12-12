@@ -40,11 +40,17 @@ function tableAt(editor: Editor): TableAt | undefined {
 }
 
 // 표 편집 메뉴는 버튼 왼쪽에 맞춘다. 도구 줄의 오른쪽 안쪽 여백을 넘으면 그 끝에 맞춘다
-function fitInToolbar(menu: HTMLElement) {
+// 창이나 문서 영역처럼 자르는 상자의 아래를 넘으면 그 안에 들어오게 높이를 줄여 메뉴 안에서 스크롤한다
+function fitMenu(menu: HTMLElement) {
   const toolbar = menu.closest<HTMLElement>('[role="toolbar"]')
   if (!toolbar) return
-  const over = menu.getBoundingClientRect().right - toolbar.getBoundingClientRect().right + (parseFloat(getComputedStyle(toolbar).paddingRight) || 0)
+  const rect = menu.getBoundingClientRect()
+  const over = rect.right - toolbar.getBoundingClientRect().right + (parseFloat(getComputedStyle(toolbar).paddingRight) || 0)
   if (over > 0) menu.style.left = `${-over}px`
+  let clip = menu.parentElement
+  while (clip && !/auto|scroll|hidden|clip/.test(getComputedStyle(clip).overflowY)) clip = clip.parentElement
+  const bottom = Math.min(clip?.getBoundingClientRect().bottom ?? Infinity, window.innerHeight) - 8
+  if (rect.bottom > bottom) menu.style.maxHeight = `${bottom - rect.top}px`
 }
 
 // 표 편집 메뉴. 고르면 메뉴를 닫고 편집 영역의 원래 칸으로 돌아가 실행한다
@@ -121,7 +127,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
       {page && <span className={memo.divider} aria-hidden="true" />}
       {/* 표 편집 도구는 도구 줄에 펼치지 않고 메뉴에 넣어 표 칸을 눌러도 본문이 밀리지 않게 한다 */}
       {editor && table
-        ? <Menu label="표 편집" className={styles.tableMenu} onOpen={fitInToolbar} button={{ 'aria-pressed': true, disabled }}>
+        ? <Menu label="표 편집" className={styles.tableMenu} onOpen={fitMenu} button={{ 'aria-pressed': true, disabled }}>
           {(close) => <TableMenu editor={editor} table={table} close={close} />}
         </Menu>
         : <Button variant="text" disabled={disabled || !editor} onMouseDown={(event) => event.preventDefault()}
