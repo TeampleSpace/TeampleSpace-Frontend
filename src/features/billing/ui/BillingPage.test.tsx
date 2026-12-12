@@ -14,7 +14,7 @@ import { SubscriptionPage } from './BillingPage.tsx'
 const plans = billingPlansSchema.parse(samplePlans)
 const subscription = subscriptionSchema.parse(sampleSubscription)
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 function mount(billing: boolean) {
   const capabilities = authCapabilitiesSchema.parse({ ...sampleCapabilities, featureFlags: { billing } })
@@ -98,4 +98,13 @@ test('요금제를 불러오지 못하면 다시 시도할 수 있고 사용량�
   // 사용량을 모르면 현재 플랜을 표시하지 않는다
   expect(screen.queryByText('현재 플랜')).toBeNull()
   expect(screen.getByText('사용량을 불러오지 못했어요')).toBeTruthy()
+})
+
+test('사용량 응답의 기간이 날짜가 아니면 화면 전체 대신 사용량 조회 실패로 보여 준다', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => Response.json(String(input).endsWith('/me/subscription')
+    ? { ...sampleSubscription, currentPeriod: { start: '', end: '2026-13-45' } } : samplePlans)))
+  mount(true)
+  expect(await screen.findByText('사용량을 불러오지 못했어요')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: '일반' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
 })
