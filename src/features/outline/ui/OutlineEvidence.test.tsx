@@ -50,6 +50,23 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+test('연결된 자료가 없으면 고르기 전까지 연결 버튼을 끄고 있던 자료를 모두 풀 때만 연결 해제로 보인다', async () => {
+  const empty: Outline = { ...outline, items: [{ ...outline.items[0], sourceRefs: [] }] }
+  const view = render(<OutlineEvidence sourceViewer={SourceViewer} projectId={empty.projectId} item={empty.items[0]} outline={empty} openRequest={0} disabled={false}
+    onSaved={vi.fn()} onCompared={vi.fn()} onReloadOutline={() => Promise.resolve(empty)} onAccessError={vi.fn()} onDirtyChange={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: '자료에서 찾기' }))
+  const next = await screen.findByRole('checkbox', { name: /새 근거/ })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '자료 연결' }).disabled).toBe(true)
+  fireEvent.click(next)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '1개 연결' }).disabled).toBe(false)
+  view.unmount()
+
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: '자료에서 찾기' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: /기존 근거/ }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '연결 해제' }).disabled).toBe(false)
+})
+
 test('연결한 개정을 원문 보기에 전달하고 닫으면 같은 근거 위치로 돌아온다', async () => {
   mount()
   const view = await screen.findByRole('button', { name: '원문 보기' })

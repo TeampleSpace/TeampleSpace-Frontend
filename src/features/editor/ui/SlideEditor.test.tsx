@@ -592,6 +592,27 @@ test('저장 단축키는 서버가 저장을 확인한 뒤에 저장했어요�
   expect(serverText()).toBe('바로 저장한 본문')
 })
 
+test('글을 입력하는 중에도 저장 단축키를 받고 실패 안내는 다시 저장되면 지운다', async () => {
+  const { server, serverText } = setup()
+  let failing = true
+  const inner = server.fetchAs(userA)
+  const flaky: typeof fetch = (input, init) => failing && init?.method === 'PATCH'
+    ? Promise.resolve(Response.json({ error: { code: 'INTERNAL_ERROR', message: '서버 오류', retryable: false }, requestId: 'r1' }, { status: 500 }))
+    : inner(input, init)
+  mount(open(flaky))
+  fireEvent.doubleClick(await body())
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  fireEvent.change(editor, { target: { value: '입력 중 저장' } })
+  // 입력창에서 누른 저장도 받아 브라우저의 페이지 저장을 막는다
+  expect(fireEvent.keyDown(editor, { key: 's', code: 'KeyS', metaKey: true })).toBe(false)
+  expect(await screen.findByText('저장하지 못한 입력이 있어요')).toBeTruthy()
+
+  failing = false
+  fireEvent.click((await screen.findAllByRole('button', { name: '다시 시도' }))[0])
+  await waitFor(() => expect(serverText()).toBe('입력 중 저장'))
+  await waitFor(() => expect(screen.queryByText('저장하지 못한 입력이 있어요')).toBeNull())
+})
+
 test.each([
   [403, 'FORBIDDEN', '이 프로젝트에 더 이상 접근할 수 없어요'],
   [401, 'UNAUTHENTICATED', '로그인이 만료됐어요. 다시 로그인해 주세요'],
