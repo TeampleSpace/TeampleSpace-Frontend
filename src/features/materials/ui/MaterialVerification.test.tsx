@@ -6,6 +6,7 @@ import { ApiError } from '../../../shared/api/client.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
 import sampleCapabilities from '../../../../contracts/examples/capabilities.json'
+import sampleResult from '../../../../contracts/examples/material-verification-result.json'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { MaterialVerification } from './MaterialVerification.tsx'
 import type { Job, Material, MaterialSource, VerificationResult } from '../../../entities/material/model.ts'
@@ -186,6 +187,39 @@ test('취소를 요청하면 작업이 멈출 때까지 취소 중으로 보이�
   expect(cancel).toHaveBeenCalledTimes(1)
 })
 
+test('판단하지 못한 문장과 대조하지 않은 문장 수를 따로 알린다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  const resultRef = { ...sampleResult, revisionId: 'revision' }
+  vi.mocked(materialsApi.latestVerification).mockResolvedValue({ ...job, status: 'succeeded', resultRef })
+  mount(material)
+  expect(await screen.findByText('문장 24개 가운데 확인됨 1개, 확인 안 됨 1개, 출처를 열 수 없음 1개, 판단하지 못함 1개, 대조하지 않음 20개')).toBeTruthy()
+  expect(screen.getByText('앞의 문장 4개만 대조했어요. 나머지 20개는 직접 확인해 주세요')).toBeTruthy()
+  const item = screen.getByText('응답자 절반이 출처를 다시 확인한다.').closest('li')!
+  expect(within(item).getByText('판단하지 못함')).toBeTruthy()
+  expect(within(item).getByText(/출처가 길어 문장과 관련된 부분만 확인했고/)).toBeTruthy()
+})
+
+test('대조한 문장이 모두 맞아도 대조하지 않은 문장이 있으면 그렇게 알린다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  const resultRef = { ...result, totalClaims: 22, claims: result.claims.filter((claim) => claim.verdict === 'supported') }
+  vi.mocked(materialsApi.latestVerification).mockResolvedValue({ ...job, status: 'succeeded', resultRef })
+  mount(material)
+  expect(await screen.findByText('대조한 문장은 모두 출처에서 확인했어요')).toBeTruthy()
+  expect(screen.getByText('문장 22개 가운데 확인됨 2개, 확인 안 됨 0개, 출처를 열 수 없음 0개, 대조하지 않음 20개')).toBeTruthy()
+})
+
+test('마지막 대조를 취소했어도 다시 열면 그 앞에 마친 결과를 보여 준다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  const canceled = { ...job, id: 'canceled', status: 'canceled' as const, createdAt: '2026-11-21T00:00:00Z' }
+  const done = { ...job, status: 'succeeded' as const, resultRef: result }
+  const latest = vi.mocked(materialsApi.latestVerification)
+  latest.mockImplementation(async (_project, _id, _signal, status) => status === 'succeeded' ? done : canceled)
+  mount(material)
+  expect(await screen.findByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
+  expect(latest).toHaveBeenCalledWith('project', 'material', expect.anything(), 'succeeded')
+  expect(screen.queryByText(/아직 출처 대조를 하지 않았어요/)).toBeNull()
+})
+
 test('보는 동안 본문이 바뀌면 확인 전으로 돌아간 것을 알리고 이전 결과를 오래됨으로 보여 준다', async () => {
   vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
   const done = { ...job, status: 'succeeded' as const, resultRef: { ...result, claims: result.claims.filter((claim) => claim.verdict === 'supported') } }
@@ -209,7 +243,7 @@ test('자료를 다시 읽을 때 다른 팀원이 만든 더 새 대조 작업�
   latest.mockResolvedValue(old)
   const { replace } = mount(material)
   expect(await screen.findByText('모든 문장을 출처에서 확인했어요')).toBeTruthy()
-  expect(latest).toHaveBeenCalledWith('project', 'material', expect.anything())
+  expect(latest).toHaveBeenCalledWith('project', 'material', expect.anything(), undefined)
 
   latest.mockResolvedValue(newer)
   replace({ ...material })
