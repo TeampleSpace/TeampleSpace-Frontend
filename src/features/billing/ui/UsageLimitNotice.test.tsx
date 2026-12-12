@@ -52,6 +52,18 @@ test('한도 초과 응답을 받으면 어떤 한도인지와 다시 채워지�
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('다시 채워지는 시각이 날짜가 아니면 그 문장만 빼고 안내한다', async () => {
+  vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
+  mount()
+  const body = { ...limitError, error: { ...limitError.error, metric: 'materialAi', limit: 5, used: 5, resetsAt: '다음 달', planKey: 'free' } }
+  const client = createApiClient(vi.fn(async (input: RequestInfo | URL) => String(input) === '/v1/auth/bootstrap'
+    ? new Response(JSON.stringify(bootstrapBody)) : new Response(JSON.stringify(body), { status: 403 })))
+  const failure = await client.request('/jobs', z.object({}), { method: 'POST' }).catch((error: unknown) => error)
+  expect((failure as ApiError).usageLimit?.resetsAt).toBeNull()
+  expect(await screen.findByRole('heading', { name: '이번 달 자료 요약과 조사를 모두 썼어요' })).toBeTruthy()
+  expect(description()).toBe('무료 플랜의 월 5회를 다 썼어요')
+})
+
 test('유료 플랜은 바로 더 쓸 수 있는 횟수를, 가장 높은 플랜은 한도라는 것과 파일 크기를 알린다', async () => {
   vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
   mount()
