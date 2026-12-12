@@ -48,7 +48,7 @@ export function MaterialJob({ material, onChanged, onError }: {
         {!queued && !canceling && job.progress > 0 && <span>{job.progress}%</span>}
       </div>
       {/* ponytail: 작업 응답에 요청자가 없어 소유자와 자료를 추가한 사람에게만 보인다. 다른 팀원이 다시 시도한 작업은 요청자가 계약에 생기면 맞춘다 */}
-      {material.canDelete && <Button variant="secondary" loading={busy} disabled={canceling} onClick={() => void cancel()}>{link ? '읽기 취소' : '분석 취소'}</Button>}
+      {material.canDelete && <Button variant="secondary" loading={busy} aria-disabled={canceling} onClick={() => void cancel()}>{link ? '읽기 취소' : '분석 취소'}</Button>}
     </div>
     <RequestError error={error} />
   </div>

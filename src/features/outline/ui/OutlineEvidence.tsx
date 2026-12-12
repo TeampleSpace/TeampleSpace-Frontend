@@ -36,6 +36,15 @@ export default function OutlineEvidence(props: OutlineEvidenceProps & { sourceVi
   const [viewer, setViewer] = useState<OutlineSource | null>(null)
   const [details, setDetails] = useState<Record<string, Material>>({})
   const sourceIds = item.sourceRefs.filter((source) => !source.sourceDeleted).map((source) => source.materialId).join(',')
+  const header = useRef<HTMLElement>(null)
+  const opened = useRef(false)
+  // 확인 창을 거쳐 닫으면 브라우저가 돌려줄 곳을 잃으니 자료에서 찾기 버튼으로 돌려놓는다
+  useEffect(() => {
+    if (picker) { opened.current = true; return }
+    if (!opened.current) return
+    opened.current = false
+    if (document.activeElement === document.body) header.current?.querySelector('button')?.focus()
+  }, [picker])
 
   if (openRequest !== seenRequest) {
     setSeenRequest(openRequest)
@@ -60,7 +69,7 @@ export default function OutlineEvidence(props: OutlineEvidenceProps & { sourceVi
   }
 
   return <section className={styles.section}>
-    <header className={styles.header}>
+    <header className={styles.header} ref={header}>
       <h3>연결된 자료 {item.sourceRefs.length}</h3>
       <Button variant="text" onClick={() => setPicker({ version: outline.version, original: selectableIds(item) })} disabled={disabled}>자료에서 찾기</Button>
     </header>

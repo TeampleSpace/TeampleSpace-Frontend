@@ -83,9 +83,9 @@ function ManageMenu({ material, onManage }: {
 }) {
   const reasonId = useId()
   return <Menu label="자료 관리">{(close) => <>
-    <Button variant="text" role="menuitem" onClick={() => { close(); onManage('rename') }}>이름 변경</Button>
+    <Button variant="text" role="menuitem" onClick={() => { close(true); onManage('rename') }}>이름 변경</Button>
     <Button variant="text" role="menuitem" className={styles.dangerText} aria-describedby={material.canDelete ? undefined : reasonId}
-      disabled={!material.canDelete} onClick={() => { close(); onManage('delete') }}>삭제</Button>
+      disabled={!material.canDelete} onClick={() => { close(true); onManage('delete') }}>삭제</Button>
     {!material.canDelete && <p id={reasonId}>소유자와 자료를 추가한 사람만 삭제할 수 있어요</p>}
   </>}</Menu>
 }
