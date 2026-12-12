@@ -1,0 +1,27 @@
+/* 편집 영역 아래의 발표 대본. 외곽 카드 없이 위쪽 구분선으로 나눈다 */
+.panel { display: flex; flex-direction: column; gap: var(--space-12); padding-top: var(--space-16); border-top: 1px solid var(--color-border); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); min-height: 40px; }
+.title { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+.title h3 { font: var(--text-label); color: var(--color-ink); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.meta { font: var(--text-meta); color: var(--color-tertiary); }
+.stale { font: var(--text-meta); color: var(--color-accent); }
+.badge { display: inline-flex; align-items: center; height: 22px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-accent-soft); color: var(--color-accent); font: 500 12px/18px var(--font-body); white-space: nowrap; }
+
+.body { display: flex; flex-direction: column; gap: var(--space-12); }
+.body[hidden] { display: none; }
+.body h4 { font: var(--text-meta); color: var(--color-secondary); }
+.hint { font: var(--text-body); color: var(--color-secondary); }
+.staleNote { font: var(--text-meta); color: var(--color-accent); }
+.error { font: var(--text-meta); color: var(--color-danger); }
+.transition { font: var(--text-body); color: var(--color-ink); }
+.running { display: flex; flex-direction: column; gap: var(--space-8); }
+.running > p { font: var(--text-body); font-weight: 600; color: var(--color-ink); }
+
+/* 누를 수 없는 키워드 목록. 넘치면 줄을 바꾼다 */
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.chips li { display: flex; align-items: center; min-height: 32px; padding: 0 var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); font: var(--text-nav); color: var(--color-ink); overflow-wrap: anywhere; }
+
+@media (max-width: 800px) {
+  .head { flex-direction: column; align-items: flex-start; }
+}
