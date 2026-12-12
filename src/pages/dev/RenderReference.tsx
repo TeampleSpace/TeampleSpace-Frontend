@@ -16,7 +16,7 @@ function loadExample(): Presentation | undefined {
       ...slide,
       elements: slide.elements.map((element) =>
         element.type === 'image' && element.content.fileObjectId === exampleImageFileId
-          ? { ...element, content: { ...element.content, assetUrl: exampleImage } }
+          ? { ...element, content: { ...element.content, url: exampleImage } }
           : element,
       ),
     })),

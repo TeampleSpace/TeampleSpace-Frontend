@@ -107,13 +107,18 @@ export function createMockServer(
     }
   }
 
-  // 읽기 응답에는 이미지의 임시 주소를 붙인다
+  // 개발 화면에서는 서버 대신 가진 그림 주소로 바꿔 읽게 한다
   function withAsset(element: Element): Element {
     if (element.type !== 'image') return element
-    const assetUrl = options.assetUrls?.[element.content.fileObjectId]
-    return assetUrl
-      ? { ...element, content: { ...element.content, assetUrl } }
-      : element
+    const url = options.assetUrls?.[element.content.fileObjectId]
+    return url ? { ...element, content: { ...element.content, url } } : element
+  }
+
+  // 이미지의 받기 주소와 근거 자료는 서버가 정한다
+  function imageOf(element: Element, materialId: string | null = null): Element {
+    if (element.type !== 'image') return element
+    const url = `/v1/projects/${doc.projectId}/images/${element.content.fileObjectId}`
+    return { ...element, content: { ...element.content, url, materialId } }
   }
 
   function emit(
@@ -265,8 +270,7 @@ export function createMockServer(
         let saved = element
         if (next?.success) {
           saved = next.data
-          // 임시 주소는 저장하지 않는다
-          if (saved.type === 'image') delete saved.content.assetUrl
+          if (saved.type === 'image' && element.type === 'image') saved = imageOf(saved, element.content.materialId ?? null)
           slide.elements[index] = saved
           slide.version += 1
           doc.version += 1
@@ -342,9 +346,10 @@ export function createMockServer(
       return Promise.resolve(json(200, { clientMutationId: body.clientMutationId, ...change, eventId: String(events.length) }))
     }
     const parsed = elementSchema.safeParse({ ...body.element, slideId, version: 1, sourceRefs: [] })
-    if (!parsed.success || body.element.type === 'image') {
+    if (!parsed.success) {
       return Promise.resolve(json(statusOf('VALIDATION_FAILED'), errorBody('VALIDATION_FAILED', '입력을 확인해 주세요.', { fieldErrors: [] })))
     }
+    parsed.data = imageOf(parsed.data)
     slide.elements.push(parsed.data)
     slide.elementIds.push(parsed.data.id)
     slide.version += 1
