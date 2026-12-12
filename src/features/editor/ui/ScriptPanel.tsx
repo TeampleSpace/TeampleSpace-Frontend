@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { ApiError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
+import { errorMessage } from '../../../shared/ui/errorMessage.ts'
 import { JobProgress } from '../../../entities/material/JobProgress.tsx'
 import { formatWhen } from '../../../entities/material/model.ts'
 import type { Slide } from '../../../entities/presentation/schema.ts'
@@ -31,7 +32,7 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
   // 한도 초과는 앱 껍데기의 한도 안내가 알리므로 실패 칸을 띄우지 않는다
   const limited = createError instanceof ApiError && !!createError.usageLimit
   const failed = !running && (createError !== undefined && !limited || job?.status === 'failed')
-  const detail = createError instanceof ApiError ? createError.message
+  const detail = createError instanceof ApiError ? errorMessage(createError)
     : createError === undefined && job?.status === 'failed' ? job.error?.message : undefined
   const entry = script?.slides.find((item) => item.slideId === slide.id)
   const staleCount = generated ? script.slides.filter((item) => item.stale).length : 0
@@ -104,7 +105,8 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
             {!generated ? (
               !running && !failed && <p className={styles.hint}>슬라이드마다 말할 키워드와 다음 장으로 넘어가는 멘트를 만들어요</p>
             ) : !entry || (entry.keywords.length === 0 && entry.stale) ? (
-              <p className={styles.hint}>대본을 만든 뒤에 추가한 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요</p>
+              // 서버는 나중에 추가한 슬라이드와 만들 때 비어 있다가 글이 생긴 슬라이드를 같은 값으로 준다
+              <p className={styles.hint}>대본을 만든 뒤에 추가했거나 글이 생긴 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요</p>
             ) : entry.keywords.length === 0 ? (
               <p className={styles.hint}>슬라이드에 내용이 없어 키워드를 만들지 않았어요</p>
             ) : (
