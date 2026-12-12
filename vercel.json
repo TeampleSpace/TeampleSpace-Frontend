@@ -1,9 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.teamplespace.com" }],
+      "destination": "https://teamplespace.com/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/v1/:path*",
-      "destination": "https://teamplespace-api.duckdns.org/v1/:path*"
+      "destination": "https://api.teamplespace.com/v1/:path*"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
