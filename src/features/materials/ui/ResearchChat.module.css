@@ -37,3 +37,10 @@
 .added p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--color-ink); }
 .badge { height: 22px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-accent-soft); color: var(--color-accent); font: 500 12px/18px var(--font-body); white-space: nowrap; }
 .fold { padding-top: var(--space-12); border-top: 1px solid var(--color-border); }
+
+/* 찾은 웹 이미지. 본문 아래, 출처 위에 가로로 놓고 넘치면 줄을 바꾼다 */
+.images { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.images a { display: grid; gap: 4px; width: 160px; text-decoration: none; }
+.images img, .imageBroken { width: 160px; height: 106px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-subtle); object-fit: cover; }
+.imageBroken { display: grid; place-items: center; color: var(--color-tertiary); font: var(--text-caption); text-align: center; }
+.imageSite { overflow: hidden; color: var(--color-secondary); font: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
