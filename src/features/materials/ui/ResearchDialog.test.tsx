@@ -108,7 +108,8 @@ test('진행 중인 창을 닫아도 조사 취소를 보내지 않는다', asyn
   fireEvent.click(await screen.findByRole('button', { name: '창 닫기' }))
   expect(props.onClose).toHaveBeenCalledOnce()
   expect(cancel).not.toHaveBeenCalled()
-  expect(props.onDirtyChange).toHaveBeenLastCalledWith(false)
+  // 작업을 받은 뒤 작성 중 상태를 끄는 효과는 렌더 뒤에 돌아 기다린다. 실제 화면은 닫힐 때 부모와 정리 효과가 끈다
+  await vi.waitFor(() => expect(props.onDirtyChange).toHaveBeenLastCalledWith(false))
 })
 
 test('자동 반영된 자료 수정 결과를 다시 열면 반영한 자료를 연다', async () => {
