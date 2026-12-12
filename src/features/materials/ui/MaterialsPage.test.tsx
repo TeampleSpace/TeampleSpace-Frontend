@@ -220,15 +220,15 @@ test('분석 취소 응답을 잃어도 작업을 조회해 취소를 확인하�
   expect(mock.jobs()).toHaveLength(2)
 })
 
-test('다른 팀원의 분석 취소 거절은 자료와 미저장 메모를 가리지 않는다', async () => {
+test('취소할 수 없는 다른 팀원에게는 분석 취소를 보이지 않고 진행 상태만 보인다', async () => {
   mock.faults.holdAnalysis = true
   mock.seed('file', '소유자의 보고서.pdf', { status: 'processing' })
   actor = member
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: '분석 취소' }))
-  expect(await screen.findByText('이 작업을 할 권한이 없습니다')).toBeTruthy()
+  expect(await screen.findByText(/^(분석 대기 중|PDF 본문을 추출하고 있어요\.)$/)).toBeTruthy()
   expect(screen.getByRole('heading', { name: '소유자의 보고서.pdf' })).toBeTruthy()
-  expect(mock.jobs()[0].status).toBe('running')
+  expect(screen.queryByRole('button', { name: '분석 취소' })).toBeNull()
+  expect(mock.jobs()[0].status).not.toBe('canceled')
 })
 
 test('이름 변경이 충돌하면 입력을 남기고 최신 정보를 확인한 뒤 다시 저장한다', async () => {
