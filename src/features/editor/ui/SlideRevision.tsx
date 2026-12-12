@@ -164,6 +164,8 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
 
   // 적용 전에 슬라이드가 바뀌어 제안이 맞지 않는다
   const stale = error instanceof ApiError && error.code === 'VERSION_CONFLICT'
+  // 같은 슬라이드에 나나 다른 팀원의 수정 요청이 아직 처리 중이다
+  const inProgress = error instanceof ApiError && error.code === 'REQUEST_IN_PROGRESS'
 
   return (
     <>
@@ -232,6 +234,8 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
         {phase === 'failed' && failure && <p role="alert">{failure}</p>}
         {stale ? (
           <p role="alert">제안을 만든 뒤 슬라이드가 바뀌었어요. 다시 요청해 주세요.</p>
+        ) : inProgress ? (
+          <p role="alert">이 슬라이드에서 AI 수정이 진행 중이에요. 끝난 뒤 다시 시도해 주세요.</p>
         ) : (
           <RequestError error={error} />
         )}
