@@ -36,3 +36,34 @@ test('마크다운을 서식이 적용된 모습으로 보여 주고 서식 도�
   await waitFor(() => expect(body.getAttribute('contenteditable')).toBe('false'))
   expect(screen.getByRole('button', { name: '굵게' })).toHaveProperty('disabled', true)
 })
+
+test('표를 넣고 행과 열을 고친 뒤 표를 지운다', async () => {
+  const onChange = vi.fn()
+  render(<MarkdownEditor id="memo" value="" onChange={onChange} page />)
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  fireEvent.focus(body)
+  const rows = () => body.querySelectorAll('tr').length
+  const columns = () => body.querySelector('tr')?.children.length
+
+  // 표 편집 도구는 커서가 표 안에 있을 때만 보인다
+  expect(screen.queryByRole('button', { name: '행 추가' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '표' }))
+  await waitFor(() => expect([rows(), columns()]).toEqual([3, 3]))
+  expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('| --- | --- | --- |'))
+  // 표 안에는 표를 또 넣지 않는다
+  expect(screen.getByRole('button', { name: '표' })).toHaveProperty('disabled', true)
+
+  fireEvent.click(screen.getByRole('button', { name: '행 추가' }))
+  await waitFor(() => expect(rows()).toBe(4))
+  fireEvent.click(screen.getByRole('button', { name: '열 추가' }))
+  await waitFor(() => expect(columns()).toBe(4))
+  fireEvent.click(screen.getByRole('button', { name: '행 삭제' }))
+  await waitFor(() => expect(rows()).toBe(3))
+  fireEvent.click(screen.getByRole('button', { name: '열 삭제' }))
+  await waitFor(() => expect(columns()).toBe(3))
+
+  fireEvent.click(screen.getByRole('button', { name: '표 삭제' }))
+  await waitFor(() => expect(body.querySelector('table')).toBeNull())
+  expect(onChange).toHaveBeenLastCalledWith(expect.not.stringContaining('|'))
+  expect(screen.queryByRole('button', { name: '행 추가' })).toBeNull()
+})
