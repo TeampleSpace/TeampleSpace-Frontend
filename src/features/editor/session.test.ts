@@ -3,6 +3,7 @@ import { elementSaveResultSchema } from '../../entities/presentation/schema.ts'
 import { exampleSnapshot } from '../../mocks/example.ts'
 import { createApiClient } from '../../shared/api/client.ts'
 import { createMockServer } from '../../mocks/server.ts'
+import { subscribeProjectEvents } from '../presence/projectEvents.ts'
 import { createEditorSession, elementLimit, tooManyElements } from './session.ts'
 import type { EditorSession } from './session.ts'
 
@@ -375,6 +376,41 @@ test('저장 실패 뒤 같은 요소를 다시 고치면 남은 요청을 같�
   expect(patchOf(patches()[2]).patch).toEqual(text('다시 고친 입력'))
   expect(serverText()).toBe('다시 고친 입력')
   expect(statusOf(a)).toBe('saved')
+})
+
+test('편집 세션이 연 이벤트 연결을 접속자 표시와 메모가 같이 쓰고 끝나면 공용 연결로 돌려준다', async () => {
+  const { open, calls, server, saveDirectly } = setup()
+  const shared = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('중단', 'AbortError')))))
+  vi.stubGlobal('fetch', shared)
+  try {
+    const a = open('user-a')
+    const listener = { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() }
+    const unsubscribe = subscribeProjectEvents(projectId, listener)
+    await tick()
+    expect(shared).not.toHaveBeenCalled()
+    expect(calls.filter((call) => call.path.endsWith('/events'))).toHaveLength(1)
+    expect(listener.onOpen).toHaveBeenCalledOnce()
+    listener.onOpen.mockClear()
+
+    await saveDirectly('user-b', 'B의 저장')
+    await tick()
+    expect(listener.onMessage).toHaveBeenCalledWith(expect.objectContaining({ event: 'element.updated' }))
+
+    expect(listener.onClose).not.toHaveBeenCalled()
+    server.closeStreams()
+    await tick()
+    expect(listener.onClose).toHaveBeenCalledOnce()
+    await tick(1000)
+    expect(listener.onOpen).toHaveBeenCalled()
+
+    a.stop()
+    expect(shared).toHaveBeenCalledOnce()
+    unsubscribe()
+    await tick()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 test('다른 사람이 먼저 저장했으면 덮어쓰지 않고 두 내용을 함께 남긴다', async () => {

@@ -20,10 +20,11 @@ import type { ApiClient } from '../../shared/api/client.ts'
 import { eventEnvelopeSchema } from '../../shared/api/contract.ts'
 import { emptySchema } from '../../entities/session/model.ts'
 import { StreamRejectedError, openEventStream } from './sse.ts'
+import { lendProjectEvents } from '../presence/projectEvents.ts'
+import type { SseMessage } from './sse.ts'
 
 export const elementLimit = 200
 export const tooManyElements = '슬라이드에 요소가 너무 많아요. 요소를 지운 뒤 다시 시도해 주세요'
-import type { SseMessage } from './sse.ts'
 
 // 편집 세션. 서버 확인본과 아직 보내지 못한 로컬 입력을 따로 들고
 // 저장 큐, 이력 묶음, 실시간 이벤트 반영을 한곳에서 처리한다
@@ -138,6 +139,8 @@ export function createEditorSession(options: {
   let reconnectTimer: Timer | undefined
   let reconnectAttempt = 0
   let running = false
+  // 접속자 표시와 메모가 이 연결을 같이 쓴다. 탭마다 이벤트 연결을 하나만 연다
+  let shared: ReturnType<typeof lendProjectEvents> | undefined
   let snapshotting: Promise<void> | undefined
   let rejected: SessionState['rejected']
   let loaded = false
@@ -1044,8 +1047,12 @@ export function createEditorSession(options: {
           log('연결됨')
           publish()
           resumePending()
+          shared?.open()
         },
-        onMessage: handleMessage,
+        onMessage: (message) => {
+          handleMessage(message)
+          shared?.message(message)
+        },
       })
       ended = true
     } catch (error) {
@@ -1059,6 +1066,7 @@ export function createEditorSession(options: {
         running = false
         log(error.message)
         publish()
+        shared?.close()
         return
       }
     }
@@ -1075,6 +1083,7 @@ export function createEditorSession(options: {
     cursors = []
     log('연결 끊김')
     publish()
+    shared?.close()
     const delay = resyncNow ? 0 : Math.min(1000 * 2 ** reconnectAttempt, 10000)
     resyncNow = false
     reconnectAttempt += 1
@@ -1106,6 +1115,7 @@ export function createEditorSession(options: {
   function start() {
     if (running) return
     running = true
+    shared = lendProjectEvents(projectId)
     globalThis.addEventListener?.('pagehide', leavePointer)
     connection = 'connecting'
     void connect()
@@ -1170,6 +1180,8 @@ export function createEditorSession(options: {
     running = false
     stream?.abort()
     stream = undefined
+    shared?.release()
+    shared = undefined
     clearTimeout(reconnectTimer)
     for (const entry of entries.values()) {
       clearTimeout(entry.saveTimer)

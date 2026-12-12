@@ -12,11 +12,16 @@ export type ProjectListener = {
 
 const retryDelaysMs = [1000, 3000, 10000]
 
-type Channel = { listeners: Set<ProjectListener>; controller: AbortController; closing?: ReturnType<typeof setTimeout> }
+// 편집 세션이 연결을 빌려주는 동안에는 자기 연결을 열지 않는다
+type Channel = { listeners: Set<ProjectListener>; controller?: AbortController; closing?: ReturnType<typeof setTimeout>; lender?: object }
 const channels = new Map<string, Channel>()
 
-async function run(projectId: string, channel: Channel) {
-  const { signal } = channel.controller
+function own(projectId: string, channel: Channel) {
+  channel.controller = new AbortController()
+  void run(projectId, channel, channel.controller.signal)
+}
+
+async function run(projectId: string, channel: Channel, signal: AbortSignal) {
   for (let attempt = 0; !signal.aborted; attempt += 1) {
     try {
       await openEventStream({
@@ -46,21 +51,47 @@ async function run(projectId: string, channel: Channel) {
 
 export function subscribeProjectEvents(projectId: string, listener: ProjectListener) {
   const existing = channels.get(projectId)
-  const opened = existing ?? { listeners: new Set(), controller: new AbortController() }
+  const opened: Channel = existing ?? { listeners: new Set() }
   // 바로 다시 붙으면 끊지 않고 이어 쓴다
   clearTimeout(opened.closing)
   opened.listeners.add(listener)
   if (!existing) {
     channels.set(projectId, opened)
-    void run(projectId, opened)
+    own(projectId, opened)
   }
   return () => {
     opened.listeners.delete(listener)
     if (opened.listeners.size > 0) return
     opened.closing = setTimeout(() => {
       if (opened.listeners.size > 0) return
-      opened.controller.abort()
-      if (channels.get(projectId) === opened) channels.delete(projectId)
+      opened.controller?.abort()
+      opened.controller = undefined
+      if (!opened.lender && channels.get(projectId) === opened) channels.delete(projectId)
     }, 0)
+  }
+}
+
+// 편집 세션이 같은 프로젝트에 연 연결을 같이 쓴다. 빌려준 동안 받은 연결됨, 신호, 끊김을 듣는 쪽에 그대로 전한다
+export function lendProjectEvents(projectId: string) {
+  const channel: Channel = channels.get(projectId) ?? { listeners: new Set() }
+  channels.set(projectId, channel)
+  const lender = {}
+  channel.lender = lender
+  channel.controller?.abort()
+  channel.controller = undefined
+  const each = (call: (listener: ProjectListener) => void) => {
+    if (channel.lender === lender) for (const listener of channel.listeners) call(listener)
+  }
+  return {
+    open: () => each((listener) => listener.onOpen?.()),
+    message: (message: SseMessage) => each((listener) => listener.onMessage?.(message)),
+    close: () => each((listener) => listener.onClose?.()),
+    // 돌려받으면 듣는 쪽이 남아 있을 때만 자기 연결을 다시 연다
+    release: () => {
+      if (channel.lender !== lender) return
+      channel.lender = undefined
+      if (channel.listeners.size > 0) own(projectId, channel)
+      else if (channels.get(projectId) === channel) channels.delete(projectId)
+    },
   }
 }
