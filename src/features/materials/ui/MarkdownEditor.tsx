@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import type { ChainedCommands, Editor } from '@tiptap/react'
+import { isInTable, selectedRect } from '@tiptap/pm/tables'
 import { memoExtensions } from '../memoExtensions.ts'
 import type { CaretUser } from '../memoExtensions.ts'
 import type { Awareness } from 'y-protocols/awareness'
@@ -28,15 +29,13 @@ const tools: Tool[] = [
   { label: '코드', group: 3, active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
 ]
 
-type TableAt = { header: boolean; rows: number; columns: number }
+type TableAt = { header: boolean; rowsLeft: number; columnsLeft: number }
 
-// 커서가 든 표의 크기와 머리글 행 여부. 표 밖이면 비어 있다
+// 커서나 여러 칸 선택이 걸친 범위에 머리글 행이 드는지와 선택한 행과 열을 지우면 남는 수. 표 밖이면 비어 있다
 function tableAt(editor: Editor): TableAt | undefined {
-  const { $from } = editor.state.selection
-  for (let depth = $from.depth; depth > 0; depth--) {
-    const table = $from.node(depth)
-    if (table.type.name === 'table') return { header: $from.index(depth) === 0, rows: table.childCount, columns: table.firstChild?.childCount ?? 0 }
-  }
+  if (!isInTable(editor.state)) return
+  const { top, bottom, left, right, map } = selectedRect(editor.state)
+  return { header: top === 0, rowsLeft: map.height - (bottom - top), columnsLeft: map.width - (right - left) }
 }
 
 // 표 편집 메뉴는 버튼 왼쪽에 맞춘다. 도구 줄의 오른쪽 안쪽 여백을 넘으면 그 끝에 맞춘다
@@ -54,7 +53,7 @@ function fitMenu(menu: HTMLElement) {
 }
 
 // 표 편집 메뉴. 고르면 메뉴를 닫고 편집 영역의 원래 칸으로 돌아가 실행한다
-// 첫 행은 마크다운 표의 머리글이라 지우거나 위에 행을 넣지 않는다
+// 첫 행은 마크다운 표의 머리글이라 지우거나 위에 행을 넣지 않는다. 본문 행과 열은 하나 이상 남긴다
 function TableMenu({ editor, table, close }: { editor: Editor; table: TableAt; close: () => void }) {
   const noteId = useId()
   const item = (label: string, command: (chain: ChainedCommands) => ChainedCommands, blocked = false, header = false, className?: string) =>
@@ -66,8 +65,8 @@ function TableMenu({ editor, table, close }: { editor: Editor; table: TableAt; c
     {item('왼쪽에 열 추가', (c) => c.addColumnBefore())}
     {item('오른쪽에 열 추가', (c) => c.addColumnAfter())}
     <hr />
-    {item('행 삭제', (c) => c.deleteRow(), table.header || table.rows <= 2, true)}
-    {item('열 삭제', (c) => c.deleteColumn(), table.columns <= 1)}
+    {item('행 삭제', (c) => c.deleteRow(), table.header || table.rowsLeft < 2, true)}
+    {item('열 삭제', (c) => c.deleteColumn(), table.columnsLeft < 1)}
     <hr />
     {item('표 삭제', (c) => c.deleteTable(), false, false, styles.dangerText)}
     {table.header && <p id={noteId}>첫 행은 표의 머리글이라 지우거나 위에 행을 넣을 수 없어요</p>}
