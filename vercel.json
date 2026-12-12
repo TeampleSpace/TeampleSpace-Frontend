@@ -2,8 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "routes": [
     {
+      "src": "/(.*)",
+      "has": [{ "type": "host", "value": "www.teamplespace.com" }],
+      "status": 308,
+      "headers": { "Location": "https://teamplespace.com/$1" }
+    },
+    {
       "src": "/v1/(.*)",
-      "dest": "https://teamplespace-api.duckdns.org/v1/$1",
+      "dest": "https://api.teamplespace.com/v1/$1",
       "headers": { "x-vercel-enable-rewrite-caching": "0" },
       "transforms": [
         {
