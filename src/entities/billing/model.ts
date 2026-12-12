@@ -5,7 +5,7 @@ import { z } from 'zod'
 const limit = z.number().int().min(0).nullable()
 const dateText = z.string().refine((value) => !Number.isNaN(Date.parse(value)))
 export const billingPlansSchema = z.object({
-  planVersion: z.string().min(1), currency: z.literal('KRW'), checkoutEnabled: z.boolean(), testMode: z.boolean(),
+  planVersion: z.string().min(1), termsVersion: z.string().min(1), currency: z.literal('KRW'), checkoutEnabled: z.boolean(), testMode: z.boolean(),
   plans: z.array(z.object({
     planKey: z.string().min(1), amountMinor: z.number().int().min(0), interval: z.literal('month'), limits: z.record(z.string(), limit),
   })).min(1),
@@ -17,9 +17,33 @@ export const subscriptionSchema = z.object({
   // 날짜로 읽을 수 없는 값은 받지 않는다. 그리는 중에 날짜 포맷이 오류를 던지기 때문이다
   currentPeriod: z.object({ start: dateText, end: dateText }),
   cancelAtPeriodEnd: z.boolean(), testMode: z.boolean(),
+  // 다음 결제 시각. 재시도 중이면 다음 재시도 시각이다
+  nextChargeAt: dateText.nullable(),
+  // 카드사 앱에서 자동결제를 해지하면 구독 중이어도 null이다
+  paymentMethod: z.object({ cardCompany: z.string(), last4: z.string() }).nullable(),
+  retry: z.object({ attempt: z.number().int(), maxAttempts: z.number().int(), nextAttemptAt: dateText }).nullable(),
+  pendingPlan: z.object({ planKey: z.string(), effectiveAt: dateText }).nullable(),
+  lastEnded: z.object({ reason: z.string(), at: dateText }).nullable(),
   usage: z.record(z.string(), z.object({ used: z.number().int().min(0), limit })),
 })
 export type Subscription = z.infer<typeof subscriptionSchema>
+
+// 결제 한 건. 실패하면 failure.code로 이유를 가른다
+export const checkoutSchema = z.object({
+  id: z.string().min(1), kind: z.string(), status: z.enum(['pending', 'processing', 'succeeded', 'failed', 'expired']),
+  planKey: z.string(), planVersion: z.string(), amountMinor: z.number().int().min(0), currency: z.literal('KRW'),
+  orderName: z.string(), expiresAt: dateText,
+  failure: z.object({ code: z.string(), message: z.string(), retryable: z.boolean() }).nullable(),
+})
+export type Checkout = z.infer<typeof checkoutSchema>
+// authUrl이 있으면 로컬 대역의 카드 등록 화면이다
+export const checkoutStartSchema = z.object({
+  checkout: checkoutSchema,
+  toss: z.object({ clientKey: z.string().min(1), customerKey: z.string().min(1), authUrl: z.string().nullable() }),
+})
+export type CheckoutStart = z.infer<typeof checkoutStartSchema>
+export const checkoutStatusSchema = z.object({ checkout: checkoutSchema, subscription: subscriptionSchema.nullable() })
+export type CheckoutStatus = z.infer<typeof checkoutStatusSchema>
 
 // 화면에 그리는 한도와 순서. 여기에 없는 이름은 그리지 않는다
 export const metrics = [

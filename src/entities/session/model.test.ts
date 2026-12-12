@@ -12,14 +12,18 @@ test('로그인 복귀는 허용한 내부 화면만 사용한다', () => {
 
 afterEach(() => vi.unstubAllEnvs())
 
-test('운영 빌드에서는 요금 안내 주소만 로그인 복귀 주소로 받는다', () => {
+test('운영 빌드에서는 요금 안내와 결제 화면만 로그인 복귀 주소로 받고 결제 화면은 쿼리를 유지한다', () => {
   vi.stubEnv('DEV', false)
   expect(safeReturnTo('/account/subscription')).toBe('/account/subscription')
-  expect(safeReturnTo('/account/subscription/')).toBe('/account/subscription')
-  for (const value of ['/account/subscription/manage', '/account/subscription/preview/complete', '/account/subscription/preview/interrupted', '/billing/return']) {
+  expect(safeReturnTo('/account/subscription/?from=mail')).toBe('/account/subscription')
+  expect(safeReturnTo('/account/subscription/checkout?plan=basic')).toBe('/account/subscription/checkout?plan=basic')
+  expect(safeReturnTo('/billing/return/?checkoutId=c1&authKey=a1#top')).toBe('/billing/return?checkoutId=c1&authKey=a1')
+  for (const value of ['/account/subscription/manage', '/account/subscription/preview/complete', '/account/subscription/preview/interrupted', '/billing/returns']) {
     expect(safeReturnTo(value)).toBe('/')
   }
+  // 서버는 결제 화면 주소를 받지 않으니 계정으로 보내고 이 탭에 기억한 주소로 옮긴다
   expect(oauthUrl('kakao', 'login', '/account/subscription')).toBe('/v1/auth/oauth/kakao/authorize?purpose=login&returnTo=%2Faccount')
+  expect(oauthUrl('kakao', 'login', '/billing/return?checkoutId=c1')).toBe('/v1/auth/oauth/kakao/authorize?purpose=login&returnTo=%2Faccount')
 })
 
 test('소셜 로그인도 검증한 복귀 경로만 서버에 전달한다', () => {

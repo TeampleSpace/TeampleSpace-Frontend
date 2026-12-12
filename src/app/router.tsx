@@ -38,11 +38,13 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : []
 
-// 요금 안내 화면은 운영 빌드에도 열고 예시 상태 화면은 개발 서버에만 둔다
-const subscriptionRoute: RouteObject = {
-  path: 'account/subscription',
-  lazy: async () => ({ Component: (await import('../features/billing/ui/BillingPage.tsx')).SubscriptionPage }),
-}
+// 요금 안내와 결제 화면은 운영 빌드에도 열고 예시 상태 화면은 개발 서버에만 둔다
+// 결제 설정이 꺼져 있으면 결제 확인은 요금 안내로 돌려보낸다
+const subscriptionRoutes: RouteObject[] = [
+  { path: 'account/subscription', lazy: async () => ({ Component: (await import('../features/billing/ui/BillingPage.tsx')).SubscriptionPage }) },
+  { path: 'account/subscription/checkout', lazy: async () => ({ Component: (await import('../features/billing/ui/CheckoutPage.tsx')).CheckoutPage }) },
+  { path: 'billing/return', lazy: async () => ({ Component: (await import('../features/billing/ui/BillingReturn.tsx')).BillingReturnPage }) },
+]
 
 const billingPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
   {
@@ -56,10 +58,6 @@ const billingPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
   {
     path: 'account/subscription/preview/interrupted',
     lazy: async () => ({ Component: (await import('../features/billing/ui/BillingPage.tsx')).BillingInterruptedPreviewPage }),
-  },
-  {
-    path: 'billing/return',
-    lazy: async () => ({ Component: (await import('../features/billing/ui/BillingPage.tsx')).BillingReturnPage }),
   },
 ] : []
 
@@ -79,7 +77,7 @@ export const router = createBrowserRouter([
         { element: <RequireSession />, children: [{ element: <AppShell />, children: [
           { index: true, element: <ProjectHome /> },
           { path: 'account', element: <Account /> },
-          subscriptionRoute,
+          ...subscriptionRoutes,
           ...billingPreviewRoutes,
           { path: 'projects/:projectId', element: <ProjectPage /> },
           { path: 'projects/:projectId/settings', element: <ProjectPage /> },

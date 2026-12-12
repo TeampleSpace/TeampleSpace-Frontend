@@ -36,7 +36,7 @@ export function safeReturnTo(value: string | null | undefined): string {
   try {
     const url = new URL(value, 'https://teamplespace.invalid')
     if (url.origin !== 'https://teamplespace.invalid') return '/'
-    const preview = billingPreviewPath(url.pathname)
+    const preview = billingPreviewPath(url.pathname + url.search)
     if (preview) return preview
     if (!/^\/(?:$|projects(?:\/|$)|invite\/|account$)/.test(url.pathname)) return '/'
     return url.pathname + url.search + url.hash
