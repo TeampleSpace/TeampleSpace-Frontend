@@ -6,7 +6,7 @@ import type { Script } from '../../../entities/presentation/script.ts'
 import { scriptApi } from '../../../entities/presentation/script.ts'
 import { exampleSnapshot } from '../../../mocks/example.ts'
 import { createMockServer } from '../../../mocks/server.ts'
-import { createApiClient, TransportError, usageLimitEvent } from '../../../shared/api/client.ts'
+import { ApiError, createApiClient, TransportError, usageLimitEvent } from '../../../shared/api/client.ts'
 import { createEditorSession } from '../session.ts'
 import type { EditorSession } from '../session.ts'
 import { SlideEditor } from './SlideEditor.tsx'
@@ -170,6 +170,18 @@ test('만들기가 한도 초과로 거절되면 한도 안내에 맡기고 실�
   window.removeEventListener(usageLimitEvent, notified)
   expect(state.keys).toHaveLength(1)
   expect(screen.queryByRole('alert')).toBeNull()
+  expect(panel().getByText('팀 과제')).toBeTruthy()
+})
+
+test('만들기가 요청 제한에 걸리면 남은 시간을 알리고 이전 대본을 둔다', async () => {
+  setup({ script: made() })
+  vi.spyOn(scriptApi, 'create').mockRejectedValueOnce(new ApiError(429,
+    { error: { code: 'RATE_LIMITED', message: '잠시 후 다시 시도해 주세요.', retryable: true }, requestId: 'req' }, 600))
+  fireEvent.click(await (await ready()).findByRole('button', { name: '대본 다시 만들기' }))
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('발표 대본을 만들지 못했어요. 이전 대본은 그대로 있어요')
+  expect(alert.textContent).toContain('요청이 많습니다. 약 10분 뒤 다시 시도해 주세요')
   expect(panel().getByText('팀 과제')).toBeTruthy()
 })
 
