@@ -60,6 +60,9 @@ export function MaterialDialogs({ material, view, onClose, onChanged, onDeleted,
     description={`${material.title} 자료가 목록에서 사라져요`}
     footer={<><Button variant="danger" loading={busy} disabled={!material.canDelete} onClick={remove}>삭제</Button><Button variant="secondary" disabled={busy} onClick={close} data-autofocus>취소</Button></>}>
     <p className={styles.info}>슬라이드 내용은 남고, 연결된 자료는 삭제됨으로 표시돼요.</p>
+    {/* 지운 이미지 파일은 서버가 원본을 주지 않아 슬라이드에 넣은 이미지도 보이지 않는다 */}
+    {material.kind === 'file' && material.source.mimeType?.startsWith('image/') &&
+      <p className={styles.info}>이 이미지를 넣은 슬라이드에서는 이미지가 보이지 않게 돼요. 이미지 추가로 넣거나 복제한 이미지도 같아요.</p>}
     {(forbidden || !material.canDelete) && <p role="alert" className={styles.dangerText}>프로젝트 소유자와 이 자료를 추가한 사람만 삭제할 수 있어요</p>}
     {!forbidden && <RequestError error={error} action={refresh} />}
   </Modal>
