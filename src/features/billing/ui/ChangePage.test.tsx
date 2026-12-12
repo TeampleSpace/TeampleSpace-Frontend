@@ -126,7 +126,7 @@ test('하위 변경을 예약했으면 플랜 선택과 변경 화면에 예정�
   mount(pro, '/account/subscription/change?plan=basic')
   expect(await screen.findByText('지금은 프로 플랜이에요. 1월 12일부터 일반 플랜으로 바뀌도록 예약했어요')).toBeTruthy()
   const summary = within(screen.getByRole('region', { name: '변경 요약' }))
-  expect(summary.getByText('1월 12일부터 일반 플랜으로 바뀌도록 이미 예약했어요. 예약 취소는 구독 관리에서 할 수 있어요')).toBeTruthy()
+  expect(summary.getByText('1월 12일부터 일반 플랜으로 바뀌도록 이미 예약했어요. 구독 관리의 변경 취소로 되돌릴 수 있어요')).toBeTruthy()
   expect(summary.queryByRole('button', { name: '변경 예약' })).toBeNull()
   expect(down).not.toHaveBeenCalled()
 })

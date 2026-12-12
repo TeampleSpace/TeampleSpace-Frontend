@@ -212,7 +212,7 @@ function Change() {
             : <>
               {over && <p className={plansStyles.notice}>지금 프로젝트 {owned.used}개를 소유하고 있어요. {planTitle(target.planKey)}은 {ownedLimit}개까지라 바뀐 뒤에는 새 프로젝트를 만들 수 없어요. 기존 프로젝트는 그대로 쓸 수 있어요</p>}
               {problemLine}
-              {pending?.planKey === target.planKey ? <p className={plansStyles.notice}>{formatDay(pending.effectiveAt)}부터 {planTitle(target.planKey)}으로 바뀌도록 이미 예약했어요. 예약 취소는 구독 관리에서 할 수 있어요</p> : <>
+              {pending?.planKey === target.planKey ? <p className={plansStyles.notice}>{formatDay(pending.effectiveAt)}부터 {planTitle(target.planKey)}으로 바뀌도록 이미 예약했어요. 구독 관리의 변경 취소로 되돌릴 수 있어요</p> : <>
                 <p>오늘 결제되는 금액은 없어요</p>
                 <p className={base.note}>{ends}까지는 {currentName}을 그대로 쓰고 그날부터 {planTitle(target.planKey)}으로 바뀌어요</p>
                 <Button className={base.purchase} id="change-purchase" loading={busy} onClick={() => void schedule(target.planKey)}>변경 예약</Button>
