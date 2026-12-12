@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { StrictMode } from 'react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { RequireSession, SessionProvider } from './Session.tsx'
+import Onboarding from './Onboarding.tsx'
+import { api, authApi } from '../../../entities/session/api.ts'
+import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
+import type { User } from '../../../entities/session/model.ts'
+import { ApiError } from '../../../shared/api/client.ts'
+import capabilitiesBody from '../../../../contracts/examples/capabilities.json'
+
+const pending: User = { id: 'member', name: '', email: 'member@example.test', canEmailReauth: true,
+  consentVersions: {}, ownedProjectCount: 0, onboardingStatus: 'pending', version: 1, identities: [] }
+const documents = [
+  { type: 'terms', version: '2026-11', url: 'https://example.test/terms' },
+  { type: 'privacy', version: '2026-11', url: 'https://example.test/privacy' },
+]
+const capabilities = (legalDocuments: typeof documents) => authCapabilitiesSchema.parse({ ...capabilitiesBody, legalDocuments })
+
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+function mount() {
+  vi.spyOn(api, 'bootstrap').mockResolvedValue({ status: 'authenticated' } as Awaited<ReturnType<typeof api.bootstrap>>)
+  const me = vi.spyOn(authApi, 'me').mockResolvedValue(pending)
+  const router = createMemoryRouter([{ element: <SessionProvider />, children: [
+    { element: <RequireSession onboarding />, children: [{ path: '/onboarding', element: <Onboarding /> }] },
+  ] }], { initialEntries: ['/onboarding'] })
+  render(<StrictMode><RouterProvider router={router} /></StrictMode>)
+  return me
+}
+
+const name = () => screen.findByRole('textbox', { name: '이름' }) as Promise<HTMLInputElement>
+
+test('약관 준비 안내의 다시 확인은 화면을 내리지 않고 입력한 이름을 남긴다', async () => {
+  const config = vi.spyOn(authApi, 'capabilities').mockResolvedValue(capabilities([]))
+  mount()
+  fireEvent.change(await name(), { target: { value: '김팀플' } })
+  config.mockResolvedValue(capabilities(documents))
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  const terms = await screen.findByRole('checkbox', { name: '이용약관 동의 (필수)' })
+  await waitFor(() => expect(document.activeElement).toBe(terms))
+  expect((await name()).value).toBe('김팀플')
+  expect(screen.queryByText('로그인 상태를 확인하고 있어요')).toBeNull()
+})
+
+test('오류 뒤 최신 정보 확인은 이름과 같은 버전 문서의 동의를 남기고 오류 안내를 지운다', async () => {
+  vi.spyOn(authApi, 'capabilities').mockResolvedValue(capabilities(documents))
+  const me = mount()
+  fireEvent.change(await name(), { target: { value: '김팀플' } })
+  for (const label of ['이용약관 동의 (필수)', '개인정보 수집 및 이용 동의 (필수)']) fireEvent.click(screen.getByRole('checkbox', { name: label }))
+  vi.spyOn(authApi, 'update').mockRejectedValue(new ApiError(409, { error: { code: 'VERSION_CONFLICT', message: '다른 곳에서 바뀌었어요', retryable: false }, requestId: 'request' }))
+  fireEvent.click(screen.getByRole('button', { name: '동의 후 시작하기' }))
+  const retry = await screen.findByRole('button', { name: '최신 정보 확인' })
+  me.mockResolvedValue({ ...pending, version: 2 })
+  fireEvent.click(retry)
+  await waitFor(() => expect(screen.queryByRole('button', { name: '최신 정보 확인' })).toBeNull())
+  expect((await name()).value).toBe('김팀플')
+  const terms = screen.getByRole('checkbox', { name: '이용약관 동의 (필수)' }) as HTMLInputElement
+  expect(terms.checked).toBe(true)
+  expect(document.activeElement).toBe(terms)
+  expect((screen.getByRole('button', { name: '동의 후 시작하기' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('다시 확인이 실패하면 화면을 내리지 않고 온보딩 안에서 알린다', async () => {
+  const config = vi.spyOn(authApi, 'capabilities').mockResolvedValue(capabilities([]))
+  mount()
+  fireEvent.change(await name(), { target: { value: '김팀플' } })
+  config.mockRejectedValue(new ApiError(503, { error: { code: 'SERVICE_UNAVAILABLE', message: '잠시 뒤 다시 시도해 주세요', retryable: true }, requestId: 'request' }))
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  expect(await screen.findByRole('button', { name: '최신 정보 확인' })).toBeTruthy()
+  expect((await name()).value).toBe('김팀플')
+})
