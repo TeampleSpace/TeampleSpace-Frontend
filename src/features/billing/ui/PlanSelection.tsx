@@ -20,6 +20,11 @@ export function PlanSelection() {
   const usageSlot = useRef<HTMLDivElement>(null)
   const plansSlot = useRef<HTMLDivElement>(null)
   const testMode = plans.data?.testMode || subscription.data?.testMode
+  // 해지 예정이거나 결제를 다시 시도하는 동안에는 플랜을 바꾸지 못한다
+  // ponytail: 알림 줄의 구독 관리 버튼은 구독 관리 화면을 운영에 여는 이슈에서 붙인다
+  const mine = subscription.data
+  const blocked = mine?.cancelAtPeriodEnd ? `${formatDay(mine.currentPeriod.end)}에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요`
+    : mine?.status === 'past_due' ? '결제가 되지 않아 다시 시도하고 있어요. 결제 수단을 바꾼 뒤 플랜을 변경할 수 있어요' : undefined
   return <div className={base.page}>
     <header className={base.header}>
       <h1>플랜 선택</h1>
@@ -40,10 +45,12 @@ export function PlanSelection() {
     <div ref={plansSlot} tabIndex={-1} className={styles.slot}>
     {plans.loading ? <p role="status" className={styles.notice}>요금제를 불러오고 있어요</p>
       : plans.data ? <>
-        {!plans.data.checkoutEnabled && <p id={noticeId} className={styles.notice}>결제는 준비 중이에요. 지금은 요금제와 내 사용량만 볼 수 있어요</p>}
+        {!plans.data.checkoutEnabled ? <p id={noticeId} className={styles.notice}>결제는 준비 중이에요. 지금은 요금제와 내 사용량만 볼 수 있어요</p>
+          : blocked && <p id={noticeId} className={styles.notice}>{blocked}</p>}
         <ul className={styles.plans}>
-          {plans.data.plans.map((plan) => <PlanCard key={plan.planKey} plan={plan} current={plan.planKey === subscription.data?.planKey}
-            closed={!plans.data?.checkoutEnabled} reasonId={noticeId} />)}
+          {plans.data.plans.map((plan) => <PlanCard key={plan.planKey} plan={plan} mine={mine?.planKey}
+            mineAmount={plans.data?.plans.find((item) => item.planKey === mine?.planKey)?.amountMinor ?? 0}
+            closed={!plans.data?.checkoutEnabled || Boolean(blocked)} reasonId={noticeId} />)}
         </ul>
       </>
         : <div role="alert" className={`${styles.notice} ${styles.failed}`}>
@@ -99,9 +106,22 @@ function limitLine(metric: Metric, limit: number | null) {
   return `${metric.planLabel} ${limit}개${limit > 1 ? '까지' : ''}`
 }
 
-function PlanCard({ plan, current, closed, reasonId }: { plan: BillingPlan; current: boolean; closed: boolean; reasonId: string }) {
+// 일반으로, 프로로처럼 받침에 맞춰 조사를 붙인다
+function toPlan(name: string) {
+  const code = name.charCodeAt(name.length - 1) - 0xac00
+  const final = code >= 0 && code < 11172 ? code % 28 : 0
+  return `${name}${final && final !== 8 ? '으로' : '로'}`
+}
+
+// mine은 내 플랜이다. 사용량을 읽지 못하면 모르는 채로 두고 시작 버튼을 보인다. 이미 구독 중이면 결제 확인에서 알린다
+function PlanCard({ plan, mine, mineAmount, closed, reasonId }: { plan: BillingPlan; mine?: string; mineAmount: number; closed: boolean; reasonId: string }) {
   const titleId = useId()
   const name = planName(plan.planKey)
+  const current = plan.planKey === mine
+  const start = !mine || mine === 'free'
+  const label = start ? `${name} 시작하기` : `${toPlan(name)} 변경`
+  // 시작과 상위 변경은 주요 버튼, 하위 변경은 보조 버튼이다
+  const variant = start || plan.amountMinor > mineAmount ? 'primary' : 'secondary'
   return <li className={styles.card} aria-labelledby={titleId}>
     <div className={styles.cardHead}>
       <h2 id={titleId}>{name}</h2>
@@ -114,7 +134,10 @@ function PlanCard({ plan, current, closed, reasonId }: { plan: BillingPlan; curr
       <li>PPT 수정과 PPTX, PDF 내보내기</li>
     </ul>
     {current ? <p className={styles.current}>현재 플랜</p>
-      // 결제를 열기 전에는 시작 버튼을 막는다
-      : <Button className={styles.start} disabled={closed} aria-describedby={closed ? reasonId : undefined}>{name} 시작하기</Button>}
+      : start && plan.amountMinor === 0 ? null
+      // 결제를 열기 전이나 플랜을 바꾸지 못하는 동안에는 버튼을 막는다
+      : start && !closed ? <Link className={`${buttons.button} ${buttons.primary} ${styles.start}`} to={`/account/subscription/checkout?${new URLSearchParams({ plan: plan.planKey })}`}>{label}</Link>
+        // ponytail: 플랜 변경 화면은 #284에서 연다. 그때까지 변경 버튼은 막아 둔다
+        : <Button className={styles.start} variant={variant} disabled aria-describedby={closed ? reasonId : undefined}>{label}</Button>}
   </li>
 }
