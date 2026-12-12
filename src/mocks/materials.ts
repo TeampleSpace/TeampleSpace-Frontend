@@ -66,7 +66,7 @@ export function createMaterialsMock(options: {
     // 이 경로와 메서드의 다음 요청을 반영한 뒤 응답만 잃는다
     dropNextResponse: '',
     // 이 경로와 메서드의 다음 요청을 이 오류 코드로 거절한다
-    failNext: null as { match: string; code: string } | null,
+    failNext: null as { match: string; code: string; extra?: object } | null,
   }
   const calls: { method: string; path: string; key: string | null; body: unknown; headers: Record<string, string> }[] = []
 
@@ -477,9 +477,9 @@ export function createMaterialsMock(options: {
       if (faults.delayMs) await new Promise((resolve) => setTimeout(resolve, faults.delayMs))
       if (init.signal?.aborted) throw init.signal.reason
       if (faults.failNext && slot.includes(faults.failNext.match)) {
-        const { code } = faults.failNext
+        const { code, extra } = faults.failNext
         faults.failNext = null
-        return fail(code)
+        return fail(code, extra)
       }
       const response = await route(actorId, method, url, init, key)
       if (faults.dropNextResponse && slot.includes(faults.dropNextResponse)) {
