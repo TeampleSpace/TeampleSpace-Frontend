@@ -15,7 +15,7 @@
 | `schemas/api.schema.json` | 오류, 요소 수정 요청과 응답, 이벤트, 작업, 기능 지원 정보, 세션 초기 정보, 동기화 스냅샷 |
 | `schemas/stage-1.schema.json`, `stage-1.md` | 인증, 계정, 프로젝트, 팀원, 초대 |
 | `schemas/stage-2.schema.json`, `stage-2.md` | 자료, 업로드, 원문, 팀 메모와 작업의 경로, 권한, 상태 전이 |
-| `schemas/billing.schema.json`, `billing.md` | 요금제, 내 구독과 사용량 |
+| `schemas/billing.schema.json`, `billing.md` | 요금제, 내 구독과 사용량, 결제와 카드 등록 |
 | `error-codes.json` | 오류 코드와 HTTP 상태, 근거 |
 | `examples/` | 형식별 예제 |
 | `examples/invalid/` | 스키마가 거절해야 하는 예제 |
@@ -92,7 +92,7 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 - 도형의 선택 항목 `style.gradient`는 시작 색 `startColor`, 끝 색 `endColor`, 각도 `angle`로 선형 그라디언트를 지정한다. 각도는 CSS와 같이 위쪽이 0도, 오른쪽이 90도이며 0에서 360까지 허용한다. 이 항목이 있으면 `fill`보다 우선하고 생략하면 기존 단색 또는 채우기 없음을 사용한다
 - 박스의 `style.cornerRadius`는 캔버스 픽셀 단위다. 화면에서 보이는 반경은 짧은 변의 절반까지다
 - 이미지는 `fileObjectId`로만 참조한다. 임의 외부 URL은 넣을 수 없다
-- `assetUrl`은 읽기 응답에만 붙는 임시 주소이고 저장하지 않는다
+- 이미지 응답의 `content`에는 받기 주소 `url`과 근거 자료 `materialId`가 늘 담긴다. 둘 다 서버가 정하고 요청에 넣어도 저장한 값을 쓴다. 직접 넣은 이미지의 `materialId`는 null이다
 - 출처 연결은 자료, 개정, 개정 번호를 고정한다. 자료가 지워지면 `sourceDeleted`로 표시한다
 
 스키마로 표현하지 못하는 조건은 서버가 따로 검사한다.
@@ -176,7 +176,8 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 - 슬라이드 목록이 바뀌면 `presentationVersion`과 `orderVersion`이 함께 1씩 오른다. 요소가 생기거나 지워지면 그 슬라이드의 `slideVersion`과 `presentationVersion`이 1씩 오른다
 - 삭제는 표시만 남긴다. 지운 슬라이드와 요소는 스냅샷에 나오지 않고 `tombstone`의 `version`은 지울 때 올린 버전이다. 지운 슬라이드에 있던 요소와 지운 요소의 수정은 `VERSION_CONFLICT`다
 - 마지막 남은 슬라이드는 지울 수 없고 `VALIDATION_FAILED`다
-- 요소 추가는 내용과 스타일을 요소 종류에 맞게 검증한다. 이미지는 아직 추가할 수 없다
+- 요소 추가는 내용과 스타일을 요소 종류에 맞게 검증한다. 이미지는 그 프로젝트에 올린 PNG, JPEG, WebP 파일만 놓을 수 있고 GIF와 다른 프로젝트 파일은 `VALIDATION_FAILED`다. 올리기와 받기는 메모 이미지와 같은 주소를 쓴다
+- 발표 생성은 슬라이드의 근거 자료 중 첫 이미지 파일 자료를 비율을 지켜 그 슬라이드의 빈 자리에 놓고 `materialId`를 담는다. 캔버스를 덮는 배경 말고는 글상자, 도형과 겹치지 않으며 자리가 없거나 놓지 못하면 이미지 없이 만들고 생성은 실패하지 않는다
 - 지워지는 요소의 열린 편집 묶음은 닫는다
 
 ## 이벤트
@@ -217,12 +218,12 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 기능 | 경로 | 형식 | 구현 상태 | HTTP 경로를 여는 단계 |
 | --- | --- | --- | --- | --- |
 | 요소 수정 | `PATCH /v1/slides/{slideId}/elements/{elementId}` | `ElementPatchRequest`, `MutationResponse` | 구현. 버전 충돌과 닫힌 묶음은 `currentVersions`를 담은 409로 응답하고 같은 멱등키에는 같은 응답을 돌려준다. 요소 종류에 맞지 않는 내용과 스타일은 `VALIDATION_FAILED`다 | 4단계 |
-| 요소 추가 | `POST /v1/slides/{slideId}/elements` | `ElementCreateRequest`, `MutationResponse` | 구현. 텍스트와 도형만 받는다 | 4단계 |
+| 요소 추가 | `POST /v1/slides/{slideId}/elements` | `ElementCreateRequest`, `MutationResponse` | 구현. 텍스트, 도형, 이미지를 받는다 | 4단계 |
 | 요소 삭제 | `DELETE /v1/slides/{slideId}/elements/{elementId}` | `ElementDeleteRequest`, `MutationResponse` | 구현 | 4단계 |
 | 슬라이드 추가 | `POST /v1/presentations/{presentationId}/slides` | `SlideCreateRequest`, `MutationResponse` | 구현 | 4단계 |
 | 슬라이드 삭제 | `DELETE /v1/slides/{slideId}` | `SlideDeleteRequest`, `MutationResponse` | 구현. 마지막 슬라이드는 지울 수 없다 | 4단계 |
 | 슬라이드 순서 변경 | `PUT /v1/presentations/{presentationId}/slide-order` | `SlideOrderRequest`, `MutationResponse` | 구현 | 4단계 |
-| AI 수정 제안 | `POST /v1/slides/{slideId}/ai-revision-jobs` | `SlideRevisionRequest`, `Job`, `SlideRevisionResult` | 구현. 슬라이드의 텍스트 요소 글만 고친 제안을 작업 결과에 담는다. 적용 전에는 문서를 바꾸지 않는다. 제공자가 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.aiRevision`이 false다 | 4단계 |
+| AI 수정 제안 | `POST /v1/slides/{slideId}/ai-revision-jobs` | `SlideRevisionRequest`, `Job`, `SlideRevisionResult` | 구현. 슬라이드의 텍스트 요소 글만 고친 제안을 작업 결과에 담는다. 적용 전에는 문서를 바꾸지 않는다. 같은 슬라이드에 진행 중인 수정이 있으면 `REQUEST_IN_PROGRESS`다. 새 작업은 사용자마다 한 시간에 20번까지이고 넘으면 `RATE_LIMITED`와 `Retry-After`다. 제공자가 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.aiRevision`이 false다 | 4단계 |
 | AI 수정 적용 | `POST /v1/ai-proposals/{proposalId}/apply` | `SlideRevisionApplied` | 구현. 제안 식별자는 작업 식별자다. 요청자만 적용한다. 모든 대상이 기준 버전 그대로일 때만 요소 수정 경로로 한 번에 반영하고, 하나라도 바뀌었으면 아무것도 바꾸지 않고 `VERSION_CONFLICT`다 | 4단계 |
 | 이벤트 구독 | `GET /v1/projects/{projectId}/events` | `Event`, `SnapshotRequired` | 구현. `Last-Event-ID`가 없으면 연결한 뒤의 이벤트만 보낸다. 참여 권한을 잃으면 연결을 끝낸다 | 4단계 |
 | 커서 위치 | `POST /v1/projects/{projectId}/presence` | `PresenceUpdateRequest` | 구현. 204로 응답하고 서버 메모리에만 둔다. 10초 동안 새 위치가 없거나 `slideId`가 null이면 목록에서 빠진다. 같은 사람의 여러 탭은 마지막 위치 하나다 | 4단계 |
@@ -234,6 +235,9 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 동기화 스냅샷 | `GET /v1/projects/{projectId}/sync-snapshot` | `SyncSnapshot` | `scope=editor`만 구현. 그 밖의 값은 `VALIDATION_FAILED`다. 요소가 자료를 참조하기 전이라 `materials`는 비어 있다 | 4단계 |
 | 요금제 조회 | `GET /v1/billing/plans` | `BillingPlans` | 구현. 설정에서 구독이 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.billing`이 false다. 결제는 아직 열지 않았다, [구독 계약](billing.md) | 구독 1단계 |
 | 내 구독 조회 | `GET /v1/me/subscription` | `Subscription` | 구현. 모든 사용자가 free이고 한국 시간 달력 월의 사용량과 한도를 돌려준다 | 구독 1단계 |
+| 결제 시작 | `POST /v1/billing/checkouts` | `CheckoutStart` | 구현. 구독 시작만 받고 카드 등록과 빌링키 저장까지 한다. 승인 전이라 `checkoutEnabled`는 false다 | 구독 2단계 |
+| 카드 등록 확인 | `POST /v1/billing/checkouts/{checkoutId}/confirm` | `CheckoutStatus` | 구현. 202로 바로 돌아오고 빌링키는 서버가 따로 발급한다 | 구독 2단계 |
+| 결제 상태 조회 | `GET /v1/billing/checkouts/{checkoutId}` | `CheckoutStatus` | 구현 | 구독 2단계 |
 | 기능 지원 정보 | `GET /v1/capabilities` | `Capabilities` | 제공자와 약관 설정을 반영한 HTTP 응답 구현 | 1단계 |
 | 세션 초기 정보 | `GET /v1/auth/bootstrap` | `AuthBootstrap` | 쿠키 기반 익명 및 인증 세션과 CSRF 토큰 발급 구현 | 1단계 |
 | 발표 템플릿 목록 | `GET /v1/templates` | `TemplateCatalog` | 공개 개정과 옵션 조회 | 3단계 |
@@ -260,7 +264,7 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 팀 메모 저장 | `PUT /v1/materials/{materialId}/note` | `MaterialNotePutRequest`, `MaterialNoteSaveResponse` | 버전 비교 저장 구현 | 2단계 |
 | 업로드 준비 | `POST /v1/projects/{projectId}/uploads` | `UploadRequest`, `UploadTicket` | 형식과 크기 검사, 서명한 전송 주소 발급 구현 | 2단계 |
 | 메모 이미지 등록 | `POST /v1/projects/{projectId}/images` | `ProjectImageRequest`, `ProjectImage` | 구현. kind image로 준비한 PNG, JPEG, GIF, WebP를 내용으로 검사해 프로젝트 이미지로 확정한다 | 2단계 |
-| 메모 이미지 받기 | `GET /v1/projects/{projectId}/images/{fileObjectId}` | 이미지 바이트 | 구현. 그 프로젝트의 활성 팀원만 받고 다른 프로젝트 주소는 `NOT_FOUND`다 | 2단계 |
+| 메모 이미지 받기 | `GET /v1/projects/{projectId}/images/{fileObjectId}` | 이미지 바이트 | 구현. 그 프로젝트의 활성 팀원만 받고 다른 프로젝트 주소는 `NOT_FOUND`다. 슬라이드에 놓은 이미지 파일 자료의 원본도 이 주소로 받고 지운 자료의 원본은 `MATERIAL_DELETED`다 | 2단계 |
 | 파일 자료 등록 | `POST /v1/projects/{projectId}/materials/file` | `FileMaterialRequest`, `MaterialCreated` | 크기, 체크섬, PDF 형식 검사 뒤 원본 확정과 멱등 등록 구현 | 2단계 |
 | 분석 다시 시도 | `POST /v1/materials/{materialId}/reprocess` | `MaterialCreated` | 보관한 원본으로 새 작업을 만드는 멱등 요청 구현 | 2단계 |
 | 원문 조회 | `GET /v1/materials/{materialId}/source` | `MaterialSource` | 구현. 파일은 짧게 유효한 주소, 마크다운과 링크는 본문을 돌려준다 | 2단계 |
@@ -287,7 +291,7 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 삭제 응답 | `tombstone`에 `resourceType`, `id`, `version`, `deletedAt` | 설계서의 삭제 표시를 필드로 옮겼다 |
 | `snapshot_required` 본문 | `projectId` | 받으면 할 일이 스냅샷 재조회 하나뿐이다 |
 | 이미지 자르기 | 원본 대비 0과 1 사이 비율 | 이미지 해상도와 무관하고 PPTX의 자르기 표현으로 그대로 옮겨진다 |
-| 읽기 응답의 이미지 주소 | `assetUrl` | 설계서가 읽기 응답에만 임시 주소를 붙이게 했다 |
+| 읽기 응답의 이미지 주소 | `url` | 메모 이미지와 같은 프로젝트 이미지 받기 주소다. 바뀌지 않으므로 저장해 두고 그대로 돌려준다 |
 | 세션 초기 정보 | `status`, `csrfToken`, `expiresAt`, 로그인했을 때만 `user` | 설계서의 항목을 필드로 옮겼다 |
 | 동기화 스냅샷의 편집 범위 | `presentation`, `members`, `designSettings`, `activeJobs`, `materials` | 설계서가 든 다섯 가지를 필드로 옮겼다 |
 | 기능 지원 정보의 구조 | 스키마의 `Capabilities` | 설계서의 항목을 필드로 옮겼다. 값은 아래 사용자 결정 항목이다 |

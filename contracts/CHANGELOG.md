@@ -3,7 +3,40 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `9066469`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `b659e6b`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-12 출처 대조의 일부 확인 표시
+
+기준 커밋은 `b659e6b`다.
+
+- `MaterialVerificationResult`에 필수 값 `totalClaims`를 더한다. 본문의 인용 문장과 출처 쌍 전체 수이고 `claims` 길이보다 크면 나머지는 대조하지 않은 것이다. 대조는 본문 순서로 앞의 20개까지다
+- `verdict`에 `inconclusive`를 더한다. 출처가 4000자를 넘으면 문장과 겹치는 구간만 골라 판정하고, 그 안에서 근거를 찾지 못한 문장은 `unsupported` 대신 `inconclusive`와 안내 `note`를 담는다
+- 판정 프롬프트 버전이 `material-verification-v2`로 바뀐다. 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 슬라이드 AI 수정 요청 제한
+
+- 같은 슬라이드에 진행 중인 AI 수정 작업이 있으면 새 요청은 `REQUEST_IN_PROGRESS`(409)와 `Retry-After`다. 다른 팀원의 요청도 같다
+- 새 작업은 사용자마다 한 시간에 20번까지 만든다. 넘으면 `RATE_LIMITED`(429)와 `Retry-After`다
+- 스키마와 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 슬라이드 이미지
+
+기준 커밋은 `e9adb3a`다.
+
+- 요소 추가가 `type: "image"`를 받는다. 이 프로젝트에 올린 PNG, JPEG, WebP 파일만 놓을 수 있고 올리기와 받기는 메모 이미지 주소를 쓴다
+- 이미지 요소 `content`에 서버가 정한 `url`과 `materialId`가 담긴다. 직접 넣은 이미지의 `materialId`는 null이다. 쓰지 않던 `assetUrl`은 없앤다
+- 발표 생성은 슬라이드 근거 자료가 이미지 파일이면 그 슬라이드의 빈 자리에 이미지 요소를 놓는다. 다른 요소와 겹치지 않는 자리가 없으면 놓지 않는다
+- 이미지 받기는 지운 이미지 파일 자료의 원본이면 `MATERIAL_DELETED` 410이다. 지운 자료의 원본은 이미지 요소로 놓을 수 없어 `VALIDATION_FAILED`다. 메모 이미지와 조사 이미지는 그대로다
+
+## 2026-12-12 결제 시작과 카드 등록
+
+기준 커밋은 `d5204fa`다.
+
+- `POST /v1/billing/checkouts`, `POST /v1/billing/checkouts/{checkoutId}/confirm`, `GET /v1/billing/checkouts/{checkoutId}`를 추가했다. 형식은 `billing.schema.json`의 `CheckoutStart`, `CheckoutStatus`이고 설명은 `billing.md`의 결제와 카드 등록에 있다
+- 요금제 조회에 `termsVersion`이 추가됐다. 결제를 시작할 때 이 값과 `planVersion`을 함께 보낸다
+- 오류 코드 `BILLING_CHECKOUT_IN_PROGRESS`, `BILLING_CHECKOUT_EXPIRED`(409)와 결제 실패 코드 `BILLING_CARD_DECLINED`, `BILLING_CARD_REGISTRATION_FAILED`, `BILLING_PROVIDER_UNAVAILABLE`을 추가했다
+- 새 결제는 사용자마다 시간당 10번까지 연다. 넘으면 `RATE_LIMITED`(429)다
+- 승인 전이라 결제는 `processing`에서 멈추고 `checkoutEnabled`는 계속 false다. 로컬 대역의 카드 등록 화면을 쓰면 `toss.authUrl`에 주소가 온다
 
 ## 2026-12-12 동시 요청의 사용량 한도 판정
 
