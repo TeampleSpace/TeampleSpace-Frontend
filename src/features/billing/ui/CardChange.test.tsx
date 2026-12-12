@@ -66,12 +66,13 @@ function mount(path: string, manage = <SubscriptionManagePage />) {
   return router
 }
 
-test('결제 수단 줄과 결제 재시도 알림, 플랜 선택에서 변경을 한 번만 시작해 카드 등록창으로 간다', async () => {
+test('결제 재시도 중에는 결제 수단 줄에만 변경 버튼을 두고 구독 관리와 플랜 선택에서 변경을 한 번만 시작해 카드 등록창으로 간다', async () => {
   vi.spyOn(billingApi, 'subscription').mockResolvedValue(pastDue)
   const begin = vi.spyOn(billingApi, 'startCardChange').mockResolvedValue(start)
   mount('/account/subscription/manage')
   const notice = within(await screen.findByRole('region', { name: '이번 달 결제에 실패했어요' }))
-  const button = notice.getByRole('button', { name: '결제 수단 변경' })
+  expect(notice.queryByRole('button', { name: '결제 수단 변경' })).toBeNull()
+  const button = screen.getByRole('button', { name: '결제 수단 변경' })
   fireEvent.click(button)
   fireEvent.click(button)
   await waitFor(() => expect(assign).toHaveBeenCalledOnce())

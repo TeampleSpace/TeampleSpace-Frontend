@@ -291,3 +291,41 @@ test('같은 키의 요청을 아직 처리 중이라는 응답은 결과 모름
   expect(await screen.findByText(/^해지를 예약했어요/)).toBeTruthy()
   expect(cancel.mock.calls[1][0]).toBe(cancel.mock.calls[0][0])
 })
+
+test('결제 재시도 중 해지에 성공하면 창이 닫힌 뒤 구독 카드에 포커스를 두고 다른 화면에서 결과를 들고 오면 구독 카드에서 시작한다', async () => {
+  // 브라우저처럼 창을 닫으면 연 버튼으로 돌려놓고 그 버튼이 사라졌으면 포커스를 잃는다
+  const { showModal, close } = HTMLDialogElement.prototype
+  let opener: HTMLElement | null = null
+  HTMLDialogElement.prototype.showModal = function () { opener = document.activeElement as HTMLElement; this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+    if (opener?.isConnected) opener.focus()
+    else (document.activeElement as HTMLElement | null)?.blur()
+  }
+  try {
+    mount(pastDue)
+    vi.spyOn(billingApi, 'cancel').mockResolvedValue({ subscription: free })
+    const leave = await screen.findByRole('button', { name: '해지' })
+    leave.focus()
+    fireEvent.click(leave)
+    fireEvent.click(within(screen.getByRole('dialog', { name: '구독을 해지할까요?' })).getByRole('button', { name: '해지' }))
+    expect(await screen.findByText('구독을 해지했어요. 무료 플랜으로 바뀌었어요')).toBeTruthy()
+    const card = (await screen.findByRole('heading', { level: 2, name: '무료 플랜' })).closest('section')
+    await waitFor(() => expect(document.activeElement).toBe(card))
+  } finally {
+    HTMLDialogElement.prototype.showModal = showModal
+    HTMLDialogElement.prototype.close = close
+  }
+  cleanup()
+
+  vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
+  vi.spyOn(billingApi, 'subscription').mockResolvedValue(active)
+  vi.spyOn(billingApi, 'transactions').mockResolvedValue({ items: [], nextCursor: null })
+  const capabilities = authCapabilitiesSchema.parse({ ...sampleCapabilities, featureFlags: { billing: true } })
+  render(<SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
+    <MemoryRouter initialEntries={[{ pathname: '/account/subscription/manage', state: { said: '결제 수단을 바꿨어요. 다음 결제부터 새 카드로 결제돼요' } }]}><SubscriptionManagePage /></MemoryRouter>
+  </SessionContext>)
+  expect(await screen.findByText('결제 수단을 바꿨어요. 다음 결제부터 새 카드로 결제돼요')).toBeTruthy()
+  const card = (await screen.findByRole('heading', { level: 2, name: '일반 플랜' })).closest('section')
+  await waitFor(() => expect(document.activeElement).toBe(card))
+})

@@ -5,7 +5,7 @@ import { Button } from '../../../shared/ui/Button.tsx'
 import buttons from '../../../shared/ui/Button.module.css'
 import { billingApi } from '../../../entities/billing/api.ts'
 import {
-  formatAmount, formatDate, formatDay, formatLastDay, formatSize, formatWon, metrics, planName, planNames,
+  changeBlocked, formatAmount, formatDate, formatDay, formatLastDay, formatSize, formatWon, metrics, planName, planNames,
 } from '../../../entities/billing/model.ts'
 import type { BillingPlan, Metric, Subscription } from '../../../entities/billing/model.ts'
 import base from './BillingPage.module.css'
@@ -26,10 +26,8 @@ export function PlanSelection() {
   const plansSlot = useRef<HTMLDivElement>(null)
   const testMode = plans.data?.testMode || subscription.data?.testMode
   const cardChange = useCardChange(subscription.retry)
-  // 해지 예정이거나 결제를 다시 시도하는 동안에는 플랜을 바꾸지 못한다
   const mine = subscription.data
-  const blocked = mine?.cancelAtPeriodEnd ? `${formatDay(mine.currentPeriod.end)}에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요`
-    : mine?.status === 'past_due' ? '결제가 되지 않아 다시 시도하고 있어요. 결제 수단을 바꾼 뒤 플랜을 변경할 수 있어요' : undefined
+  const blocked = changeBlocked(mine)
   return <div className={base.page}>
     <header className={base.header}>
       <h1>플랜 선택</h1>
@@ -62,7 +60,7 @@ export function PlanSelection() {
           </div>}
         {cardChange.problem && <p role="alert" className={`${styles.notice} ${styles.failed}`}>{cardChange.problem}</p>}
         <ul className={styles.plans}>
-          {plans.data.plans.map((plan) => <PlanCard key={plan.planKey} plan={plan} mine={mine?.planKey}
+          {plans.data.plans.map((plan) => <PlanCard key={plan.planKey} plan={plan} mine={mine?.planKey} pending={mine?.pendingPlan}
             mineAmount={plans.data?.plans.find((item) => item.planKey === mine?.planKey)?.amountMinor ?? 0}
             closed={!plans.data?.checkoutEnabled || Boolean(blocked)} reasonId={noticeId} />)}
         </ul>
@@ -130,7 +128,10 @@ function toPlan(name: string) {
 }
 
 // mine은 내 플랜이다. 사용량을 읽지 못하면 모르는 채로 두고 시작 버튼을 보인다. 이미 구독 중이면 결제 확인에서 알린다
-function PlanCard({ plan, mine, mineAmount, closed, reasonId }: { plan: BillingPlan; mine?: string; mineAmount: number; closed: boolean; reasonId: string }) {
+// pending은 다음 결제일부터 바뀌도록 예약한 플랜이다. 같은 예약을 다시 누르지 않게 버튼 대신 예정일을 적는다
+function PlanCard({ plan, mine, pending, mineAmount, closed, reasonId }: {
+  plan: BillingPlan; mine?: string; pending?: Subscription['pendingPlan']; mineAmount: number; closed: boolean; reasonId: string
+}) {
   const titleId = useId()
   const name = planName(plan.planKey)
   const current = plan.planKey === mine
@@ -150,6 +151,7 @@ function PlanCard({ plan, mine, mineAmount, closed, reasonId }: { plan: BillingP
       <li>PPT 수정과 PPTX, PDF 내보내기</li>
     </ul>
     {current ? <p className={styles.current}>현재 플랜</p>
+      : pending?.planKey === plan.planKey ? <p className={styles.current}>{formatDay(pending.effectiveAt)}부터 변경 예정</p>
       : start && plan.amountMinor === 0 ? null
       // 결제를 열기 전이나 플랜을 바꾸지 못하는 동안에는 버튼을 막는다
       : !closed ? <Link className={`${buttons.button} ${buttons[variant]} ${styles.start}`}

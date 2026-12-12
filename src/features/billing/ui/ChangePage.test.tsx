@@ -9,6 +9,7 @@ import sampleCapabilities from '../../../../contracts/examples/capabilities.json
 import samplePlans from '../../../../contracts/examples/billing-plans.json'
 import sampleCancel from '../../../../contracts/examples/subscription-cancel-scheduled.json'
 import sampleDowngrade from '../../../../contracts/examples/subscription-downgrade-scheduled.json'
+import sampleRefunding from '../../../../contracts/examples/subscription-refund-processing.json'
 import sampleQuote from '../../../../contracts/examples/upgrade-quote.json'
 import sampleUpgrade from '../../../../contracts/examples/checkout-upgrade.json'
 import { billingApi } from '../../../entities/billing/api.ts'
@@ -92,6 +93,8 @@ test('끊긴 차액 결제는 결과를 모른다고 알리고 같은 키로 다
   expect(await summary.findByText('차액 결제 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
   fireEvent.click(summary.getByRole('button', { name: '다시 시도' }))
   expect(await summary.findByText('차액 결제가 되지 않아 플랜을 바꾸지 못했어요. 일반 플랜은 그대로예요')).toBeTruthy()
+  // 다시 시도 안내가 사라져도 같은 일을 하는 결제 버튼에 포커스가 남는다
+  expect(document.activeElement).toBe(summary.getByRole('button', { name: '차액 결제하고 변경' }))
   expect(pay.mock.calls[1][1]).toBe(pay.mock.calls[0][1])
   expect(summary.queryByRole('button', { name: '다시 시도' })).toBeNull()
   // 거절된 결제 뒤에는 새 결제로 시작한다
@@ -108,6 +111,36 @@ test('금액이 바뀌어 거절되면 견적을 다시 받고 다시 누르게 
   await waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
   expect(await screen.findByText('요금이나 결제 금액이 바뀌어 다시 계산했어요. 확인한 뒤 다시 눌러 주세요')).toBeTruthy()
   expect(screen.queryByText('VERSION_CONFLICT')).toBeNull()
+  // 다시 계산하느라 사라졌던 결제 버튼으로 포커스가 돌아온다
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '차액 결제하고 변경' })))
+})
+
+test('하위 변경을 예약했으면 플랜 선택과 변경 화면에 예정을 보이고 같은 예약을 다시 하지 않는다', async () => {
+  mount(pro, '/account/subscription')
+  expect(await screen.findByText('1월 12일부터 변경 예정')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: '일반으로 변경' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '일반으로 변경' })).toBeNull()
+  cleanup()
+
+  const down = vi.spyOn(billingApi, 'downgrade')
+  mount(pro, '/account/subscription/change?plan=basic')
+  expect(await screen.findByText('지금은 프로 플랜이에요. 1월 12일부터 일반 플랜으로 바뀌도록 예약했어요')).toBeTruthy()
+  const summary = within(screen.getByRole('region', { name: '변경 요약' }))
+  expect(summary.getByText('1월 12일부터 일반 플랜으로 바뀌도록 이미 예약했어요. 구독 관리의 변경 취소로 되돌릴 수 있어요')).toBeTruthy()
+  expect(summary.queryByRole('button', { name: '변경 예약' })).toBeNull()
+  expect(down).not.toHaveBeenCalled()
+})
+
+test('환불을 처리하는 동안에는 플랜 선택의 변경 버튼도 막고 이유를 연결한다', async () => {
+  mount(subscriptionSchema.parse(sampleRefunding.subscription), '/account/subscription')
+  const reason = await screen.findByText('환불을 처리하고 있어 플랜을 바꿀 수 없어요')
+  const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: /변경$/ })
+  expect(buttons.length).toBeGreaterThan(0)
+  for (const button of buttons) {
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-describedby')).toBe(reason.id)
+  }
+  expect(screen.queryByRole('link', { name: /변경$/ })).toBeNull()
 })
 
 test('하위 변경은 한도를 넘는 프로젝트를 알리고 다음 결제일부터 바뀌게 예약한다', async () => {

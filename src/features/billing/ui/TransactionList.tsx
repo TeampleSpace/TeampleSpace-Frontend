@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { billingApi } from '../../../entities/billing/api.ts'
 import { formatDate, formatWon } from '../../../entities/billing/model.ts'
 import type { Transaction } from '../../../entities/billing/model.ts'
@@ -32,6 +32,8 @@ export function TransactionList() {
   const [focusId, setFocusId] = useState<string>()
   useEffect(() => { if (focusId) document.getElementById(`transaction-${focusId}`)?.focus() }, [focusId])
 
+  // 처음 읽기를 다시 하면 내용이 바뀌는 동안 누른 버튼이 사라지니 결제 내역 칸에 포커스를 둔다
+  const box = useRef<HTMLElement>(null)
   const items = [...(first.data?.items ?? []), ...(rest?.items ?? [])]
   const cursor = rest ? rest.cursor : first.data?.nextCursor ?? null
 
@@ -54,12 +56,12 @@ export function TransactionList() {
     }
   }
 
-  return <section className={`${base.plan} ${base.history}`} aria-labelledby="manage-history">
+  return <section ref={box} tabIndex={-1} className={`${base.plan} ${base.history} ${base.focusable}`} aria-labelledby="manage-history">
     <h2 id="manage-history">결제 내역</h2>
     {first.loading ? <p role="status" className={plansStyles.notice}>결제 내역을 불러오고 있어요</p>
       : !first.data ? <div role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>
         <p>결제 내역을 불러오지 못했어요</p>
-        <Button variant="text" onClick={first.retry}>다시 시도</Button>
+        <Button variant="text" onClick={() => { box.current?.focus(); first.retry() }}>다시 시도</Button>
       </div>
         : items.length === 0 ? <div>
           <p className={base.status}>아직 결제 내역이 없어요</p>
@@ -85,11 +87,9 @@ export function TransactionList() {
                 </tbody>
               </table>
             </div>
-            {moreFailed && <div role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>
-              <p>결제 내역을 더 불러오지 못했어요</p>
-              <Button variant="text" disabled={loadingMore} onClick={() => void more()}>다시 시도</Button>
-            </div>}
-            {cursor && !moreFailed && <Button className={base.more} variant="text" loading={loadingMore} onClick={() => void more()}>더 보기</Button>}
+            {moreFailed && <p role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>결제 내역을 더 불러오지 못했어요</p>}
+            {/* 실패해도 같은 버튼을 다시 시도로 바꿔 써서 누른 자리에 포커스가 남는다 */}
+            {cursor && <Button className={base.more} variant="text" loading={loadingMore} onClick={() => void more()}>{moreFailed ? '다시 시도' : '더 보기'}</Button>}
           </>}
   </section>
 }
