@@ -63,6 +63,8 @@ const shortcuts: [string, string][] = [
 // 붙여넣기에 쓰는 복사한 요소. 현재 탭에만 둔다
 let clipboard: Element | undefined
 
+const unsavedText = '저장하지 못한 입력이 있어요'
+
 // 입력창, 선택 상자, 모달 안에서는 단축키를 쓰지 않고 기본 입력을 따른다
 function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"], dialog'))
@@ -94,9 +96,9 @@ async function imageRatio(url: string) {
 }
 
 const rejectionMessages: Record<number, string> = {
-  401: '로그인이 만료되었습니다. 다시 로그인해 주세요',
-  403: '이 프로젝트에 더 이상 접근할 수 없습니다',
-  404: '프로젝트를 찾을 수 없습니다',
+  401: '로그인이 만료됐어요. 다시 로그인해 주세요',
+  403: '이 프로젝트에 더 이상 접근할 수 없어요',
+  404: '프로젝트를 찾을 수 없어요',
 }
 
 // 가장 큰 글자의 첫 줄을 슬라이드 이름으로 쓴다
@@ -210,7 +212,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
       <>
         <StatusPanel
           kind="error"
-          title={rejectionMessages[state.rejected.status] ?? '편집을 이어갈 수 없습니다'}
+          title={rejectionMessages[state.rejected.status] ?? '편집을 이어갈 수 없어요'}
         />
         <Link to="/">프로젝트 목록으로</Link>
       </>
@@ -363,6 +365,12 @@ function Workspace({
   const [help, setHelp] = useState(false)
   // 단축키 결과 안내. 화면 읽기 도구에도 읽힌다
   const [message, setMessage] = useState('')
+  // 남았던 입력이 모두 저장되면 앞서 띄운 저장 실패 안내를 지운다
+  useEffect(() => session.subscribe(() => {
+    const current = session.getState()
+    const settled = current.connection === 'online' && Object.values(current.elements).every((element) => element.status === 'clean' || element.status === 'saved')
+    if (settled) setMessage((shown) => (shown === unsavedText ? '' : shown))
+  }), [session])
   // 이미지 추가 창. 바꿀 이미지가 있으면 바꾸기로 연다
   const [picking, setPicking] = useState<{ replace?: ImageElement }>()
   // 이미지는 처음 크기를 바꿀 때의 비율을 지켜 입력 중 반올림이 쌓이지 않게 한다
@@ -474,7 +482,7 @@ function Workspace({
 
   // 남은 입력을 보내고 서버가 확인한 뒤에 결과를 알린다
   async function saveNow() {
-    if (session.flush()) return setMessage('저장하지 못한 입력이 있어요')
+    if (session.flush()) return setMessage(unsavedText)
     setMessage('저장하고 있어요')
     const done = await new Promise<boolean>((resolve) => {
       const check = () => {
@@ -487,7 +495,7 @@ function Workspace({
       const stop = session.subscribe(check)
       check()
     })
-    setMessage(done ? '저장했어요' : '저장하지 못한 입력이 있어요')
+    setMessage(done ? '저장했어요' : unsavedText)
   }
 
   function saved(id: string) {
@@ -522,8 +530,14 @@ function Workspace({
   }
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || typing(event.target)) return
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
     const command = event.ctrlKey || event.metaKey
+    // 저장은 글을 입력하는 중에도 받는다. 브라우저의 페이지 저장 창이 뜨지 않게 막는다
+    if (command && !event.altKey && (event.code || `Key${event.key.toUpperCase()}`) === 'KeyS') {
+      event.preventDefault()
+      return void saveNow()
+    }
+    if (typing(event.target)) return
     // 한글 자판에서도 같은 자리의 글쇠로 동작하도록 글쇠 위치를 먼저 본다
     const key = command ? (event.code || `Key${event.key.toUpperCase()}`) : event.key
     const handle = (action: () => void) => {
@@ -548,7 +562,6 @@ function Workspace({
     if (event.altKey) return
     // 페이지의 글을 골라 둔 상태면 브라우저 복사를 그대로 둔다
     const hasTextSelection = Boolean(window.getSelection()?.toString())
-    if (key === 'KeyS') return handle(() => void saveNow())
     if (key === 'KeyZ' || key === 'KeyY') {
       const redo = key === 'KeyY' || event.shiftKey
       return handle(() =>
@@ -835,7 +848,7 @@ function NoPresentation({
     <>
       <header className={layout.header}>
         <div className={styles.intro}>
-          <h1>아직 만든 PPT가 없어요.</h1>
+          <h1>아직 만든 PPT가 없어요</h1>
           <p>발표 구성을 정하고 디자인을 고르면, 팀원들과 함께 편집할 PPT가 만들어져요.</p>
         </div>
       </header>

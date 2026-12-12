@@ -50,6 +50,53 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+// 근거가 정해진 항목 하나로 자료 선택 창을 연다
+function pick(sourceRefs: Outline['items'][number]['sourceRefs']) {
+  const target: Outline = { ...outline, items: [{ ...outline.items[0], sourceRefs }] }
+  const view = render(<OutlineEvidence sourceViewer={SourceViewer} projectId={target.projectId} item={target.items[0]} outline={target} openRequest={0} disabled={false}
+    onSaved={vi.fn()} onCompared={vi.fn()} onReloadOutline={() => Promise.resolve(target)} onAccessError={vi.fn()} onDirtyChange={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: '자료에서 찾기' }))
+  return view
+}
+
+test('연결된 자료가 없으면 고르기 전까지 연결 버튼을 끄고 있던 자료를 모두 풀 때만 연결 해제로 보인다', async () => {
+  const view = pick([])
+  const next = await screen.findByRole('checkbox', { name: /새 근거/ })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '자료 연결' }).disabled).toBe(true)
+  fireEvent.click(next)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '1개 연결' }).disabled).toBe(false)
+  view.unmount()
+
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: '자료에서 찾기' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: /기존 근거/ }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '연결 해제' }).disabled).toBe(false)
+})
+
+test('삭제된 자료만 연결돼 있어도 연결 해제로 지울 수 있다', async () => {
+  vi.mocked(outlineApi.saveSources).mockResolvedValue({ ...outline, version: 4, items: [{ ...outline.items[0], sourceRefs: [] }] })
+  pick([{ ...source, sourceDeleted: true }])
+  await screen.findByRole('checkbox', { name: /새 근거/ })
+  fireEvent.click(screen.getByRole('button', { name: '연결 해제' }))
+  await waitFor(() => expect(outlineApi.saveSources).toHaveBeenCalledWith('item-1', { expectedVersion: 3, sourceIds: [] }, expect.any(String)))
+})
+
+test('처음 연결하다 응답을 잃으면 선택을 모두 풀어도 같은 요청으로 결과를 다시 확인한다', async () => {
+  vi.mocked(outlineApi.saveSources).mockRejectedValueOnce(new TransportError('network')).mockResolvedValueOnce({ ...outline, version: 4 })
+  pick([])
+  const next = await screen.findByRole('checkbox', { name: /새 근거/ })
+  fireEvent.click(next)
+  fireEvent.click(screen.getByRole('button', { name: '1개 연결' }))
+  await screen.findByText(/서버에 연결할 수 없어요/)
+  fireEvent.click(next)
+  const retry = screen.getByRole<HTMLButtonElement>('button', { name: '자료 연결' })
+  expect(retry.disabled).toBe(false)
+  fireEvent.click(retry)
+  await screen.findByText('이전 저장 결과를 확인했어요. 새 선택을 저장하려면 다시 연결해 주세요.')
+  const requests = vi.mocked(outlineApi.saveSources).mock.calls
+  expect(requests[1]).toEqual(requests[0])
+})
+
 test('저장하지 않은 선택을 확인 창에서 버리고 닫으면 자료에서 찾기 버튼으로 돌아온다', async () => {
   mount()
   const find = screen.getByRole('button', { name: '자료에서 찾기' })
@@ -82,7 +129,7 @@ test('준비 완료 자료만 선택 가능하며 항목 전용 API에 정확한
   fireEvent.click(extra)
   const save = screen.getByRole('button', { name: '2개 연결' })
   fireEvent.click(save)
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.click(save)
   const requests = vi.mocked(outlineApi.saveSources).mock.calls
   expect(requests).toHaveLength(2)
@@ -101,7 +148,7 @@ test('응답을 잃은 뒤 처음 선택으로 돌아와도 이전 저장과 새
   const extra = await screen.findByRole('checkbox', { name: /새 근거/ })
   fireEvent.click(extra)
   fireEvent.click(screen.getByRole('button', { name: '2개 연결' }))
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.click(extra)
   fireEvent.click(screen.getByRole('button', { name: '1개 연결' }))
   await screen.findByText('이전 저장 결과를 확인했어요. 새 선택을 저장하려면 다시 연결해 주세요.')

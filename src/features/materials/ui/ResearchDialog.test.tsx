@@ -51,7 +51,7 @@ test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결�
 
   fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '  대학생 AI 활용 ' } })
   fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
   await screen.findByRole('status')
   expect(start).toHaveBeenCalledTimes(2)
@@ -90,7 +90,7 @@ test('주제를 바꾸면 새 키로 보내고 취소 전에 끝난 조사는 �
   const field = screen.getByLabelText('조사할 주제')
   fireEvent.change(field, { target: { value: '처음 주제' } })
   fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.change(field, { target: { value: '바꾼 주제' } })
   fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
   fireEvent.click(await screen.findByRole('button', { name: '조사 취소' }))

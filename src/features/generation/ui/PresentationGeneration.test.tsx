@@ -167,7 +167,7 @@ test('요청 제한을 받으면 서버가 알려 준 시간 동안 다시 생�
   const first = within(confirm).getByRole<HTMLButtonElement>('button', { name: '초안 생성' })
   first.focus()
   fireEvent.click(first)
-  expect(await within(confirm).findByText('요청이 많습니다. 약 10분 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(await within(confirm).findByText('요청이 많아요. 약 10분 뒤 다시 시도해 주세요')).toBeTruthy()
   // 막혀도 끄지 않아 포커스가 버튼에 남는다
   const again = within(confirm).getByRole<HTMLButtonElement>('button', { name: '초안 생성' })
   expect(again.getAttribute('aria-disabled')).toBe('true')
@@ -179,7 +179,7 @@ test('요청 제한을 받으면 서버가 알려 준 시간 동안 다시 생�
   fireEvent.click(within(confirm).getByRole('button', { name: '닫기' }))
   fireEvent.click(screen.getByRole('button', { name: 'PPT 만들기' }))
   const reopened = await screen.findByRole('dialog', { name: 'PPT 초안 만들기' })
-  expect(within(reopened).getByText('요청이 많습니다. 약 10분 뒤 다시 시도해 주세요')).toBeTruthy()
+  expect(within(reopened).getByText('요청이 많아요. 약 10분 뒤 다시 시도해 주세요')).toBeTruthy()
   await vi.advanceTimersByTimeAsync(599_000)
   expect(again.getAttribute('aria-disabled')).toBe('true')
   await vi.advanceTimersByTimeAsync(1000)

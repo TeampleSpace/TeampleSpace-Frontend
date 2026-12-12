@@ -181,7 +181,7 @@ test('만들기가 요청 제한에 걸리면 남은 시간을 알리고 이전 
 
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain('발표 대본을 만들지 못했어요. 이전 대본은 그대로 있어요')
-  expect(alert.textContent).toContain('요청이 많습니다. 약 10분 뒤 다시 시도해 주세요')
+  expect(alert.textContent).toContain('요청이 많아요. 약 10분 뒤 다시 시도해 주세요')
   expect(panel().getByText('팀 과제')).toBeTruthy()
 })
 
