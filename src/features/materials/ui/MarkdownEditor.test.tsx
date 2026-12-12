@@ -37,33 +37,57 @@ test('마크다운을 서식이 적용된 모습으로 보여 주고 서식 도�
   expect(screen.getByRole('button', { name: '굵게' })).toHaveProperty('disabled', true)
 })
 
-test('표를 넣고 행과 열을 고친 뒤 표를 지운다', async () => {
+test('표를 넣고 표 편집 메뉴로 행과 열을 고친 뒤 표를 지운다', async () => {
   const onChange = vi.fn()
   render(<MarkdownEditor id="memo" value="" onChange={onChange} page />)
   const body = await screen.findByRole('textbox', { name: '메모 내용' })
   fireEvent.focus(body)
-  const rows = () => body.querySelectorAll('tr').length
-  const columns = () => body.querySelector('tr')?.children.length
+  const size = () => [body.querySelectorAll('tr').length, body.querySelector('tr')?.children.length]
+  const menu = () => screen.queryByRole('menu')
 
-  // 표 편집 도구는 커서가 표 안에 있을 때만 보인다
-  expect(screen.queryByRole('button', { name: '행 추가' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '표' }))
-  await waitFor(() => expect([rows(), columns()]).toEqual([3, 3]))
+  await waitFor(() => expect(size()).toEqual([3, 3]))
   expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('| --- | --- | --- |'))
-  // 표 안에는 표를 또 넣지 않는다
-  expect(screen.getByRole('button', { name: '표' })).toHaveProperty('disabled', true)
 
-  fireEvent.click(screen.getByRole('button', { name: '행 추가' }))
-  await waitFor(() => expect(rows()).toBe(4))
-  fireEvent.click(screen.getByRole('button', { name: '열 추가' }))
-  await waitFor(() => expect(columns()).toBe(4))
-  fireEvent.click(screen.getByRole('button', { name: '행 삭제' }))
-  await waitFor(() => expect(rows()).toBe(3))
-  fireEvent.click(screen.getByRole('button', { name: '열 삭제' }))
-  await waitFor(() => expect(columns()).toBe(3))
+  // 커서가 표 안이면 표 버튼이 표 편집 메뉴 버튼으로 바뀐다
+  const edit = screen.getByRole('button', { name: '표 편집' })
+  expect([edit.getAttribute('aria-pressed'), edit.getAttribute('aria-haspopup')]).toEqual(['true', 'menu'])
 
-  fireEvent.click(screen.getByRole('button', { name: '표 삭제' }))
+  // 버튼에서 Enter나 Space는 클릭으로 바뀐다. 첫 행은 머리글이라 위에 행 추가와 행 삭제가 막히고 이유를 알린다
+  edit.focus()
+  fireEvent.click(edit)
+  const above = screen.getByRole('menuitem', { name: '위에 행 추가' })
+  const removeRow = screen.getByRole('menuitem', { name: '행 삭제' })
+  expect([above, removeRow].map((item) => [item.hasAttribute('disabled'), document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent]))
+    .toEqual(Array(2).fill([true, '첫 행은 표의 머리글이라 지우거나 위에 행을 넣을 수 없어요']))
+
+  // Esc는 메뉴만 닫고 표 편집 버튼으로 돌아간다. 바깥을 눌러도 닫힌다
+  fireEvent.keyDown(screen.getByRole('menuitem', { name: '아래에 행 추가' }), { key: 'Escape' })
+  expect([menu(), document.activeElement]).toEqual([null, edit])
+  fireEvent.click(edit)
+  fireEvent.pointerDown(document.body)
+  expect(menu()).toBeNull()
+
+  // Tab으로 다음 칸으로 간다. 세 번이면 첫 본문 행이다
+  for (let index = 0; index < 3; index++) fireEvent.keyDown(body, { key: 'Tab' })
+
+  // 항목을 고르면 메뉴를 닫고 편집 영역의 원래 칸에서 실행한다
+  const pick = async (name: string, expected: number[]) => {
+    fireEvent.click(screen.getByRole('button', { name: '표 편집' }))
+    fireEvent.click(screen.getByRole('menuitem', { name }))
+    await waitFor(() => expect(size()).toEqual(expected))
+    expect([menu(), document.activeElement]).toEqual([null, body])
+  }
+  await pick('위에 행 추가', [4, 3])
+  await pick('아래에 행 추가', [5, 3])
+  await pick('행 삭제', [4, 3])
+  await pick('오른쪽에 열 추가', [4, 4])
+  await pick('왼쪽에 열 추가', [4, 5])
+  await pick('열 삭제', [4, 4])
+
+  fireEvent.click(screen.getByRole('button', { name: '표 편집' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '표 삭제' }))
   await waitFor(() => expect(body.querySelector('table')).toBeNull())
   expect(onChange).toHaveBeenLastCalledWith(expect.not.stringContaining('|'))
-  expect(screen.queryByRole('button', { name: '행 추가' })).toBeNull()
+  expect(screen.getByRole('button', { name: '표' }).getAttribute('aria-haspopup')).toBeNull()
 })
