@@ -229,10 +229,16 @@ test('오래된 슬라이드와 내용 없는 슬라이드를 구분해 보여 �
   expect(panel().getByText('오래된 대본 1장')).toBeTruthy()
 })
 
-test('대본을 만든 뒤 추가한 슬라이드는 다시 만들면 들어간다고 알린다', async () => {
+test('대본을 만든 뒤 추가했거나 비어 있다가 글이 생긴 슬라이드는 다시 만들면 들어간다고 알린다', async () => {
+  // 대본에 없는 슬라이드
   setup({ script: { ...made(), slides: [made().slides[0]] }, slideId: second.id })
-  expect(await (await ready()).findByText('대본을 만든 뒤에 추가한 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요')).toBeTruthy()
+  expect(await (await ready()).findByText('대본을 만든 뒤에 추가했거나 글이 생긴 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요')).toBeTruthy()
   expect(panel().queryByRole('list')).toBeNull()
+  cleanup()
+  // 만들 때 비어 있다가 글이 생겨 키워드 없이 오래됨인 슬라이드
+  setup({ script: { ...made(), slides: [made().slides[0], { slideId: second.id, keywords: [], transition: null, stale: true }] }, slideId: second.id })
+  expect(await (await ready()).findByText('대본을 만든 뒤에 추가했거나 글이 생긴 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요')).toBeTruthy()
+  expect(panel().queryByText('슬라이드에 내용이 없어 키워드를 만들지 않았어요')).toBeNull()
 })
 
 test('슬라이드를 고치면 대본을 다시 읽어 오래됨을 보여 준다', async () => {
