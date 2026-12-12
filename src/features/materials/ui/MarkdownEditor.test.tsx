@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { Editor } from '@tiptap/react'
 import { MarkdownEditor } from './MarkdownEditor.tsx'
 
 afterEach(cleanup)
@@ -124,4 +125,29 @@ test('표 편집 메뉴가 자르는 상자의 아래를 넘으면 메뉴를 열
   fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
   expect(screen.getByRole('menu').style.maxHeight).toBe('92px')
   rect.mockRestore()
+})
+
+test('여러 칸을 고르면 고른 범위 전체로 머리글과 남는 행과 열을 판단한다', async () => {
+  render(<MarkdownEditor id="memo" value={'| 항목 | 비고 |\n| --- | --- |\n| 설문 | 민지 |\n| 인터뷰 | 준호 |'} onChange={vi.fn()} />)
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const editor = (body as unknown as { editor: Editor }).editor
+  // 칸 위치를 표의 순서대로 모은다. 머리글 두 칸, 본문 네 칸이다
+  const cells: number[] = []
+  editor.state.doc.descendants((node, pos) => { if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') cells.push(pos) })
+  const blocked = async (anchorCell: number, headCell: number) => {
+    act(() => { editor.commands.setCellSelection({ anchorCell: cells[anchorCell], headCell: cells[headCell] }) })
+    fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
+    const names = screen.getAllByRole('menuitem').filter((item) => item.hasAttribute('disabled')).map((item) => item.textContent)
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    return names
+  }
+
+  // 머리글 칸에서 본문 칸까지 고르면 머리글을 지우거나 그 위에 넣지 않는다
+  expect(await blocked(0, 2)).toEqual(['위에 행 추가', '행 삭제'])
+  // 본문 행을 모두 고르면 행을 지울 수 없다
+  expect(await blocked(2, 4)).toEqual(['행 삭제'])
+  // 한 행의 열을 모두 고르면 열을 지울 수 없다
+  expect(await blocked(2, 3)).toEqual(['열 삭제'])
+  // 본문 행 하나만 고르면 지울 수 있다
+  expect(await blocked(4, 4)).toEqual([])
 })
