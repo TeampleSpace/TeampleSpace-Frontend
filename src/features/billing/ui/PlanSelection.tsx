@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../../../shared/ui/Button.tsx'
 import buttons from '../../../shared/ui/Button.module.css'
@@ -9,22 +9,7 @@ import {
 import type { BillingPlan, Metric, Subscription } from '../../../entities/billing/model.ts'
 import base from './BillingPage.module.css'
 import styles from './PlanSelection.module.css'
-
-// 요청 하나를 읽고 다시 시도할 수 있게 한다. 다시 시도하면 이전 결과를 내린다
-function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
-  const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{ attempt: number; data?: T; failed?: boolean }>()
-  useEffect(() => {
-    const controller = new AbortController()
-    load(controller.signal).then(
-      (data) => setResult({ attempt, data }),
-      () => { if (!controller.signal.aborted) setResult({ attempt, failed: true }) },
-    )
-    return () => controller.abort()
-  }, [attempt, load])
-  const current = result?.attempt === attempt ? result : undefined
-  return { loading: !current, data: current?.data, retry: () => setAttempt((value) => value + 1) }
-}
+import { useLoad } from './useLoad.ts'
 
 // 결제 설정이 켜진 서버의 요금제와 내 사용량. 금액과 한도는 서버 값만 쓴다
 export function PlanSelection() {
@@ -125,6 +110,8 @@ function PlanCard({ plan, current, closed, reasonId }: { plan: BillingPlan; curr
     </div>
     <ul className={styles.features}>
       {metrics.filter((metric) => metric.key in plan.limits).map((metric) => <li key={metric.key}>{limitLine(metric, plan.limits[metric.key])}</li>)}
+      {/* 모든 플랜에 같은 기능이라 서버 값 없이 적는다. 템플릿 수는 서버 값이 생기면 더한다 */}
+      <li>PPT 수정과 PPTX, PDF 내보내기</li>
     </ul>
     {current ? <p className={styles.current}>현재 플랜</p>
       // 결제를 열기 전에는 시작 버튼을 막는다
