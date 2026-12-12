@@ -39,7 +39,8 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const end = useRef<HTMLDivElement>(null)
   const inputId = useId()
   const jobs = thread?.id === threadId ? thread.jobs : undefined
-  const owner = !jobs || jobs[0]?.research?.requester?.id === me
+  // 새 대화가 아니면 질문한 팀원으로 확인된 뒤에만 이어 묻기를 연다
+  const owner = !threadId || jobs?.[0]?.research?.requester?.id === me
   const pending = jobs?.some(running) ?? false
 
   useEffect(() => { onDirtyChange(!!draft.trim()) }, [draft, onDirtyChange])
