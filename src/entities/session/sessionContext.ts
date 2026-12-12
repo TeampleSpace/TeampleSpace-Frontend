@@ -3,7 +3,7 @@ import type { AuthCapabilities, User } from './model.ts'
 
 type Context = {
   user: User | null; capabilities: AuthCapabilities | null; loading: boolean; error: unknown
-  refresh: () => Promise<User | null>; setUser: (user: User | null) => void
+  refresh: (options?: { quiet?: boolean }) => Promise<User | null>; setUser: (user: User | null) => void
 }
 export const SessionContext = createContext<Context | null>(null)
 
