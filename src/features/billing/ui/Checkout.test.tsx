@@ -122,13 +122,21 @@ test('결제 정보가 바뀌면 동의를 풀고 새 금액을 읽고 진행 �
   await waitFor(() => expect(readPlans).toHaveBeenCalledTimes(2))
   expect(screen.getByLabelText<HTMLInputElement>('정기 결제와 자동 갱신에 동의합니다 (필수)').checked).toBe(false)
 
+  // 돌려받은 결제의 금액이 화면과 다르면 등록창을 열지 않고 다시 동의받는다
+  begin.mockResolvedValueOnce({ ...start, checkout: { ...start.checkout, amountMinor: 4900 } })
+  agree()
+  await waitFor(() => expect(readPlans).toHaveBeenCalledTimes(3))
+  expect(screen.getByLabelText<HTMLInputElement>('정기 결제와 자동 갱신에 동의합니다 (필수)').checked).toBe(false)
+  expect(assign).not.toHaveBeenCalled()
+  expect(lastCheckout()).toBeUndefined()
+
   rememberCheckout(start)
   begin.mockRejectedValueOnce(apiError(409, 'BILLING_CHECKOUT_IN_PROGRESS'))
   agree()
   expect(await screen.findByRole('heading', { name: '진행 중인 결제가 있어요' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '결제 결과 확인' }).getAttribute('href')).toBe(`/billing/return?checkoutId=${id}`)
   // 응답을 받은 요청은 새 멱등키로 다시 보낸다
-  expect(begin.mock.calls[1][1]).not.toBe(begin.mock.calls[0][1])
+  expect(new Set(begin.mock.calls.map(([, key]) => key)).size).toBe(3)
   cleanup()
 
   vi.spyOn(billingApi, 'subscription').mockResolvedValue(subscriptionSchema.parse(samplePastDue))
@@ -196,6 +204,21 @@ test('결제창을 닫았거나 카드를 등록하지 못하면 같은 결제�
   mount(`/billing/return?checkoutId=${id}&code=REJECT_CARD_COMPANY`, <BillingReturnPage />)
   expect(await screen.findByRole('heading', { name: '카드를 등록하지 못했어요' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 결제하기' })).toBeTruthy()
+})
+
+test('등록창을 다시 열었다가 다른 이유로 거절되면 새 이유로 안내한다', async () => {
+  rememberCheckout({ checkout: { ...start.checkout, expiresAt: new Date(Date.now() + 600_000).toISOString() }, toss: { ...start.toss, authUrl: null } })
+  const request = vi.fn().mockRejectedValue(Object.assign(new Error('닫음'), { code: 'PAY_PROCESS_CANCELED' }))
+  vi.stubGlobal('TossPayments', (clientKey: string) => ({ payment: ({ customerKey }: { customerKey: string }) => ({ requestBillingAuth: (options: unknown) => request(clientKey, customerKey, options) }) }))
+  // 공식 스크립트를 읽은 것으로 둔다
+  vi.spyOn(document.head, 'append').mockImplementation((script) => { (script as HTMLScriptElement).onload?.(new Event('load')) })
+  vi.spyOn(billingApi, 'checkout').mockResolvedValue(status({ status: 'pending' }))
+  mount(`/billing/return?checkoutId=${id}&code=REJECT_CARD_COMPANY`, <BillingReturnPage />)
+  expect(await screen.findByRole('heading', { name: '카드를 등록하지 못했어요' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '다시 결제하기' }))
+  expect(await screen.findByRole('heading', { name: '결제를 취소했어요' })).toBeTruthy()
+  const url = `http://localhost:5173/billing/return?checkoutId=${id}`
+  expect(request).toHaveBeenCalledWith(start.toss.clientKey, start.toss.customerKey, { method: 'CARD', successUrl: url, failUrl: url })
 })
 
 test.each([
