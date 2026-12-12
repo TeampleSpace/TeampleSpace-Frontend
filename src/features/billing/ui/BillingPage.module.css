@@ -97,6 +97,12 @@
 .modalText { display: grid; gap: var(--space-12); color: var(--color-secondary); }
 .divided { padding-top: var(--space-16); border-top: 1px solid var(--color-border); color: var(--color-ink); }
 .end { margin-left: auto; }
+/* 플랜 변경. 바꿀 플랜을 고르는 줄과 요약의 안내 줄 */
+.choices { display: grid; gap: var(--space-12); margin: 0; padding: 0; border: 0; }
+.choices label { display: flex; align-items: center; gap: var(--space-12); min-height: 56px; padding: var(--space-12) var(--space-16); border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer; }
+.choices label:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.choices label span:last-child { margin-left: auto; color: var(--color-secondary); }
+.lines { display: grid; gap: var(--space-8); margin: 0; padding-left: var(--space-20); color: var(--color-secondary); }
 
 @media (max-width: 1050px) {
   .columns, .manage { grid-template-columns: 1fr; }

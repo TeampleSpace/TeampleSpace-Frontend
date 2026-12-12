@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { billingApi } from '../../../entities/billing/api.ts'
 import { formatDate, formatDay, formatWon, planName } from '../../../entities/billing/model.ts'
 import type { Subscription } from '../../../entities/billing/model.ts'
@@ -20,6 +20,7 @@ type Action = 'cancel' | 'resume' | 'refund' | 'clearDowngrade'
 
 const plansPath = '/account/subscription'
 const primaryLink = `${buttons.button} ${buttons.primary}`
+const secondaryLink = `${buttons.button} ${buttons.secondary}`
 // 닫은 무료 전환 알림. 끝난 시각을 적어 두고 같은 알림은 다시 보이지 않는다
 const seenKey = 'teamplespace.billing.endedSeen'
 const pollMs = 2000
@@ -82,7 +83,9 @@ function Manage() {
   const [modal, setModal] = useState<'confirm' | 'refund'>()
   const [busy, setBusy] = useState<Action>()
   const [failure, setFailure] = useState<{ action: Action; error: unknown }>()
-  const [said, setSaid] = useState<string>()
+  // 플랜 변경 화면에서 돌아오면 그 결과를 알림 줄로 보인다
+  const location = useLocation()
+  const [said, setSaid] = useState<string | undefined>(() => (location.state as { said?: string } | null)?.said)
   const [seen, setSeen] = useState(() => localStorage.getItem(seenKey))
   const [poll, setPoll] = useState(0)
   const lock = useRef(false)
@@ -221,11 +224,14 @@ function Manage() {
           </dd></div>}
           <div><dt>결제 수단</dt><dd>{cardText(current.paymentMethod)}</dd></div>
         </dl>
-        {/* ponytail: 플랜 변경은 다음 PR, 결제 수단 변경은 #285에서 이 줄에 더한다 */}
+        {/* ponytail: 결제 수단 변경은 #285에서 이 줄에 더한다 */}
         <div className={base.actions}>
           {!paid ? <Link className={primaryLink} to={plansPath}>플랜 선택</Link>
             : ending ? <Button variant="secondary" loading={busy === 'resume'} onClick={() => void act('resume')}>해지 취소</Button>
-              : settled && <Button variant="text" onClick={() => { setFailure(undefined); setModal('confirm') }}>해지 예약</Button>}
+              : settled && <>
+                {!pastDue && <Link className={secondaryLink} to={plansPath}>플랜 변경</Link>}
+                <Button variant="text" onClick={() => { setFailure(undefined); setModal('confirm') }}>해지 예약</Button>
+              </>}
         </div>
       </section>
       <Usage subscription={current} title="이번 달 이용량" stacked />
