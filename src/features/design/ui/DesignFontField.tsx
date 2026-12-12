@@ -125,7 +125,7 @@ export function DesignFontField({ projectId, uploadsEnabled, fonts, font, fontAs
   }
 
   return <div className={styles.field}>
-    <label htmlFor={fieldId}>폰트</label>
+    <label htmlFor={fieldId}>글꼴</label>
     <select id={fieldId} value={uploadValue ?? font} disabled={disabled || uploading}
       aria-invalid={!!error} aria-describedby={error ? `${fieldId}-error` : undefined}
       onChange={(event) => choose(event.target.value)}>

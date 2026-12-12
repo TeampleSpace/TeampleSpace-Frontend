@@ -285,7 +285,7 @@ test('접근 권한이 사라지면 원문과 자료 화면을 함께 가린다'
   mock.removeMember(member)
   pdf.failRender = 1
   fireEvent.click(popup.getByRole('button', { name: '다음 쪽' }))
-  expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없습니다')).toBeTruthy()
+  expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없어요')).toBeTruthy()
   expect(screen.queryByRole('dialog', { name: '자료 보기' })).toBeNull()
   expect(screen.queryByText('보고서.pdf')).toBeNull()
 })

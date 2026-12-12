@@ -230,9 +230,10 @@ function EvidencePicker({ projectId, item, outline, initial, onClose, onSaved, o
     void load(++latestRequest.current, undefined, list.nextCursor)
   }
 
+  // 처음부터 연결된 자료가 없으면 고르기 전까지 보낼 것이 없다. 연결돼 있던 자료를 모두 풀었을 때만 연결 해제다
   return <>
     <Modal open size="confirm" title="연결할 자료를 선택하세요" onClose={requestClose}
-      footer={<><Button variant="secondary" onClick={requestClose} disabled={busy}>취소</Button><Button loading={busy} disabled={conflict || retryUntil > 0} onClick={() => void save()}>{selected.length ? `${selected.length}개 연결` : '연결 해제'}</Button></>}>
+      footer={<><Button variant="secondary" onClick={requestClose} disabled={busy}>취소</Button><Button loading={busy} disabled={conflict || retryUntil > 0 || (!selected.length && !original.length)} onClick={() => void save()}>{selected.length ? `${selected.length}개 연결` : original.length ? '연결 해제' : '자료 연결'}</Button></>}>
       <div className={styles.picker}>
         <Field label="자료 검색" type="search" value={query} maxLength={255} placeholder="자료 이름으로 검색" disabled={busy}
           onChange={(event) => { setQuery(event.target.value); setLoading(true); setListError(undefined); setMoreBusy(false) }} />

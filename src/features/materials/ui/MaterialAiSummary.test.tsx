@@ -70,7 +70,7 @@ test('분석은 확인 뒤에만 요청하고 응답 유실 뒤 같은 키로 �
   expect(summarize).not.toHaveBeenCalled()
   const action = screen.getByRole('button', { name: '분석 요청' })
   fireEvent.click(action)
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.click(action)
   await screen.findByText('추출한 본문의 핵심 내용')
   expect(summarize).toHaveBeenCalledTimes(2)

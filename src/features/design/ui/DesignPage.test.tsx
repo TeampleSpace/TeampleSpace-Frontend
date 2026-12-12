@@ -304,7 +304,7 @@ test('글꼴 업로드가 끝난 뒤 저장하고 기본 글꼴로 바꾸면 업
   fireEvent.click(save)
   await screen.findByText('디자인을 저장했어요')
   expect(vi.mocked(designApi.save).mock.calls[0][1]).toEqual({ expectedVersion: 1, mode: 'custom', custom: saved.custom })
-  const selection = screen.getByRole<HTMLSelectElement>('combobox', { name: '폰트' })
+  const selection = screen.getByRole<HTMLSelectElement>('combobox', { name: '글꼴' })
   fireEvent.change(selection, { target: { value: 'Pretendard' } })
   expect(selection.value).toBe('Pretendard')
   fireEvent.click(save)

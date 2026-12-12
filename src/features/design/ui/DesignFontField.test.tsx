@@ -82,7 +82,7 @@ test('업로드 파일을 그대로 전송하고 저장할 글꼴과 미리보�
   onPreview.mockClear()
   render(<Field saved={assetId} />)
   await waitFor(() => expect(onPreview).toHaveBeenCalledWith(`ProjectFont-${assetId}`))
-  const select = screen.getByRole('combobox', { name: '폰트' }) as HTMLSelectElement
+  const select = screen.getByRole('combobox', { name: '글꼴' }) as HTMLSelectElement
   expect(select.selectedOptions[0].textContent).toBe(projectFont.fileName)
   fireEvent.change(select, { target: { value: 'Noto Sans' } })
   expect(onSelection).toHaveBeenLastCalledWith({ font: 'Noto Sans' })
@@ -121,7 +121,7 @@ test('서버에서 적용한 글꼴이 기존 목록에 없으면 다시 읽어 
   view.rerender(<DesignFontField {...props} fontAssetId={assetId} />)
 
   await screen.findByRole('option', { name: projectFont.fileName })
-  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '폰트' }).value).toBe(`upload:${assetId}`)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '글꼴' }).value).toBe(`upload:${assetId}`)
   await waitFor(() => expect(onPreview).toHaveBeenLastCalledWith(`ProjectFont-${assetId}`))
   expect(fetcher.mock.calls.filter(([path]) => String(path) === rootUrl)).toHaveLength(2)
 })

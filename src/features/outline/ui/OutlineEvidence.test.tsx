@@ -69,7 +69,7 @@ test('준비 완료 자료만 선택 가능하며 항목 전용 API에 정확한
   fireEvent.click(extra)
   const save = screen.getByRole('button', { name: '2개 연결' })
   fireEvent.click(save)
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.click(save)
   const requests = vi.mocked(outlineApi.saveSources).mock.calls
   expect(requests).toHaveLength(2)
@@ -88,7 +88,7 @@ test('응답을 잃은 뒤 처음 선택으로 돌아와도 이전 저장과 새
   const extra = await screen.findByRole('checkbox', { name: /새 근거/ })
   fireEvent.click(extra)
   fireEvent.click(screen.getByRole('button', { name: '2개 연결' }))
-  await screen.findByText(/서버에 연결할 수 없습니다/)
+  await screen.findByText(/서버에 연결할 수 없어요/)
   fireEvent.click(extra)
   fireEvent.click(screen.getByRole('button', { name: '1개 연결' }))
   await screen.findByText('이전 저장 결과를 확인했어요. 새 선택을 저장하려면 다시 연결해 주세요.')

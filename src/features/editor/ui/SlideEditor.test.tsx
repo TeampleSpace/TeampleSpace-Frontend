@@ -277,7 +277,7 @@ test('아직 문서가 없으면 안내하고 개발 서버에서는 예제 문�
   const create = vi.fn(() => Promise.resolve())
   mount(open(fetchImpl), create)
 
-  expect(await screen.findByRole('heading', { name: '아직 만든 PPT가 없어요.' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: '아직 만든 PPT가 없어요' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '발표 구성으로 이동' }).getAttribute('href')).toBe(`/projects/${projectId}/outline`)
   fireEvent.click(screen.getByRole('button', { name: '개발용 예제 문서 만들기' }))
   expect(create).toHaveBeenCalledOnce()
@@ -293,7 +293,7 @@ test('프로젝트에 접근할 수 없게 되면 편집 화면 대신 안내를
     )
   mount(open(denied))
 
-  expect((await screen.findByRole('alert')).textContent).toContain('이 프로젝트에 더 이상 접근할 수 없습니다')
+  expect((await screen.findByRole('alert')).textContent).toContain('이 프로젝트에 더 이상 접근할 수 없어요')
   expect(screen.getByRole('link', { name: '프로젝트 목록으로' })).toBeTruthy()
 })
 
@@ -593,8 +593,8 @@ test('저장 단축키는 서버가 저장을 확인한 뒤에 저장했어요�
 })
 
 test.each([
-  [403, 'FORBIDDEN', '이 프로젝트에 더 이상 접근할 수 없습니다'],
-  [401, 'UNAUTHENTICATED', '로그인이 만료되었습니다. 다시 로그인해 주세요'],
+  [403, 'FORBIDDEN', '이 프로젝트에 더 이상 접근할 수 없어요'],
+  [401, 'UNAUTHENTICATED', '로그인이 만료됐어요. 다시 로그인해 주세요'],
 ])('저장이 %i로 거절되면 다시 시도를 권하지 않고 이유를 알린다', async (status, code, title) => {
   const { server } = setup()
   const inner = server.fetchAs(userA)
@@ -620,7 +620,7 @@ test('토큰을 새로 받아도 CSRF로 거절되면 접근 거절로 보지 �
   fireEvent.doubleClick(await body())
   fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '다시 보낼 본문' } })
   expect(await screen.findByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeTruthy()
-  expect(screen.queryByText('이 프로젝트에 더 이상 접근할 수 없습니다')).toBeNull()
+  expect(screen.queryByText('이 프로젝트에 더 이상 접근할 수 없어요')).toBeNull()
   csrf = false
   for (const button of screen.getAllByRole('button', { name: '다시 시도' })) fireEvent.click(button)
   await waitFor(() => expect(screen.queryByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeNull())
