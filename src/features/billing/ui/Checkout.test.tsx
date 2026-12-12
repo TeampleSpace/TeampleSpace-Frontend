@@ -103,7 +103,8 @@ test('두 필수 동의를 받아야 결제를 시작하고 응답을 받지 못
   expect(url.searchParams.get('successUrl')).toBe(`http://localhost:5173/billing/return?checkoutId=${id}`)
   expect(url.searchParams.get('failUrl')).toBe(`http://localhost:5173/billing/return?checkoutId=${id}`)
   expect(lastCheckout()?.checkout.id).toBe(id)
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '결제창을 여는 중이에요' }).disabled).toBe(true)
+  // 옮겨 가는 동안 포커스를 지킨 채 실행만 막는다
+  expect(screen.getByRole('button', { name: '결제창을 여는 중이에요' }).getAttribute('aria-disabled')).toBe('true')
 })
 
 test('결제 정보가 바뀌면 동의를 풀고 새 금액을 읽고 진행 중인 결제나 구독이 있으면 새로 결제하지 않는다', async () => {
@@ -134,6 +135,45 @@ test('결제 정보가 바뀌면 동의를 풀고 새 금액을 읽고 진행 �
   vi.spyOn(billingApi, 'subscription').mockResolvedValue(subscriptionSchema.parse(samplePastDue))
   mount('/account/subscription/checkout?plan=pro', <CheckoutPage />)
   expect(await screen.findByRole('heading', { name: '이미 일반 플랜을 쓰고 있어요' })).toBeTruthy()
+})
+
+test('결제 시작이 막히거나 실패하면 바뀐 안내의 다음 자리로 포커스를 옮기고 요청 제한 동안은 다시 시작하지 않는다', async () => {
+  vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
+  vi.spyOn(billingApi, 'subscription').mockResolvedValue(free)
+  const limited = new ApiError(429, { error: { code: 'RATE_LIMITED', message: 'RATE_LIMITED', retryable: true }, requestId: 'r' }, 1)
+  const begin = vi.spyOn(billingApi, 'startCheckout').mockRejectedValueOnce(apiError(409, 'VERSION_CONFLICT'))
+    .mockRejectedValueOnce(limited).mockRejectedValueOnce(apiError(409, 'BILLING_CHECKOUT_IN_PROGRESS'))
+  mount('/account/subscription/checkout?plan=basic', <CheckoutPage />)
+  const agree = () => {
+    fireEvent.click(screen.getByLabelText('정기 결제와 자동 갱신에 동의합니다 (필수)'))
+    fireEvent.click(screen.getByLabelText('이용약관과 해지, 환불 안내를 확인했습니다 (필수)'))
+    fireEvent.click(screen.getByRole('button', { name: '결제 서비스로 이동' }))
+  }
+  await screen.findByRole('button', { name: '결제 서비스로 이동' })
+  agree()
+  // 금액을 다시 읽은 뒤 첫 동의 칸에서 다시 시작한다
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('정기 결제와 자동 갱신에 동의합니다 (필수)')))
+
+  agree()
+  expect((await screen.findByRole('alert')).textContent).toContain('요청이 많습니다')
+  const retry = screen.getByRole('button', { name: '다시 시도' })
+  await waitFor(() => expect(document.activeElement).toBe(retry))
+  expect(retry.getAttribute('aria-disabled')).toBe('true')
+  expect(screen.getByRole('button', { name: '결제 서비스로 이동' }).getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(retry)
+  expect(begin).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBeNull(), { timeout: 2000 })
+
+  fireEvent.click(retry)
+  const heading = await screen.findByRole('heading', { name: '진행 중인 결제가 있어요' })
+  await waitFor(() => expect(document.activeElement).toBe(heading))
+})
+
+test('결제를 끈 서버에서는 결제 복귀 주소로 들어와도 결과를 묻지 않고 플랜 선택으로 돌아간다', async () => {
+  const read = vi.spyOn(billingApi, 'checkout')
+  mount(`/billing/return?checkoutId=${id}`, <BillingReturnPage />, false)
+  expect(await screen.findByRole('heading', { name: '플랜 선택 화면' })).toBeTruthy()
+  expect(read).not.toHaveBeenCalled()
 })
 
 test('서버가 돌려준 대기 중 결제의 금액이 다르면 그 금액으로 다시 동의받고 그 결제로 등록창을 연다', async () => {

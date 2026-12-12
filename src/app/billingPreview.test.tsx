@@ -61,12 +61,10 @@ test('내 계정에서 구독 요금 안내로 이동하고 구매는 실행할 
   expect(request.mock.calls.some(([url]) => String(url).startsWith('/v1/billing/'))).toBe(false)
 })
 
-test('결제 복귀 주소의 성공 값으로 구독 완료를 표시하지 않는다', async () => {
+test('결제를 끈 서버에서는 결제 복귀 주소의 성공 값으로 구독 완료를 표시하지 않고 플랜 선택으로 돌아간다', async () => {
   const { preview } = open('/billing/return?status=succeeded&sessionId=example')
-  await screen.findByRole('heading', { name: '확인할 결제가 없어요' })
-  expect(screen.queryByText(/구독이 시작됐어요/)).toBeNull()
-  fireEvent.click(screen.getByRole('link', { name: '플랜 선택' }))
   await screen.findByRole('heading', { name: '개인 월 구독', level: 1 })
+  expect(screen.queryByText(/구독이 시작됐어요/)).toBeNull()
   expect(preview.state.location.pathname).toBe('/account/subscription')
 })
 
