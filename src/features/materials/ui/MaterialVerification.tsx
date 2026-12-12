@@ -76,9 +76,11 @@ export function MaterialVerification({ material, onChanged, onError }: {
     const read = (status?: Job['status']) => materialsApi.latestVerification(material.projectId, material.id, controller.signal, status)
     read().then(async (latest) => {
       if (!latest) return
-      const done = latest.status === 'succeeded' ? undefined : await read('succeeded')
-      setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current
-        : { job: latest, result: resultOf(latest) ?? resultOf(done) ?? current.result })
+      setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current : applied(latest)(current))
+      if (latest.status === 'succeeded') return
+      // 앞서 마친 결과는 따로 읽는다. 읽지 못해도 최신 작업은 그대로 보여 준다
+      const result = resultOf(await read('succeeded').catch(() => undefined))
+      if (result) setCheck((current) => current.job?.id === latest.id && !current.result ? { ...current, result } : current)
     }).catch(() => undefined) // 읽지 못하면 들고 있는 작업을 그대로 둔다
     return () => controller.abort()
   }, [enabled, material])
