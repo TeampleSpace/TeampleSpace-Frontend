@@ -233,6 +233,30 @@ test('취소를 요청한 동안 분석 취소 버튼은 포커스를 지킨 채
   expect(mock.calls.some((call) => call.path.endsWith('/cancel'))).toBe(false)
 })
 
+test('분석 영역이나 실패 안내가 사라질 때 그 안의 초점은 다음 자리로 옮기고 다른 곳의 초점은 둔다', async () => {
+  mock.faults.holdAnalysis = true
+  mock.seed('file', '끝날 보고서.pdf', { status: 'processing' })
+  mount()
+  const cancel = await screen.findByRole('button', { name: '분석 취소' })
+  cancel.focus()
+  fireEvent.click(cancel)
+  expect(await screen.findByText('분석을 취소했어요')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '다시 시도' })))
+
+  // 다시 시도로 실패 안내가 사라지면 제목으로 간다
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(await screen.findByText('분석 대기 중')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '끝날 보고서.pdf' })))
+
+  // 분석이 끝날 때 초점이 작업 영역 밖에 있으면 건드리지 않는다
+  const menu = screen.getByRole('button', { name: '자료 관리' })
+  menu.focus()
+  mock.faults.holdAnalysis = false
+  fireEvent.focus(window)
+  await waitFor(() => expect(screen.queryByRole('button', { name: '분석 취소' })).toBeNull())
+  expect(document.activeElement).toBe(menu)
+})
+
 test('자료 관리 메뉴에서 고른 창은 메뉴 버튼을 돌아갈 곳으로 남긴다', async () => {
   mock.seed('memo', '회의록')
   // 창을 열 때 포커스가 있던 곳이 창을 닫은 뒤 돌아갈 곳이다
