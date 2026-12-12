@@ -234,3 +234,29 @@ test('붙여 넣은 이미지는 기본 설명으로 올려 넣는다', async ()
   fireEvent.paste(body, { clipboardData: { files: [file], types: ['Files'], getData: () => '' } })
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![붙여 넣은 이미지](/v1/projects/p1/images/f2)')))
 })
+
+test('등록 응답을 기다리는 동안 취소하거나 다른 이미지를 고르면 늦게 온 이미지는 넣지 않는다', async () => {
+  const ticket = { uploadId: 'u3', uploadUrl: 'https://storage.test/u3', uploadMethod: 'PUT' as const, uploadHeaders: {}, expiresAt: '2999-01-01T00:00:00Z' }
+  vi.spyOn(materialsApi, 'prepareUpload').mockResolvedValue(ticket)
+  vi.spyOn(materialsApi, 'sendFile').mockResolvedValue()
+  const late: ((image: { fileObjectId: string; url: string }) => void)[] = []
+  vi.spyOn(materialsApi, 'createImage').mockImplementation(() => new Promise((resolve) => { late.push(resolve) }))
+  const onChange = renderWithImages('설문 결과')
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  await waitFor(() => expect(body.textContent).toBe('설문 결과'))
+
+  pickImage(new File(['png'], '첫 사진.png', { type: 'image/png' }))
+  await waitFor(() => expect(late).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  await act(async () => { late[0]({ fileObjectId: 'f1', url: '/v1/projects/p1/images/f1' }) })
+
+  pickImage(new File(['png'], '둘째 사진.png', { type: 'image/png' }))
+  await waitFor(() => expect(late).toHaveLength(2))
+  pickImage(new File(['png'], '셋째 사진.png', { type: 'image/png' }))
+  await waitFor(() => expect(late).toHaveLength(3))
+  await act(async () => { late[1]({ fileObjectId: 'f2', url: '/v1/projects/p1/images/f2' }) })
+  await act(async () => { late[2]({ fileObjectId: 'f3', url: '/v1/projects/p1/images/f3' }) })
+
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![셋째 사진](/v1/projects/p1/images/f3)')))
+  expect([...body.querySelectorAll('img[src]')].map((image) => image.getAttribute('src'))).toEqual(['/v1/projects/p1/images/f3'])
+})
