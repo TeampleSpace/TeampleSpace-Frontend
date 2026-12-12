@@ -39,6 +39,8 @@ export function MaterialVerification({ material, onChanged, onError }: {
   const [saveError, setSaveError] = useState<unknown>()
   const [{ job, result }, setCheck] = useState<Check>({})
   const [requesting, setRequesting] = useState(false)
+  // 취소 요청을 보내는 동안. 작업이 실제로 멈추기 전에는 cancelRequestedAt으로 취소 중을 보여 준다
+  const [canceling, setCanceling] = useState(false)
   const [checkError, setCheckError] = useState<unknown>()
   const [sources, setSources] = useState<{ revisionId: string; found: boolean }>()
   const key = useRef<string | undefined>(undefined)
@@ -143,6 +145,7 @@ export function MaterialVerification({ material, onChanged, onError }: {
 
   async function cancel() {
     if (!job) return
+    setCanceling(true)
     try {
       // 취소 전에 끝난 작업이면 결과까지 받는다
       setCheck(applied(await materialsApi.cancelJob(job.id)))
@@ -150,6 +153,8 @@ export function MaterialVerification({ material, onChanged, onError }: {
     } catch (reason) {
       onError(reason)
       setCheckError(reason)
+    } finally {
+      setCanceling(false)
     }
   }
 
@@ -178,8 +183,8 @@ export function MaterialVerification({ material, onChanged, onError }: {
     {enabled && <>
       {noSources ? <p id={noteId} className={own.note}>본문에 출처가 없어 대조할 수 없어요</p>
         : running ? <div className={own.line}>
-          <p role="status">출처와 내용을 대조하고 있어요</p>
-          <Button variant="text" onClick={() => void cancel()}>대조 취소</Button>
+          <p role="status">{job?.cancelRequestedAt ? '출처 대조를 취소하고 있어요' : '출처와 내용을 대조하고 있어요'}</p>
+          <Button variant="text" loading={canceling} disabled={!!job?.cancelRequestedAt} onClick={() => void cancel()}>대조 취소</Button>
         </div>
         : failed ? <div className={own.line}>
           <p role="alert">출처 대조를 마치지 못했어요. 확인 상태는 그대로예요</p>
