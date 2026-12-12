@@ -91,3 +91,15 @@ test('표를 넣고 표 편집 메뉴로 행과 열을 고친 뒤 표를 지운�
   expect(onChange).toHaveBeenLastCalledWith(expect.not.stringContaining('|'))
   expect(screen.getByRole('button', { name: '표' }).getAttribute('aria-haspopup')).toBeNull()
 })
+
+test('표 편집 메뉴가 도구 줄 오른쪽을 넘으면 메뉴를 열 때 도구 줄 오른쪽에 맞춘다', async () => {
+  // 좁은 화면처럼 도구 줄 오른쪽 끝이 375px이고 메뉴는 400px까지 나간다
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, this.getAttribute('role') === 'menu' ? 400 : 375, 32)
+  })
+  render(<MarkdownEditor id="memo" value={'| 항목 | 비고 |\n| --- | --- |\n| 설문 | 민지 |'} onChange={vi.fn()} page />)
+  fireEvent.focus(await screen.findByRole('textbox', { name: '메모 내용' }))
+  fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
+  expect(screen.getByRole('menu').style.left).toBe('-25px')
+  rect.mockRestore()
+})
