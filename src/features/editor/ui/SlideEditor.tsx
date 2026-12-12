@@ -17,6 +17,9 @@ import { PositionField } from './PositionField.tsx'
 import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
+import { ScriptPanel } from './ScriptPanel.tsx'
+import { useScript } from '../script.ts'
+import type { ScriptControl } from '../script.ts'
 import styles from './SlideEditor.module.css'
 
 // 여러 요소의 상태 중 가장 먼저 알려야 하는 것
@@ -179,9 +182,11 @@ type Props = {
   generate?: ReactNode
   // 서버가 AI 수정을 지원할 때만 요청 버튼을 보여 준다
   aiRevision?: boolean
+  // 서버가 발표 대본을 지원할 때만 대본 영역을 보여 준다
+  presentationScript?: boolean
 }
 
-export function SlideEditor({ projectId, projectName, session, slideId, slideViewers = [], onViewSlide, onCreateSample, generate, aiRevision = false }: Props) {
+export function SlideEditor({ projectId, projectName, session, slideId, slideViewers = [], onViewSlide, onCreateSample, generate, aiRevision = false, presentationScript = false }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const navigate = useNavigate()
   const base = `/projects/${projectId}/slides`
@@ -194,6 +199,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
   }, [currentId, onViewSlide])
   useProjectFonts(projectId, view?.slides.flatMap((slide) =>
     slide.elements.flatMap((element) => element.type === 'text' ? [element.style.fontFamily] : [])) ?? [])
+  const script = useScript(view?.id, view?.version, presentationScript)
 
   if (state.rejected) {
     return (
@@ -300,6 +306,8 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
           heading={`${String(index + 1).padStart(2, '0')} / ${slideName(slide, index)}`}
           label={`${String(index + 1).padStart(2, '0')}번 - ${slideName(slide, index)}`}
           aiRevision={aiRevision}
+          script={presentationScript ? script : undefined}
+          slideCount={view.slides.length}
           onGo={(target) => {
             const last = view.slides.length - 1
             const next = { prev: index - 1, next: index + 1, first: 0, last }[target]
@@ -320,6 +328,8 @@ function Workspace({
   heading,
   label,
   aiRevision,
+  script,
+  slideCount,
   onGo,
 }: {
   session: EditorSession
@@ -329,6 +339,8 @@ function Workspace({
   heading: string
   label: string
   aiRevision: boolean
+  script?: ScriptControl
+  slideCount: number
   onGo: (target: 'prev' | 'next' | 'first' | 'last') => void
 }) {
 
@@ -551,6 +563,7 @@ function Workspace({
             </select>
           </label>
         </div>
+        {script && <ScriptPanel control={script} slide={slide} slideCount={slideCount} online={online} />}
       </section>
 
       <aside aria-label="요소 정보" className={styles.inspector}>
