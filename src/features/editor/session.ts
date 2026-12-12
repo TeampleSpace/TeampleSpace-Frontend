@@ -959,7 +959,8 @@ export function createEditorSession(options: {
   function snapshot(): Promise<void> {
     const since = addSeq
     snapshotting ??= client
-      .request(`/projects/${projectId}/sync-snapshot?scope=editor`, editorSnapshotSchema)
+      // 응답이 없으면 제한 시간에 끊어 다시 연결이 새 요청을 만들게 한다
+      .request(`/projects/${projectId}/sync-snapshot?scope=editor`, editorSnapshotSchema, { timeoutMs: requestTimeoutMs })
       .then((result) => {
         stats.snapshots += 1
         loaded = true
