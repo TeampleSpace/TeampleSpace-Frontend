@@ -723,7 +723,7 @@ function Workspace({
             {selected.type === 'text' && <>
               <h3>글자 스타일</h3>
               <div className={styles.position}>
-                <PositionField key={selected.id} label="글자 크기" value={selected.style.fontSize} min={1}
+                <PositionField key={selected.id} label="글자 크기" value={selected.style.fontSize} min={1} max={400}
                   disabled={locked(selected.id)} onChange={(fontSize) => session.edit(selected.id, { style: { ...selected.style, fontSize } })} />
                 <label>글자색<input type="color" disabled={locked(selected.id)} value={selected.style.color}
                   onChange={(event) => session.edit(selected.id, { style: { ...selected.style, color: event.target.value } })} /></label>

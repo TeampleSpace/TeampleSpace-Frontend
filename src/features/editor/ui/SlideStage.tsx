@@ -61,6 +61,8 @@ function TextEditor({
       aria-label="텍스트 편집"
       autoFocus
       readOnly={readOnly}
+      // 서버와 같은 상한이다
+      maxLength={2000}
       // 화면용 문서의 글을 그대로 보여 준다. 내 입력이 없을 때 온 다른 사람의 수정도 바로 보인다
       value={element.content.text}
       onChange={(event) => onInput(event.target.value, composing.current)}
