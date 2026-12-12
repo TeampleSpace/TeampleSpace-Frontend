@@ -52,8 +52,9 @@ export class ApiError extends Error {
     this.requestId = body.requestId
     this.retryAfterSeconds = retryAfterSeconds
     const { metric, limit, used, resetsAt, planKey } = body.error
+    // 날짜로 읽을 수 없는 다시 채움 시각은 버려서 안내에서 그 문장만 뺀다
     if (body.error.code === 'USAGE_LIMIT_EXCEEDED' && metric && limit !== undefined && used !== undefined && planKey)
-      this.usageLimit = { metric, limit, used, resetsAt: resetsAt ?? null, planKey }
+      this.usageLimit = { metric, limit, used, resetsAt: resetsAt && !Number.isNaN(Date.parse(resetsAt)) ? resetsAt : null, planKey }
   }
 }
 
