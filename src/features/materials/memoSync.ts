@@ -101,15 +101,24 @@ export function startMemoSync(options: {
   // 놓친 조각을 읽는다. 읽지 못하면 간격을 늘려 다시 읽고 계속 실패하면 멈춰 다시 보내기를 기다린다
   let reloadTimer: ReturnType<typeof setTimeout> | undefined
   let reloadFails = 0
+  let readStuck = false
   function reload() {
     clearTimeout(reloadTimer)
-    load().then(() => { reloadFails = 0 }, (reason: unknown) => {
+    load().then(() => {
+      reloadFails = 0
+      // 읽기 실패로 멈췄던 상태를 푼다. 보내지 못한 입력이 남았으면 그 실패 안내는 그대로 둔다
+      if (!readStuck || stopped) return
+      readStuck = false
+      if (pending.length === 0) { offline = false; error = undefined }
+      report()
+    }, (reason: unknown) => {
       if (stopped) return
       if (reloadFails < retryDelaysMs.length) {
         reloadTimer = setTimeout(reload, retryDelaysMs[reloadFails++])
         return
       }
       reloadFails = 0
+      readStuck = true
       offline = true
       error = reason
       report()
