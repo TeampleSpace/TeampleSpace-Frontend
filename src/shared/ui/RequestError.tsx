@@ -11,6 +11,7 @@ function errorMessage(error: unknown) {
       VERSION_CONFLICT: '다른 곳에서 내용이 변경되었습니다. 최신 내용을 다시 불러와 주세요',
       FEATURE_NOT_ENABLED: '아직 사용할 수 없는 기능입니다',
       RATE_LIMITED: '요청이 많습니다. 잠시 뒤 다시 시도해 주세요',
+      USAGE_LIMIT_EXCEEDED: '요금제 한도를 넘어 처리하지 않았습니다',
     }
     return messages[error.code] ?? error.message
   }

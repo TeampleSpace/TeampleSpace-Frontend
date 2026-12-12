@@ -5,6 +5,7 @@ import type { Project } from '../entities/project/model.ts'
 import { Button } from '../shared/ui/Button.tsx'
 import type { CurrentProject, ViewedSlide } from '../shared/lib/shellContext.ts'
 import { RequestBanner } from '../features/requests/ui/RequestBanner.tsx'
+import { UsageLimitNotice } from '../features/billing/ui/UsageLimitNotice.tsx'
 import { colorOf, tabLabels, tabOf, useProjectViewers } from '../features/presence/viewers.ts'
 import { ProjectViewers, TabViewers } from '../features/presence/ProjectViewers.tsx'
 import styles from './AppShell.module.css'
@@ -159,6 +160,7 @@ export default function AppShell() {
       <ProjectViewers viewers={viewers} />
       {match?.params.projectId && <RequestBanner key={match.params.projectId} projectId={match.params.projectId} />}
       <Outlet context={{ setCurrentProject, setViewedSlide, slideViewers }} />
+      <UsageLimitNotice />
     </div>
   </div>
 }

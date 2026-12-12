@@ -10,6 +10,7 @@ import sampleSubscription from '../../../../contracts/examples/subscription.json
 import { billingApi } from '../../../entities/billing/api.ts'
 import { billingPlansSchema, subscriptionSchema } from '../../../entities/billing/model.ts'
 import { SubscriptionPage } from './BillingPage.tsx'
+import { SubscriptionEntry } from './SubscriptionEntry.tsx'
 
 const plans = billingPlansSchema.parse(samplePlans)
 const subscription = subscriptionSchema.parse(sampleSubscription)
@@ -63,6 +64,7 @@ test('요금제와 이번 달 사용량을 서버 값으로 그리고 결제를 
   expect(pro.getByText('자료 요약과 조사 월 150회')).toBeTruthy()
   expect(pro.getByText('직접 만드는 프로젝트 무제한')).toBeTruthy()
   expect(pro.getByText('자료 업로드 2GB')).toBeTruthy()
+  expect(pro.getByText('PPT 수정과 PPTX, PDF 내보내기')).toBeTruthy()
   const start = basic.getByRole('button', { name: '일반 시작하기' }) as HTMLButtonElement
   expect(start.disabled).toBe(true)
   expect(document.getElementById(start.getAttribute('aria-describedby') ?? '')?.textContent)
@@ -107,4 +109,13 @@ test('사용량 응답의 기간이 날짜가 아니면 화면 전체 대신 사
   expect(await screen.findByText('사용량을 불러오지 못했어요')).toBeTruthy()
   expect(await screen.findByRole('heading', { name: '일반' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+})
+
+test('내 계정의 구독 줄은 서버의 내 플랜 이름과 플랜 선택을 보여 준다', async () => {
+  vi.spyOn(billingApi, 'subscription').mockResolvedValue(subscription)
+  render(<MemoryRouter><SubscriptionEntry /></MemoryRouter>)
+  const entry = within(screen.getByRole('region', { name: '구독' }))
+  expect(entry.getByText('플랜을 확인하고 있어요')).toBeTruthy()
+  expect(await entry.findByText('무료 플랜')).toBeTruthy()
+  expect(entry.getByRole('link', { name: '플랜 선택' }).getAttribute('href')).toBe('/account/subscription')
 })
