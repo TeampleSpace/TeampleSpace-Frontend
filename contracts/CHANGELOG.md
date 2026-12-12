@@ -3,11 +3,42 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `ed2709d`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `282c10e`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-12 결제 수단 변경
+
+기준 커밋은 `06c3e0c`다.
+
+- 결제 시작 `POST /v1/billing/checkouts`에 `kind: card_change`를 받는다. 본문은 `{ kind }`뿐이고 카드 등록과 확인, 상태 조회는 구독 시작과 같다. 설명은 `billing.md`의 결제 수단 변경에 있다
+- 응답의 `planKey`는 지금 요금제, `amountMinor`는 0이다. 재시도 중인 구독이면 확인 뒤 새 카드로 바로 결제하며 `amountMinor`가 구독 금액이 된다
+- 새 카드로 한 밀린 결제가 거절되면 결제는 `succeeded`이고 `failure`에 결제 실패 코드가 담긴다. 카드는 바뀌고 구독은 재시도 중 그대로다
+- 살아 있는 구독이 없거나 환불을 처리하는 중이면 `BILLING_SUBSCRIPTION_NOT_ACTIVE`(409)다
+- 예제 `checkout-card-change.json`을 추가했다
+
+## 2026-12-12 결제 내역과 구독 중 탈퇴
+
+기준 커밋은 `282c10e`다.
+
+- 결제 내역 `GET /v1/billing/transactions?cursor=&limit=`를 더했다. 응답은 `{ items, nextCursor }`이고 항목은 `{ id, kind, description, amountMinor, currency, status, occurredAt, receiptUrl, testMode }`다. 내 기록만 최근 순으로 나오고 `limit`은 1에서 100, 기본 20이다. 남의 기록이나 틀린 커서는 `INVALID_CURSOR`(422)다
+- `kind`는 `payment`, `refund`이고 `status`는 `done`, `failed`, `canceled`다. 승인 중인 정기 결제는 끝난 뒤에 나오고 부분 취소된 결제는 `done`이다. `occurredAt`은 결제가 승인되거나 실패한 시각, 환불은 요청한 시각이고 취소되어도 바뀌지 않는다. 환불은 끝난 뒤에 `done`이나 `failed`로 나오고 환불된 결제는 `canceled`다. `receiptUrl`은 토스 영수증 주소이고 없으면 null이다. `testMode`는 그 결제를 테스트 키로 처리했는지다
+- 살아 있는 구독이 있으면 탈퇴 `DELETE /v1/me`가 `BILLING_SUBSCRIPTION_EXISTS`(409), 처리 중인 결제가 있으면 `BILLING_CHECKOUT_IN_PROGRESS`(409)다. 재인증 증명보다 먼저 확인한다. 카드 등록 전인 결제는 탈퇴할 때 닫고 결제 기록은 지우지 않는다
+- 스키마 `BillingTransaction`, `BillingTransactionList`와 예제 `billing-transactions.json`을 추가했다. 두 오류 코드의 설명에 탈퇴를 더했다
+
+## 2026-12-12 구독 환불
+
+기준 커밋은 `56140b3`다.
+
+- 환불 `POST /v1/me/subscription/refund`를 더했다. 본문 없이 `Idempotency-Key`가 필요하고 202 `{ subscription }`으로 답한다. 토스 결제 취소가 확인되면 구독이 끝나 `free`와 `lastEnded.reason` `refunded`다. 설명은 `billing.md`의 환불에 있다
+- 내 구독 조회에 필수 값 `refund`를 더했다. 구독 중이 아니면 null이고 `{ eligible, reason, deadline, status }`다. reason은 period_passed, used, canceled이고 status는 processing, failed다
+- 기준 결제는 구독 시작이나 정기 결제의 가장 최근 승인이고 그 뒤 7일 안에 한도에서 차감되는 AI 작업이 없어야 한다. 기준 뒤에 낸 상위 변경 차액은 같이 환불한다
+- 처리하는 동안은 무료 한도로 판정하고 상위 변경은 `BILLING_SUBSCRIPTION_NOT_ACTIVE`다
+- 기준 결제의 환불이 확인되면 차액 환불이 실패해도 구독이 끝난다. 기준 결제의 환불이 실패하면 구독이 남고 `refund.status`가 failed다
+- 오류 코드 `BILLING_REFUND_NOT_ALLOWED`(409)를 더했다. 기한이 지났거나 AI 작업을 썼거나 토스에서 기준 결제가 이미 취소되었거나 앞 환불이 실패한 경우다
+- 예제 `subscription-refund-processing.json`을 추가했고 구독 예제들에 `refund`를 넣었다
 
 ## 2026-12-12 구독 해지와 요금제 변경
 
-기준 커밋은 `ed2709d`다.
+기준 커밋은 `eefdc90`다.
 
 - 해지 예약 `POST /v1/me/subscription/cancel`과 되돌리기 `POST /v1/me/subscription/resume`을 더했다. 기간이 끝날 때까지 지금 요금제 한도를 쓰고 다음 결제를 하지 않는다. 재시도 중인 구독은 바로 끝나고 기간이 끝난 해지 예약은 되돌릴 수 없다. 설명은 `billing.md`의 해지와 요금제 변경에 있다
 - 상위 변경 견적 `GET /v1/billing/upgrade-quote?planKey=`와 상위 변경 결제 `POST /v1/billing/checkouts` 본문 `{ kind: "upgrade", planKey, planVersion, expectedAmountMinor }`를 더했다. 저장한 카드로 남은 기간의 차액을 결제하고 202 CheckoutStatus를 돌려준다. 결제가 확인된 뒤에만 요금제가 오르고 결제일은 그대로다. 금액이 견적과 다르면 `VERSION_CONFLICT`다

@@ -1,6 +1,6 @@
 # 구독과 사용량 계약
 
-개인 월 구독의 요금제, 결제와 구독 시작, 해지와 요금제 변경, 내 구독과 사용량 조회다. 결제 대행사는 토스페이먼츠 정기 결제다.
+개인 월 구독의 요금제, 결제와 구독 시작, 해지와 요금제 변경, 환불, 결제 수단 변경, 내 구독과 사용량 조회다. 결제 대행사는 토스페이먼츠 정기 결제다.
 
 | 요청 | 성공 응답 |
 | --- | --- |
@@ -14,6 +14,8 @@
 | POST /v1/me/subscription/downgrade | 200 [SubscriptionReply](examples/subscription-downgrade-scheduled.json) |
 | DELETE /v1/me/subscription/downgrade | 200 SubscriptionReply |
 | GET /v1/billing/upgrade-quote?planKey= | 200 [UpgradeQuote](examples/upgrade-quote.json) |
+| POST /v1/me/subscription/refund | 202 [SubscriptionReply](examples/subscription-refund-processing.json) |
+| GET /v1/billing/transactions?cursor=&limit= | 200 [BillingTransactionList](examples/billing-transactions.json) |
 
 - 로그인한 사용자만 요청할 수 있고 그 밖에는 `UNAUTHENTICATED`다
 - 서버 설정에서 구독이 켜져 있고 토스페이먼츠 키 두 개가 모두 있을 때만 `featureFlags.billing`이 true다. false면 두 요청은 `SERVICE_UNAVAILABLE`이고 사용량 한도를 적용하지 않는다
@@ -40,7 +42,7 @@
 
 ## 결제와 카드 등록
 
-결제는 checkout 하나로 다룬다. `kind`가 `subscribe`인 구독 시작과 `upgrade`인 상위 요금제 변경을 받는다. 상위 변경은 아래 해지와 요금제 변경에 적는다. 구독 시작은 카드를 등록하면 서버가 빌링키를 저장하고 첫 결제를 승인한 뒤 구독을 시작한다.
+결제는 checkout 하나로 다룬다. `kind`가 `subscribe`인 구독 시작, `upgrade`인 상위 요금제 변경, `card_change`인 결제 수단 변경을 받는다. 상위 변경은 아래 해지와 요금제 변경에, 결제 수단 변경은 아래 결제 수단 변경에 적는다. 구독 시작은 카드를 등록하면 서버가 빌링키를 저장하고 첫 결제를 승인한 뒤 구독을 시작한다.
 
 - 결제 시작 본문은 `{ kind, planKey, planVersion, termsVersion, termsAccepted }`이고 `Idempotency-Key`가 필요하다. 금액, 요금제, 약관 버전은 이때 서버 값으로 고정하고 클라이언트가 보낸 금액은 쓰지 않는다
 - 무료 요금제나 모르는 요금제는 `VALIDATION_FAILED`, 약관에 동의하지 않으면 `REQUIRED_CONSENT`, `planVersion`이나 `termsVersion`이 지금 값과 다르면 `VERSION_CONFLICT`다. 요금제 조회를 다시 읽고 시작한다
@@ -57,6 +59,16 @@
 - `failed`의 `failure.code`는 `BILLING_CARD_DECLINED`(카드사 거절), `BILLING_CARD_REGISTRATION_FAILED`(카드 등록 인증 만료나 불일치), `BILLING_PROVIDER_UNAVAILABLE`(결제 대행사 설정이나 응답 문제), `BILLING_PAYMENT_FAILED`(카드 거절이 아닌 승인 실패)다. 실패하면 구독은 켜지지 않는다. 실패한 결제는 열린 결제가 아니라서 바로 다시 시작할 수 있다
 - 빌링키와 인증 키는 응답에 담지 않는다. 카드 번호는 저장하지 않고 카드사와 끝 네 자리만 둔다
 
+## 결제 수단 변경
+
+구독 중인 사용자가 카드를 바꾼다. 카드 등록과 확인, 상태 조회는 구독 시작과 같다.
+
+- 결제 시작 본문은 `{ kind: "card_change" }`이고 `Idempotency-Key`가 필요하다. 201 [CheckoutStart](examples/checkout-card-change.json)가 오고 `planKey`는 지금 요금제, `amountMinor`는 0이다. 살아 있는 구독이 없거나 환불을 처리하는 중이면 `BILLING_SUBSCRIPTION_NOT_ACTIVE`(409)다. 대기 중인 결제 수단 변경이 있으면 그 결제를 200으로 돌려준다
+- 새 빌링키 발급이 성공한 뒤에만 카드를 바꾼다. 발급에 실패하면 결제가 `failed`이고 이전 카드를 그대로 쓴다. 바꾼 뒤 이전 빌링키는 서버가 토스에서 지우고 실패하면 다시 시도한다
+- 재시도 중(`past_due`)인 구독은 새 카드로 바로 한 번 결제한다. 이때 `amountMinor`가 구독 금액으로 바뀐다. 승인되면 `active`로 돌아가고 기간과 결제일은 그대로다. 거절되면 카드는 바뀐 채 결제는 `succeeded`이고 `failure`에 결제 실패 코드가 담긴다. 재시도 횟수와 다음 시도 시각은 그대로다
+- 해지를 예약했거나 기간이 지났거나 정기 결제를 처리하는 중이면 바로 결제하지 않고 정기 결제에 맡긴다. 결제 수단 변경을 처리하는 동안 정기 결제는 기다린다
+- `succeeded`이면 응답의 `subscription.paymentMethod`가 새 카드다
+
 ## 해지와 요금제 변경
 
 토스페이먼츠에 구독 관리 화면이 없어 서버 API로 한다. 쓰기 요청은 모두 `Idempotency-Key`가 필요하고 같은 키로 다시 보내면 저장한 응답을 돌려준다. 해지, 되돌리기, 하위 예약과 지우기의 응답은 `{ subscription }`이고 값은 내 구독 조회와 같다.
@@ -72,6 +84,18 @@
 - 지금보다 낮은 유료 요금제만 예약할 수 있고 그 밖에는 `VALIDATION_FAILED`(`planKey`, `NOT_DOWNGRADE`)다. 무료로 바꾸려면 해지한다. `planVersion`이 다르면 `VERSION_CONFLICT`다. 다시 예약하면 앞의 예약을 바꾼다
 - `DELETE /v1/me/subscription/downgrade`는 예약을 지워 `pendingPlan`이 null이 된다. 상위 변경이 성공해도 하위 예약은 지워진다. 해지를 예약하면 하위 예약은 적용되지 않아 `pendingPlan`이 null로 보이고 되돌리면 다시 보인다
 
+## 환불
+
+결제한 뒤 7일 안이고 그 뒤로 AI 작업을 쓰지 않았으면 전액 환불하고 무료로 돌아간다. 부분 환불은 없다.
+
+- 내 구독 조회의 `refund`가 판단이다. 구독 중이 아니면 null이고 `{ eligible, reason, deadline, status }`다. 기준 결제는 구독 시작이나 정기 결제의 가장 최근 승인이고 `deadline`은 그 7일 뒤다. 상위 변경 차액은 기준이 아니고 기준 뒤에 낸 차액은 같이 환불한다
+- `eligible`이 false인 이유 `reason`은 기한이 지났으면 `period_passed`, 기준 결제 뒤에 사용량 한도에서 차감되는 AI 작업을 요청했으면 `used`, 환불 요청 없이 토스에서 기준 결제가 취소되었으면 `canceled`다. 실패하거나 취소된 작업은 세지 않는다. 처리 중이거나 앞 환불이 실패했으면 null이다
+- `status`는 환불을 처리하는 중이면 `processing`, 토스에서 취소를 거절해 실패했으면 `failed`이고 그 밖에는 null이다. 실패한 환불은 다시 요청할 수 없어 문의로 처리한다. 기준 결제의 환불이 확인되면 차액 환불이 실패해도 구독이 끝나고, 기준 결제의 환불이 실패하면 차액이 환불됐어도 구독이 남아 `failed`가 보인다
+- 환불 `POST /v1/me/subscription/refund`는 본문 없이 `Idempotency-Key`와 함께 보낸다. 202 `{ subscription }`이 바로 오고 `refund.status`가 `processing`이다. 내 구독 조회를 2초 간격으로 불러 `status`가 `free`이고 `lastEnded.reason`이 `refunded`면 끝난 것이다
+- 처리 중에 다시 보내도 새로 환불하지 않고 같은 형식으로 답한다. 연달아 누르거나 토스 취소 웹훅이 함께 와도 결제마다 취소는 한 번이다
+- 처리하는 동안은 무료 한도로 판정해 유료 한도를 더 쓸 수 없고 상위 변경은 `BILLING_SUBSCRIPTION_NOT_ACTIVE`다. 정기 결제는 환불 결과를 기다린다
+- 조건에 맞지 않거나 앞 환불이 실패했으면 `BILLING_REFUND_NOT_ALLOWED`(409), 살아 있는 구독이 없으면 `BILLING_SUBSCRIPTION_NOT_ACTIVE`(409), 상위 변경 결제가 처리 중이면 `BILLING_CHECKOUT_IN_PROGRESS`(409)다
+
 ## 정기 결제
 
 구독 기간이 끝나면 서버가 저장한 카드로 다음 기간 요금을 결제한다. 화면이 부르는 API는 없고 내 구독 조회로 상태를 본다.
@@ -84,6 +108,26 @@
 - 기간마다, 시도마다 결제 기록을 먼저 만들고 고정한 주문 번호로 승인해 같은 기간에 두 번 결제하지 않는다. 결과를 모르는 결제는 같은 주문 번호로 조회해 이어 간다
 - 서버가 오래 멈췄다가 올라오면 지난 기간은 건너뛰고 지금이 든 기간 하나만 결제한다. 재시도 중이던 기간이 지났으면 그 기간은 결제하지 않고 지금이 든 기간을 처음 시도부터 결제한다
 - 정기 결제를 기다리거나 다시 시도하는 동안에는 새 결제를 시작할 수 없고 `BILLING_SUBSCRIPTION_EXISTS`(409)다
+
+## 결제 내역
+
+`GET /v1/billing/transactions`는 내 결제 기록을 최근 순으로 나눠 준다. 다른 사용자의 기록은 나오지 않는다.
+
+- `limit`은 1에서 100이고 기본 20이다. 범위 밖이면 `VALIDATION_FAILED`(422)다. 다음 페이지는 `nextCursor`를 `cursor`로 보내고 null이면 끝이다
+- 커서는 내 기록의 식별자만 받는다. 형식이 틀리거나 내 기록이 아니면 `INVALID_CURSOR`(422)이고 처음부터 다시 부른다
+- 순서는 `occurredAt`의 최근 순이다. 결제의 `occurredAt`은 승인되거나 실패한 시각이고 나중에 취소되어도 바뀌지 않아 목록 순서가 그대로다. 취소되면 `status`만 `canceled`로 바뀌고 환불은 따로 `refund` 기록으로 환불을 요청한 시각에 나온다
+- 환불 기록은 토스 취소가 끝난 뒤에 `done`이나 `failed`로 나오고 처리하는 동안에는 나오지 않는다. 환불된 결제는 `canceled`다. 상위 변경 차액처럼 함께 환불한 결제마다 환불 기록이 하나씩 나오고 그중 일부만 실패하면 실패한 것만 `failed`다. 환불 기록의 주문 이름과 `testMode`는 원 결제와 같다
+- `kind`는 결제 `payment`와 환불 `refund`다. `status`는 `done`, `failed`, `canceled`다. 정기 결제는 승인을 마친 뒤에 나오고 승인 중에는 나오지 않는다. 기간이 지나 승인하지 않고 닫은 정기 결제 시도도 `failed`로 나온다. 부분 취소된 결제는 `done`이다
+- 실패한 결제도 시도마다 하나씩 나온다. 실패 사유는 담지 않는다
+- `description`은 결제할 때 토스에 보낸 주문 이름이다. `receiptUrl`은 승인 응답의 토스 영수증 주소이고 실패했거나 받지 못했으면 null이다
+- `testMode`는 그 결제를 토스페이먼츠 테스트 키로 처리했는지다. true인 결제는 실제로 청구되지 않았다. 나중에 라이브 키로 바꿔도 앞의 기록은 그대로 true다
+
+## 탈퇴와 결제 기록
+
+- 살아 있는 구독이 있으면 `DELETE /v1/me`는 `BILLING_SUBSCRIPTION_EXISTS`(409)다. 해지를 예약해도 기간이 끝나 구독이 끝날 때까지 탈퇴할 수 없다. 재시도 중인 구독도 재시도가 끝날 때까지 살아 있다
+- 카드 등록 뒤 처리 중인 결제가 있으면 `BILLING_CHECKOUT_IN_PROGRESS`(409)다. 끝난 뒤 다시 시도한다. 카드 등록 전인 결제는 탈퇴할 때 `expired`로 닫는다
+- 이 확인은 재인증 증명을 쓰기 전에 하므로 막혀도 증명은 그대로 쓸 수 있다
+- 결제 기록은 탈퇴해도 지우지 않는다
 
 ## 토스 웹훅
 
