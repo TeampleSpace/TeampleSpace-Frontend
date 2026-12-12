@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 import { Editor } from '@tiptap/core'
 import * as Y from 'yjs'
 import { memoExtensions } from './memoExtensions.ts'
@@ -24,7 +24,16 @@ function at(editor: Editor, text: string) {
   return found
 }
 
-const reopen = (markdown: string) => new Editor({ extensions: memoExtensions(), content: markdown, contentType: 'markdown' })
+// 만든 편집기는 테스트가 끝날 때 정리한다. 남은 타이머가 환경 정리 뒤에 돌면 처리되지 않은 오류가 난다
+const editors: Editor[] = []
+afterEach(() => { editors.splice(0).forEach((editor) => editor.destroy()) })
+function open(options: ConstructorParameters<typeof Editor>[0]) {
+  const editor = new Editor(options)
+  editors.push(editor)
+  return editor
+}
+
+const reopen = (markdown: string) => open({ extensions: memoExtensions(), content: markdown, contentType: 'markdown' })
 
 test('표가 든 메모를 GFM 표로 저장하고 다시 열어도 같은 표가 된다', () => {
   const first = reopen('앞 문단\n\n| 항목 | 비고 |\n| --- | --- |\n| **굵게** | [안내](https://example.com/a) |\n|  | a \\| b |\n| 첫 줄<br>둘째 줄 | 끝 |\n\n뒤 문단')
@@ -72,7 +81,7 @@ test('공유 메모에서 두 팀원이 같은 표를 따로 고쳐도 둘의 �
     const send = () => Y.applyUpdate(docs[1 - index], update, 'relay')
     if (live) send(); else pending.push(send)
   }))
-  const [mine, theirs] = docs.map((doc) => new Editor({ extensions: memoExtensions(doc) }))
+  const [mine, theirs] = docs.map((doc) => open({ extensions: memoExtensions(doc) }))
 
   mine.commands.setContent('| 항목 | 담당 |\n| --- | --- |\n| 설문 | 민지 |', { contentType: 'markdown' })
   expect(cells(theirs)).toEqual([['항목', '담당'], ['설문', '민지']])
