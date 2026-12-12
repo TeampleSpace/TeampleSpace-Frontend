@@ -9,8 +9,10 @@ function limitedText(max: number) {
 }
 
 // 백엔드 계약 stage-2.schema.json의 MaterialResearchResult
+// action은 이어 묻기를 처리한 방식이다. save는 앞선 답변을 자료로 추가했고 rewrite는 형태만 바꿨다. 없으면 조사다
 const researchResultSchema = z.object({
   type: z.literal('material_research'),
+  action: z.enum(['research', 'save', 'rewrite']).optional(),
   topic: limitedText(200),
   markdown: limitedText(8000),
   sources: z.array(z.object({ title: limitedText(200), url: z.string().regex(/^https?:\/\//).max(2000) })).min(1).max(10),

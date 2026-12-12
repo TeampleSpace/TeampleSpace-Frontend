@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { TransportError } from '../../../shared/api/client.ts'
@@ -12,12 +12,14 @@ import Markdown from './Markdown.tsx'
 import styles from './ResearchChat.module.css'
 
 const running = (job: Job) => job.status === 'queued' || job.status === 'running'
+const resultOf = (job?: Job) => { const parsed = job?.status === 'succeeded' ? parseResearchResult(job) : undefined; return parsed?.success ? parsed.data : undefined }
+const actionOf = (job?: Job) => { const result = resultOf(job); return result && (result.action ?? 'research') }
 const operationLabels = { append: '내용 추가', revise: '내용 수정', organize: '내용 정리' } as const
 
 // AI 탭의 조사 대화. 대화는 팀원 모두 읽고 질문한 팀원만 이어 묻고 자료로 추가한다
 export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMaterial, onDirtyChange, onError }: {
   projectId: string; threadId: string | null; onThread: (id: string | null, sent?: boolean) => void
-  onAdded: (material: Material) => void; onOpenMaterial: (id: string) => void
+  onAdded: (material?: Material) => void; onOpenMaterial: (id: string) => void
   onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
 }) {
   const me = useSession().user?.id
@@ -30,6 +32,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const [error, setError] = useState<unknown>()
   const sendRetry = useRef<{ intent: string; key: string } | null>(null)
   const lock = useRef(false)
+  const watching = useRef(new Set<string>())
   const end = useRef<HTMLDivElement>(null)
   const inputId = useId()
   const jobs = thread?.id === threadId ? thread.jobs : undefined
@@ -38,6 +41,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
 
   useEffect(() => { onDirtyChange(!!draft.trim()) }, [draft, onDirtyChange])
   useEffect(() => () => onDirtyChange(false), [onDirtyChange])
+  const addedBySaying = useEffectEvent(() => onAdded())
 
   // 고른 대화의 첫 조사와 이어 묻기를 읽는다. 조사 중이면 끝날 때까지 다시 읽는다
   useEffect(() => {
@@ -49,7 +53,11 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
         const [root, rest] = await Promise.all([materialsApi.job(threadId!, controller.signal), researchApi.thread(projectId, threadId!, controller.signal)])
         if (controller.signal.aborted) return
         const next = [root, ...rest.items.reverse()]
+        // 말로 추가한 요청이 끝나면 자료 목록을 다시 읽게 한다. 앞선 답변의 추가 표시는 같은 응답에 담겨 온다
+        const added = next.some(job => watching.current.has(job.id) && job.status === 'succeeded' && job.research?.appliedMaterialId)
+        watching.current = new Set(next.filter(running).map(job => job.id))
         setThread({ id: threadId!, jobs: next }); setLoadError(undefined)
+        if (added) addedBySaying()
         if (next.some(running)) timer = setTimeout(() => void read(), 2000)
       } catch (reason) {
         if (controller.signal.aborted) return
@@ -92,6 +100,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
       const queued = await researchApi.start(projectId, topic, sendRetry.current.key, followUp ? { followUpJobId: followUp.id } : undefined)
       if (queued.type !== 'material_research') throw new TransportError('invalid_response')
       sendRetry.current = null
+      watching.current.add(queued.id)
       setDraft('')
       const root = queued.research?.threadId ?? queued.id
       if (followUp && threadId === root) setThread(current => current?.id === root ? { id: root, jobs: [...current.jobs, queued] } : current)
@@ -103,8 +112,10 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
     }
   })
 
+  // 형태만 바꾼 답변은 그 앞에 조사한 질문을 자료 제목으로 쓴다
   const add = (job: Job) => guarded(job.id, async () => {
-    const applied = await researchApi.apply(projectId, job.id, { title: researchTopic(job).slice(0, limits.title) || '자료 조사' })
+    const asked = actionOf(job) === 'rewrite' ? jobs?.slice(0, jobs.indexOf(job)).findLast(item => actionOf(item) === 'research') ?? job : job
+    const applied = await researchApi.apply(projectId, job.id, { title: researchTopic(asked).slice(0, limits.title) || '자료 조사' })
     setThread(current => current && { ...current, jobs: current.jobs.map(item => item.id === job.id && item.research
       ? { ...item, research: { ...item.research, appliedMaterialId: applied.material.id } } : item) })
     onAdded(applied.material)
@@ -125,7 +136,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const header = <div className={styles.header}>
     <div>
       <h2>AI 자료 조사</h2>
-      <p>{threadId && author ? (owner ? '내 대화예요. 결과를 보고 이어서 물어보세요.' : `${author.name} 님의 대화예요. 읽기만 할 수 있어요.`)
+      <p>{threadId && author ? (owner ? (followUp ? '내 대화예요. 이어서 묻거나 자료에 추가해 달라고 말해 보세요' : '내 대화예요. 결과를 보고 이어서 물어보세요.') : `${author.name} 님의 대화예요. 읽기만 할 수 있어요.`)
         : '궁금한 주제를 물어보면 웹에서 찾아 출처와 함께 정리해요.'}</p>
     </div>
     {threadId && <div className={styles.headerActions}>
@@ -134,14 +145,14 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   </div>
 
   const composer = owner && <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void send() }}>
-    <label htmlFor={inputId} className={styles.hidden}>{followUp ? '이어서 물어보기' : '조사할 주제'}</label>
+    <label htmlFor={inputId} className={styles.hidden}>{followUp ? '이어서 묻거나 요청하기' : '조사할 주제'}</label>
     <textarea id={inputId} rows={2} maxLength={topicMax} value={draft} disabled={busy === 'send'}
-      placeholder={followUp ? '예: 두 번째 내용을 사례와 함께 더 자세히 알려 줘' : '예: 배열과 연결 리스트의 삽입 비용을 예시로 비교'}
+      placeholder={followUp ? '예: 두 번째 내용을 더 알려 줘, 표로 정리해서 자료에 추가해 줘' : '예: 배열과 연결 리스트의 삽입 비용을 예시로 비교'}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() }
       }} />
-    <Button type="submit" loading={busy === 'send'} disabled={!draft.trim() || pending}>{followUp ? '이어 묻기' : '조사 시작'}</Button>
+    <Button type="submit" loading={busy === 'send'} disabled={!draft.trim() || pending}>{followUp ? '보내기' : '조사 시작'}</Button>
   </form>
 
   if (!threadId) return <section className={styles.chat} aria-label="AI 자료 조사">
@@ -168,43 +179,72 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
     <div className={styles.log} role="log" aria-live="polite">
       {!jobs && !loadError && <p role="status">대화를 불러오고 있어요.</p>}
       <RequestError error={loadError} action={<Button variant="text" onClick={() => setReload(value => value + 1)}>다시 불러오기</Button>} />
-      {jobs?.map(job => <Turn key={job.id} job={job} mine={job.research?.requester?.id === me} busy={busy === job.id}
+      {jobs?.map(job => <Turn key={job.id} job={job} prior={jobs.find(item => item.id === job.research?.followUpJobId)}
+        mine={job.research?.requester?.id === me} busy={busy === job.id}
         onAdd={() => void add(job)} onCancel={() => void cancel(job)} onOpen={onOpenMaterial} />)}
       <div ref={end} />
     </div>
     <RequestError error={error} />
-    {owner && pending && <p className={styles.note}>조사가 끝나면 이어서 물어볼 수 있어요.</p>}
+    {owner && (pending ? <p className={styles.note}>조사가 끝나면 이어서 물어볼 수 있어요.</p>
+      : followUp && <p className={styles.note}>자료에 추가해 달라고 말하면 마지막 답변을 자료로 추가해요. 표로 정리해 달라고 함께 말할 수 있어요</p>)}
     {composer}
   </section>
 }
 
-function Turn({ job, mine, busy, onAdd, onCancel, onOpen }: {
-  job: Job; mine: boolean; busy: boolean; onAdd: () => void; onCancel: () => void; onOpen: (id: string) => void
+// 질문과 답변 한 쌍. 말로 자료에 추가한 답변은 추가 결과를 맨 위에 두고 추가한 내용을 접어 둘 수 있다
+function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
+  job: Job; prior?: Job; mine: boolean; busy: boolean; onAdd: () => void; onCancel: () => void; onOpen: (id: string) => void
 }) {
   const research = job.research
   const operation = research?.operation ?? 'new'
+  const asked = !!research?.followUpJobId
   const parsed = job.status === 'succeeded' ? parseResearchResult(job) : undefined
   const result = parsed?.success ? parsed.data : undefined
+  const action = result?.action ?? 'research'
+  // 앞선 답변을 그대로 추가했으면 접고, 표로 정리하는 것처럼 본문이 달라졌으면 펼친 채로 시작한다
+  const [unfolded, setUnfolded] = useState<boolean>()
+  const shown = unfolded ?? resultOf(prior)?.markdown !== result?.markdown
+  const bodyId = useId()
+  const sources = result && <>
+    <p className={styles.sourcesTitle}>출처 {result.sources.length}개</p>
+    <ol className={styles.sources}>{result.sources.map(source => <li key={source.url}>
+      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+    </li>)}</ol>
+  </>
   return <>
     <div className={styles.question}>
       <p>{researchTopic(job)}</p>
       <small>{research?.requester?.name ?? '팀원'} · {formatWhen(job.createdAt)}
-        {operation !== 'new' && research?.materialTitle && ` · ${research.materialTitle}에 ${operationLabels[operation]}`}</small>
+        {operation !== 'new' && research?.materialTitle && ` · ${research.materialTitle}에 ${operationLabels[operation]}`}
+        {action === 'rewrite' && ' · 형태만 바꿈'}{action === 'save' && ' · 자료에 추가'}</small>
     </div>
     <div className={styles.answer}>
       {running(job) && <div className={styles.progress}>
-        <p role="status">{job.cancelRequestedAt ? '조사를 취소하고 있어요' : job.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}</p>
+        <p role="status">{job.cancelRequestedAt ? '조사를 취소하고 있어요' : asked ? '요청을 확인하고 있어요'
+          : job.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}</p>
         {mine && <Button variant="text" loading={busy} disabled={!!job.cancelRequestedAt} onClick={onCancel}>조사 취소</Button>}
       </div>}
-      {job.status === 'failed' && <p role="alert">{job.error?.message ?? '자료를 조사하지 못했어요.'} 같은 질문을 다시 보내 보세요.</p>}
+      {job.status === 'failed' && <p role="alert">{asked
+        ? `${job.error?.message ?? '요청을 처리하지 못했어요.'} 자료는 추가되지 않았어요. 같은 내용을 다시 보내 보세요`
+        : `${job.error?.message ?? '자료를 조사하지 못했어요.'} 같은 질문을 다시 보내 보세요.`}</p>}
       {job.status === 'canceled' && <p>조사를 취소했어요.</p>}
       {parsed && !parsed.success && <p role="alert">조사 결과의 형식을 읽을 수 없어요.</p>}
-      {result && <>
+      {result && action === 'save' && <>
+        <div className={styles.added}>
+          <p>자료로 추가했어요<span className={styles.badge}>확인 전</span></p>
+          {research?.appliedMaterialId && <Button variant="secondary" onClick={() => onOpen(research.appliedMaterialId!)}>자료 열기</Button>}
+        </div>
+        <p className={styles.note}>AI가 추가한 자료예요. 자료에서 내용을 확인해 주세요</p>
+        <div className={styles.fold}>
+          <Button variant="text" aria-expanded={shown} aria-controls={bodyId} onClick={() => setUnfolded(!shown)}>
+            {shown ? '추가한 내용 접기' : '추가한 내용 보기'}</Button>
+        </div>
+        <div id={bodyId} className={styles.markdown} hidden={!shown}><Markdown>{result.markdown}</Markdown></div>
+        {sources}
+      </>}
+      {result && action !== 'save' && <>
         <div className={styles.markdown}><Markdown>{result.markdown}</Markdown></div>
-        <p className={styles.sourcesTitle}>출처 {result.sources.length}개</p>
-        <ol className={styles.sources}>{result.sources.map(source => <li key={source.url}>
-          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
-        </li>)}</ol>
+        {sources}
         {research?.applicationConflict
           ? <p className={styles.note}>선택한 자료가 먼저 바뀌어 결과를 자동으로 반영하지 못했어요.</p>
           : research?.appliedMaterialId
