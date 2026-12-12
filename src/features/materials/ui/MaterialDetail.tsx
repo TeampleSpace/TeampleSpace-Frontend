@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { formatBytes, jobErrorMessages, kindLine, statusLabel } from '../../../entities/material/model.ts'
 import type { Material } from '../../../entities/material/model.ts'
 import { SourceLink } from './ExternalLink.tsx'
+import { Menu } from './Menu.tsx'
 import styles from './Materials.module.css'
 import linkStyles from './Links.module.css'
 
@@ -70,36 +71,16 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
   </>
 }
 
-// 자료 관리 메뉴. Esc와 바깥 포커스로 닫고 닫으면 버튼으로 돌아간다
+// 자료 관리 메뉴
 function ManageMenu({ material, onManage, extra }: {
   material: Material; onManage: (action: ManageAction) => void; extra?: (close: () => void) => ReactNode
 }) {
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  const menuId = useId()
   const reasonId = useId()
-  useEffect(() => {
-    if (!open) return
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
-  const close = () => setOpen(false)
-  const pick = (action: ManageAction) => { close(); onManage(action) }
-  return <div className={styles.menu} ref={root}
-    onKeyDown={(event) => {
-      if (event.key !== 'Escape' || !open) return
-      event.stopPropagation(); close()
-      root.current?.querySelector<HTMLElement>('button')?.focus()
-    }}
-    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close() }}>
-    <Button variant="text" aria-haspopup="menu" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((value) => !value)}>자료 관리</Button>
-    {open && <div id={menuId} role="menu" className={styles.menuList}>
-      {extra?.(close)}
-      <Button variant="text" role="menuitem" onClick={() => pick('rename')}>이름 변경</Button>
-      <Button variant="text" role="menuitem" className={styles.dangerText} aria-describedby={material.canDelete ? undefined : reasonId}
-        disabled={!material.canDelete} onClick={() => pick('delete')}>삭제</Button>
-      {!material.canDelete && <p id={reasonId}>소유자와 자료를 추가한 사람만 삭제할 수 있어요</p>}
-    </div>}
-  </div>
+  return <Menu label="자료 관리">{(close) => <>
+    {extra?.(close)}
+    <Button variant="text" role="menuitem" onClick={() => { close(); onManage('rename') }}>이름 변경</Button>
+    <Button variant="text" role="menuitem" className={styles.dangerText} aria-describedby={material.canDelete ? undefined : reasonId}
+      disabled={!material.canDelete} onClick={() => { close(); onManage('delete') }}>삭제</Button>
+    {!material.canDelete && <p id={reasonId}>소유자와 자료를 추가한 사람만 삭제할 수 있어요</p>}
+  </>}</Menu>
 }
