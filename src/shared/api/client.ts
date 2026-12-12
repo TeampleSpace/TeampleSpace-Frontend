@@ -23,6 +23,12 @@ export type RequestOptions = {
   keepalive?: boolean
 } & ({ body?: unknown; binaryBody?: never } | { body?: never; binaryBody: Blob })
 
+export type UsageLimit = { metric: string; limit: number; used: number; resetsAt: string | null; planKey: string }
+// 한도 초과로 거절되면 이 이름의 창 이벤트로 알린다. 안내 모달은 앱 껍데기가 띄운다
+// 안내 문구에 올리려던 파일 크기처럼 요청 값이 필요해 보낸 본문도 함께 싣는다
+export type UsageLimitNotice = { usage: UsageLimit; body?: unknown }
+export const usageLimitEvent = 'teamplespace:usage-limit'
+
 // 서버가 공통 오류 구조로 응답한 경우
 export class ApiError extends Error {
   readonly status: number
@@ -33,6 +39,7 @@ export class ApiError extends Error {
   readonly requestId: string
   // 이 시간이 지나기 전에는 같은 요청을 다시 보내지 않는다
   readonly retryAfterSeconds?: number
+  readonly usageLimit?: UsageLimit
 
   constructor(status: number, body: ErrorBody, retryAfterSeconds?: number) {
     super(body.error.message)
@@ -44,6 +51,9 @@ export class ApiError extends Error {
     this.currentVersions = body.error.currentVersions
     this.requestId = body.requestId
     this.retryAfterSeconds = retryAfterSeconds
+    const { metric, limit, used, resetsAt, planKey } = body.error
+    if (body.error.code === 'USAGE_LIMIT_EXCEEDED' && metric && limit !== undefined && used !== undefined && planKey)
+      this.usageLimit = { metric, limit, used, resetsAt: resetsAt ?? null, planKey }
   }
 }
 
@@ -190,6 +200,7 @@ export function createApiClient(
           throw new TransportError('invalid_response', { status: response.status, requestId })
         }
         const failure = new ApiError(response.status, error.data, readRetryAfter(response))
+        if (failure.usageLimit) window.dispatchEvent(new CustomEvent<UsageLimitNotice>(usageLimitEvent, { detail: { usage: failure.usageLimit, body: options.body } }))
         if (failure.code !== 'CSRF_INVALID' || method === 'GET' || attempt > 0) throw failure
         try {
           // 함께 거절된 다른 요청이 이미 새 토큰을 받았으면 다시 조회하지 않는다

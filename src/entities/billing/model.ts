@@ -44,6 +44,7 @@ export function formatSize(bytes: number) {
   const gb = bytes / 1024 ** 3
   if (gb >= 1) return `${Number(gb.toFixed(1))}GB`
   const mb = bytes / 1024 ** 2
+  if (bytes > 0 && mb < 0.1) return `${Math.ceil(bytes / 1024)}KB`
   return `${mb >= 10 ? Math.round(mb) : Number(mb.toFixed(1))}MB`
 }
 
