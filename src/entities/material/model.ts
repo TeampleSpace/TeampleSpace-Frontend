@@ -36,12 +36,13 @@ export const jobSchema = z.object({
   createdAt: z.string(), updatedAt: z.string(), finishedAt: z.string().nullable().optional(),
 })
 export type Job = z.infer<typeof jobSchema>
+export const jobPageSchema = z.object({ items: z.array(jobSchema), nextCursor: z.string().nullable() })
 
 // 조사로 만든 메모만 객체이고 그 밖의 자료는 null이다. 본문이 바뀌면 서버가 확인 전으로 돌린다
 // 백엔드 계약 확정 전 초안이라 바뀌면 이 묶음만 고친다
 export const verificationSchema = z.object({
   status: z.enum(['unverified', 'verified']),
-  verifiedBy: z.object({ name: z.string() }).nullable(),
+  verifiedBy: personSchema.nullable(),
   verifiedAt: z.string().nullable(),
 })
 export type Verification = z.infer<typeof verificationSchema>
@@ -90,8 +91,6 @@ export const materialSchema = z.object({
   currentRevision: materialRevisionSchema.nullable(),
   job: jobSchema.nullable(),
   summaryJob: jobSchema.nullable().optional(),
-  // 마지막 출처 대조 작업. 계약에 아직 없어 없으면 이 화면에서 요청한 작업만 보여 준다
-  verificationJob: jobSchema.nullable().optional(),
   canDelete: z.boolean(),
 })
 export type Material = z.infer<typeof materialSchema>

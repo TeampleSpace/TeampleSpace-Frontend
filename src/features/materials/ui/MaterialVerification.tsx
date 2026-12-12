@@ -19,6 +19,9 @@ export function Badge({ tone, children }: { tone: 'base' | 'warn' | 'weak'; chil
 
 const inProgress = (job?: Job | null) => job?.status === 'queued' || job?.status === 'running'
 const resultOf = (job?: Job | null) => job?.status === 'succeeded' ? verificationResultSchema.safeParse(job.resultRef).data : undefined
+type Check = { job?: Job; result?: VerificationResult }
+// 받은 작업으로 바꾼다. 결과가 없는 작업이면 이전 결과를 남긴다
+const applied = (next: Job) => (current: Check): Check => ({ job: next, result: resultOf(next) ?? current.result })
 // ponytail: 본문에 웹 주소가 있는지만 본다. 서버의 출처 판정 기준이 정해지면 맞춘다
 const hasSource = (markdown: string | null) => /https?:\/\/\S/.test(markdown ?? '')
 
@@ -34,8 +37,7 @@ export function MaterialVerification({ material, onChanged, onError }: {
   const noteId = useId()
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<unknown>()
-  const [job, setJob] = useState(material.verificationJob)
-  const [result, setResult] = useState(() => resultOf(material.verificationJob))
+  const [{ job, result }, setCheck] = useState<Check>({})
   const [requesting, setRequesting] = useState(false)
   const [checkError, setCheckError] = useState<unknown>()
   const [sources, setSources] = useState<{ revisionId: string; found: boolean }>()
@@ -64,6 +66,16 @@ export function MaterialVerification({ material, onChanged, onError }: {
     return () => controller.abort()
   }, [enabled, material.id, revisionId])
 
+  // 처음 열 때와 자료를 다시 읽어 올 때 가장 최근 대조 작업을 읽는다. 들고 있는 작업보다 새것만 받는다
+  useEffect(() => {
+    if (!enabled) return
+    const controller = new AbortController()
+    materialsApi.latestVerification(material.projectId, material.id, controller.signal).then((latest) => {
+      if (latest) setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current : applied(latest)(current))
+    }).catch(() => undefined) // 읽지 못하면 들고 있는 작업을 그대로 둔다
+    return () => controller.abort()
+  }, [enabled, material])
+
   const pollId = inProgress(job) ? job?.id : undefined
   useEffect(() => {
     if (!pollId) return
@@ -75,9 +87,7 @@ export function MaterialVerification({ material, onChanged, onError }: {
       try {
         const latest = await materialsApi.job(id, controller.signal)
         if (controller.signal.aborted) return
-        setJob(latest)
-        const parsed = resultOf(latest)
-        if (parsed) setResult(parsed)
+        setCheck(applied(latest))
         if (!inProgress(latest)) return
       } catch (reason) {
         if (controller.signal.aborted) return
@@ -117,7 +127,7 @@ export function MaterialVerification({ material, onChanged, onError }: {
       const queued = await materialsApi.verifySources(material.id, revisionId, key.current)
       if (queued.type !== 'material_verification') throw new TransportError('invalid_response')
       key.current = undefined
-      setJob(queued)
+      setCheck(applied(queued))
     } catch (reason) {
       if (!isUncertain(reason)) key.current = undefined
       if (reason instanceof ApiError && reason.code === 'VALIDATION_FAILED') setSources({ revisionId, found: false })
@@ -134,7 +144,8 @@ export function MaterialVerification({ material, onChanged, onError }: {
   async function cancel() {
     if (!job) return
     try {
-      setJob(await materialsApi.cancelJob(job.id))
+      // 취소 전에 끝난 작업이면 결과까지 받는다
+      setCheck(applied(await materialsApi.cancelJob(job.id)))
       focusCheck()
     } catch (reason) {
       onError(reason)
