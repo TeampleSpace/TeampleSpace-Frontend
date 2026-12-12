@@ -47,6 +47,8 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
   const [insertError, setInsertError] = useState<unknown>()
   const picker = useRef<HTMLInputElement>(null)
   const grid = useRef<HTMLUListElement>(null)
+  // 더 받은 뒤 초점을 옮길 칸. 목록이 그려진 뒤에 옮긴다
+  const focusAt = useRef<number>(undefined)
   const abort = useRef(new AbortController())
   // 실패한 올리기는 단계별 진행을 남겨 다시 시도할 때 이어서 올린다
   const failed = useRef<{ file: File; progress: UploadProgress }>(undefined)
@@ -65,6 +67,12 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
     return () => controller.abort()
   }, [projectId, attempt])
 
+  useEffect(() => {
+    if (focusAt.current === undefined) return
+    grid.current?.querySelectorAll('button')[focusAt.current]?.focus()
+    focusAt.current = undefined
+  }, [list])
+
   // 받은 이미지를 뒤에 붙인다. 받는 동안 올린 이미지는 앞에 남기고 같은 이미지는 한 번만 둔다
   function merge(page: List, current?: List): List {
     const items = [...(current?.items ?? []), ...page.items]
@@ -78,9 +86,9 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
     try {
       const shown = list.items.length
       const page = await materialsApi.images(projectId, list.next, abort.current.signal)
-      setList((current) => merge({ items: page.items, next: page.nextCursor }, current))
       // 마지막 쪽이면 더 보기 버튼이 사라지므로 받은 첫 이미지로 초점을 옮긴다
-      requestAnimationFrame(() => grid.current?.querySelectorAll('button')[shown]?.focus())
+      focusAt.current = shown
+      setList((current) => merge({ items: page.items, next: page.nextCursor }, current))
     } catch (error) {
       if (!abort.current.signal.aborted) setListError({ error, first: false })
     } finally {

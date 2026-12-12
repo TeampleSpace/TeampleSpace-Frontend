@@ -38,6 +38,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 test('이미지가 없으면 안내하고 형식과 크기를 확인한 뒤 올린 이미지를 골라 넣는다', async () => {
@@ -68,6 +69,8 @@ test('목록을 이어 받고 받지 못하면 다시 불러오며 받은 첫 �
     if (failMore) { failMore = false; throw new TypeError('끊김') }
     return { items: [item('f1', null)], nextCursor: null }
   })
+  // 다음 그리기 전에 화면이 아직 갱신되지 않은 순서를 고정한다
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 0 })
   show()
   expect(await screen.findByRole('button', { name: '팀 사진.jpg' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '더 보기' }))

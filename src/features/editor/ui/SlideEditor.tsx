@@ -12,7 +12,7 @@ import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
 import { fitScale } from '../coords.ts'
-import { describeElement } from '../describe.ts'
+import { describeElement, slideName } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { ImagePicker } from './ImagePicker.tsx'
@@ -161,18 +161,6 @@ function Resizer({ label, storageKey, cssVar, min, max, initial, side, className
       }}
     />
   )
-}
-
-function slideName(slide: Slide, index: number): string {
-  let title: { text: string; size: number } | undefined
-  for (const element of slide.elements) {
-    if (element.type !== 'text' || element.deletedAt) continue
-    const text = element.content.text.trim().split('\n')[0]
-    if (text && (!title || element.style.fontSize > title.size)) {
-      title = { text, size: element.style.fontSize }
-    }
-  }
-  return title?.text ?? `슬라이드 ${index + 1}`
 }
 
 // 충돌 안내에 보여 줄 요소 내용. 위치는 서로 다를 때만 덧붙인다

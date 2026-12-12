@@ -9,6 +9,7 @@ import { createMockServer } from '../../../mocks/server.ts'
 import { ApiError, createApiClient } from '../../../shared/api/client.ts'
 import { createEditorSession } from '../session.ts'
 import type { EditorSession } from '../session.ts'
+import { slideName } from '../describe.ts'
 import { SlideEditor } from './SlideEditor.tsx'
 
 // 계약 예제 둘째 슬라이드의 본문 글상자. 화면은 모킹 서버에 붙인 실제 편집 세션으로 그린다
@@ -623,4 +624,16 @@ test('토큰을 새로 받아도 CSRF로 거절되면 접근 거절로 보지 �
   csrf = false
   for (const button of screen.getAllByRole('button', { name: '다시 시도' })) fireEvent.click(button)
   await waitFor(() => expect(screen.queryByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeNull())
+})
+
+test('단계 번호나 따옴표처럼 숫자와 기호만 있는 글상자는 슬라이드 제목으로 쓰지 않는다', () => {
+  const slide = exampleSnapshot.presentation!.slides[0]
+  const text = slide.elements.find((element) => element.type === 'text')!
+  const box = (id: string, value: string, fontSize: number) => ({ ...text, id, deletedAt: undefined, content: { ...text.content, text: value }, style: { ...text.style, fontSize } })
+  const named = (...elements: ReturnType<typeof box>[]) => slideName({ ...slide, elements }, 2)
+  expect(named(box('step', '01', 96), box('title', '자료 조사 순서', 40), box('body', '첫 단계', 20))).toBe('자료 조사 순서')
+  expect(named(box('quote', '“', 120), box('title', '“함께 만든 발표”', 36))).toBe('“함께 만든 발표”')
+  // 후보가 없으면 슬라이드 번호 이름을 쓴다
+  expect(named(box('step', '02.', 96), box('mark', '- -', 40))).toBe('슬라이드 3')
+  expect(named()).toBe('슬라이드 3')
 })
