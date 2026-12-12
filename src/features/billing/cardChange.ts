@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { billingApi } from '../../entities/billing/api.ts'
+import { billingApi, unsettled } from '../../entities/billing/api.ts'
 import { ApiError } from '../../shared/api/client.ts'
 import { errorMessage } from '../../shared/ui/errorMessage.ts'
 import { openCardRegistration, rememberCheckout } from './toss.ts'
@@ -14,6 +14,12 @@ export function useCardChange(onRejected?: () => void) {
   const lock = useRef(false)
   // 응답을 받지 못해 다시 누르면 같은 결제를 돌려받도록 같은 키를 쓴다
   const key = useRef<string | undefined>(undefined)
+  // 기다리는 동안 다른 화면으로 가면 카드 등록창으로 끌고 가지 않는다
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
 
   async function start() {
     if (lock.current) return
@@ -25,11 +31,13 @@ export function useCardChange(onRejected?: () => void) {
       const started = await billingApi.startCardChange(key.current)
       // 다음 변경은 새 결제로 시작한다. 같은 키면 끝난 결제를 돌려받는다
       key.current = undefined
+      if (!alive.current) return
       rememberCheckout(started)
       // 결제 서비스 화면으로 옮겨 가는 동안 버튼을 막아 둔다
       await openCardRegistration(started, (path) => navigate(path))
     } catch (error) {
-      if (error instanceof ApiError && error.status < 500) {
+      // 서버가 거절했으면 다음에는 새 요청으로 보낸다. 결과를 모르면 같은 키로 다시 보낸다
+      if (error instanceof ApiError && !unsettled(error)) {
         key.current = undefined
         if (error.code === 'BILLING_SUBSCRIPTION_NOT_ACTIVE') onRejected?.()
       }
