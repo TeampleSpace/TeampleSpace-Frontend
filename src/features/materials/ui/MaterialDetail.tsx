@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useCallback, useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
@@ -27,10 +27,20 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
   const canceled = material.job?.status === 'canceled'
   const retryable = error?.retryable !== false || canceled
   const verification = material.verification
+  // 작업 영역이나 실패 안내가 사라질 때 초점이 그 안에 있었으면 다시 시도나 제목으로 옮긴다
+  const headingId = useId()
+  const retryId = useId()
+  const lostFocus = useRef(false)
+  const keepFocus = useCallback((node: HTMLDivElement) => () => { lostFocus.current = node.contains(document.activeElement) }, [])
+  useEffect(() => {
+    if (!lostFocus.current) return
+    lostFocus.current = false
+    if (document.activeElement === document.body) (document.getElementById(retryId) ?? document.getElementById(headingId))?.focus()
+  })
   return <>
     <header className={styles.detailHeader}>
       <div className={styles.titleRow}>
-        <h2 className="motion-feedback" key={material.id}>{material.title}</h2>
+        <h2 className="motion-feedback" key={material.id} id={headingId} tabIndex={-1}>{material.title}</h2>
         {actions}
         <ManageMenu material={material} onManage={onManage} />
       </div>
@@ -52,11 +62,11 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
       {material.description && <p className={linkStyles.purpose}>{material.kind === 'link' && <span className={linkStyles.label}>이 링크를 추가한 이유</span>}<span>{material.description}</span></p>}
     </div>}
 
-    {material.status === 'processing' && (material.job && jobControls
+    {material.status === 'processing' && <div ref={keepFocus}>{material.job && jobControls
       ? jobControls
-      : <p className={styles.jobFallback} role="status">{link ? '본문 읽기 상태를 확인하고 있어요.' : '분석 상태를 확인하고 있어요.'}</p>)}
+      : <p className={styles.jobFallback} role="status">{link ? '본문 읽기 상태를 확인하고 있어요.' : '분석 상태를 확인하고 있어요.'}</p>}</div>}
 
-    {material.status === 'failed' && <div className={styles.state}>
+    {material.status === 'failed' && <div className={styles.state} ref={keepFocus}>
       <p>{link ? '링크 본문을 읽지 못했어요' : '자료를 분석하지 못했어요'}</p>
       <p className={styles.stateMessage} role="alert">{canceled ? (link ? '본문 읽기를 취소했어요' : '분석을 취소했어요') : jobErrorMessages[error?.code ?? ''] ?? error?.message ?? '분석 중 문제가 생겼어요'}</p>
       {/* 읽지 못한 링크는 준비된 자료가 아니라서 발표 구성에서 고를 수 없다 */}
@@ -67,7 +77,7 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
       <div className={styles.actions}>
         {link && onPasteMemo && <Button variant={retryable ? 'secondary' : 'primary'} onClick={onPasteMemo}>메모로 붙여 넣기</Button>}
         {retryable
-          ? <Button loading={retrying} onClick={onRetry}>다시 시도</Button>
+          ? <Button id={retryId} loading={retrying} onClick={onRetry}>다시 시도</Button>
           : !link && <p>다시 시도해도 같은 결과가 나와요. 자료를 삭제하고 다른 자료로 추가해 주세요</p>}
       </div>
     </div>}
