@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
@@ -30,7 +30,7 @@ const succeeded = { checkout: { ...processing.checkout, status: 'succeeded' as c
 const failed = { checkout: { ...processing.checkout, status: 'failed' as const, failure: { code: 'BILLING_CARD_DECLINED', message: 'x', retryable: true } }, subscription: null }
 const apiError = (status: number, code: string) => new ApiError(status, { error: { code, message: code, retryable: false }, requestId: 'r' })
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 function mount(mine: Subscription, path: string) {
   vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
@@ -136,4 +136,21 @@ test('해지 예정이면 플랜을 바꾸지 못하고 이유와 구독 관리�
   expect(await screen.findByRole('heading', { name: '지금은 플랜을 바꿀 수 없어요' })).toBeTruthy()
   expect(screen.getByText('1월 12일에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /변경/ })).toBeNull()
+})
+
+test('차액 결제 뒤 상태 조회가 거절돼도 계속 묻다가 30초에 결과 모름으로 끝내고 같은 키로 다시 확인한다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  mount(basic, '/account/subscription/change?plan=pro')
+  vi.spyOn(billingApi, 'upgradeQuote').mockResolvedValue(quote)
+  const pay = vi.spyOn(billingApi, 'upgrade').mockResolvedValue(processing)
+  const ask = vi.spyOn(billingApi, 'checkout').mockRejectedValue(apiError(429, 'RATE_LIMITED'))
+  const summary = within(await screen.findByRole('region', { name: '변경 요약' }))
+  fireEvent.click(await summary.findByRole('button', { name: '차액 결제하고 변경' }))
+  for (let step = 0; step < 17; step += 1) await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(summary.getByText('결제 결과를 아직 확인하지 못했어요. 다시 확인해 주세요')).toBeTruthy()
+  expect(summary.queryByText(/플랜은 그대로예요/)).toBeNull()
+  expect(ask.mock.calls.length).toBeGreaterThanOrEqual(14)
+  fireEvent.click(summary.getByRole('button', { name: '다시 확인' }))
+  await waitFor(() => expect(pay).toHaveBeenCalledTimes(2))
+  expect(pay.mock.calls[1][1]).toBe(pay.mock.calls[0][1])
 })
