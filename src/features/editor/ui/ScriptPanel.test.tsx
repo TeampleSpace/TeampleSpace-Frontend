@@ -6,7 +6,7 @@ import type { Script } from '../../../entities/presentation/script.ts'
 import { scriptApi } from '../../../entities/presentation/script.ts'
 import { exampleSnapshot } from '../../../mocks/example.ts'
 import { createMockServer } from '../../../mocks/server.ts'
-import { createApiClient, TransportError, usageLimitEvent } from '../../../shared/api/client.ts'
+import { ApiError, createApiClient, TransportError, usageLimitEvent } from '../../../shared/api/client.ts'
 import { createEditorSession } from '../session.ts'
 import type { EditorSession } from '../session.ts'
 import { SlideEditor } from './SlideEditor.tsx'
@@ -173,6 +173,18 @@ test('만들기가 한도 초과로 거절되면 한도 안내에 맡기고 실�
   expect(panel().getByText('팀 과제')).toBeTruthy()
 })
 
+test('만들기가 요청 제한에 걸리면 남은 시간을 알리고 이전 대본을 둔다', async () => {
+  setup({ script: made() })
+  vi.spyOn(scriptApi, 'create').mockRejectedValueOnce(new ApiError(429,
+    { error: { code: 'RATE_LIMITED', message: '잠시 후 다시 시도해 주세요.', retryable: true }, requestId: 'req' }, 600))
+  fireEvent.click(await (await ready()).findByRole('button', { name: '대본 다시 만들기' }))
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('발표 대본을 만들지 못했어요. 이전 대본은 그대로 있어요')
+  expect(alert.textContent).toContain('요청이 많습니다. 약 10분 뒤 다시 시도해 주세요')
+  expect(panel().getByText('팀 과제')).toBeTruthy()
+})
+
 test('응답을 못 받은 만들기 요청은 같은 키로 다시 보낸다', async () => {
   setup({ script: none })
   const create = vi.spyOn(scriptApi, 'create').mockRejectedValueOnce(new TransportError('network'))
@@ -229,10 +241,16 @@ test('오래된 슬라이드와 내용 없는 슬라이드를 구분해 보여 �
   expect(panel().getByText('오래된 대본 1장')).toBeTruthy()
 })
 
-test('대본을 만든 뒤 추가한 슬라이드는 다시 만들면 들어간다고 알린다', async () => {
+test('대본을 만든 뒤 추가했거나 비어 있다가 글이 생긴 슬라이드는 다시 만들면 들어간다고 알린다', async () => {
+  // 대본에 없는 슬라이드
   setup({ script: { ...made(), slides: [made().slides[0]] }, slideId: second.id })
-  expect(await (await ready()).findByText('대본을 만든 뒤에 추가한 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요')).toBeTruthy()
+  expect(await (await ready()).findByText('대본을 만든 뒤에 추가했거나 글이 생긴 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요')).toBeTruthy()
   expect(panel().queryByRole('list')).toBeNull()
+  cleanup()
+  // 만들 때 비어 있다가 글이 생겨 키워드 없이 오래됨인 슬라이드
+  setup({ script: { ...made(), slides: [made().slides[0], { slideId: second.id, keywords: [], transition: null, stale: true }] }, slideId: second.id })
+  expect(await (await ready()).findByText('대본을 만든 뒤에 추가했거나 글이 생긴 슬라이드예요. 다시 만들면 이 슬라이드도 들어가요')).toBeTruthy()
+  expect(panel().queryByText('슬라이드에 내용이 없어 키워드를 만들지 않았어요')).toBeNull()
 })
 
 test('슬라이드를 고치면 대본을 다시 읽어 오래됨을 보여 준다', async () => {

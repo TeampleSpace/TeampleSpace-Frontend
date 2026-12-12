@@ -133,6 +133,25 @@ test('응답을 못 받은 요청은 같은 키로 재시도하고 문장을 바
   expect(create.mock.calls[2][2]).not.toBe(create.mock.calls[1][2])
 })
 
+test('요청 제한은 기다릴 시간을, 같은 슬라이드의 수정이 진행 중이면 끝난 뒤 다시 하라고 알린다', async () => {
+  setup([{ after: '새 본문' }])
+  const fail = (status: number, code: string, retryAfter?: number) =>
+    new ApiError(status, { error: { code, message: '서버 문구', retryable: true }, requestId: 'req_test' }, retryAfter)
+  vi.spyOn(revisionApi, 'create')
+    .mockRejectedValueOnce(fail(429, 'RATE_LIMITED', 30))
+    .mockRejectedValueOnce(fail(429, 'RATE_LIMITED', 600))
+    .mockRejectedValueOnce(fail(429, 'RATE_LIMITED', 3599))
+    .mockRejectedValueOnce(fail(409, 'REQUEST_IN_PROGRESS', 5))
+  await ask('첫 문장을 줄여 줘')
+  await screen.findByText('요청이 많습니다. 잠시 뒤 다시 시도해 주세요')
+  for (const text of ['요청이 많습니다. 약 10분 뒤 다시 시도해 주세요', '요청이 많습니다. 약 1시간 뒤 다시 시도해 주세요',
+    '이 슬라이드에서 AI 수정이 진행 중이에요. 끝난 뒤 다시 시도해 주세요.']) {
+    fireEvent.click(screen.getByRole('button', { name: '제안 받기' }))
+    await screen.findByText(text)
+  }
+  expect(screen.queryByText('서버 문구')).toBeNull()
+})
+
 test('잠시 조회가 끊겨도 같은 작업을 다시 읽고 권한을 잃으면 대기를 끝낸다', async () => {
   setup([{ after: '새 본문' }])
   const read = vi.spyOn(materialsApi, 'job').mockRejectedValueOnce(new TransportError('network'))
