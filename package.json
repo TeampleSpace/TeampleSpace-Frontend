@@ -17,6 +17,8 @@
   "dependencies": {
     "@tiptap/extension-collaboration": "3.33.0",
     "@tiptap/extension-collaboration-caret": "3.33.0",
+    "@tiptap/extension-image": "3.33.0",
+    "@tiptap/extension-paragraph": "3.33.0",
     "@tiptap/extension-table": "3.33.0",
     "@tiptap/extensions": "3.33.0",
     "@tiptap/markdown": "3.33.0",

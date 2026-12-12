@@ -8,6 +8,7 @@ import { isAccessLoss, isUncertain } from '../../../entities/material/errors.ts'
 import { formatWhen, limits } from '../../../entities/material/model.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import { parseResearchResult, researchApi, researchTopic, topicMax } from '../../../entities/material/research.ts'
+import type { ResearchImage } from '../../../entities/material/research.ts'
 import Markdown from './Markdown.tsx'
 import styles from './ResearchChat.module.css'
 
@@ -222,6 +223,10 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
     return () => controller.abort()
   }, [savedId])
   const sources = result && <>
+    {result.images.length > 0 && <>
+      <p className={styles.sourcesTitle}>찾은 이미지 {result.images.length}개</p>
+      <ul className={styles.images}>{result.images.map((image) => <FoundImage key={image.url} image={image} />)}</ul>
+    </>}
     <p className={styles.sourcesTitle}>출처 {result.sources.length}개</p>
     <ol className={styles.sources}>{result.sources.map(source => <li key={source.url}>
       <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
@@ -267,9 +272,27 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
           : research?.appliedMaterialId
             ? <div className={styles.offer}><p>{operation === 'new' ? '자료로 추가했어요.' : '선택한 자료에 반영했어요.'}</p>
               <Button variant="secondary" onClick={() => onOpen(research.appliedMaterialId!)}>자료 열기</Button></div>
-            : operation === 'new' && mine && <div className={styles.offer}><p>이 내용을 자료로 추가할까요?</p>
-              <Button loading={busy} onClick={onAdd}>자료로 추가</Button></div>}
+            : operation === 'new' && mine && <>
+              <div className={styles.offer}><p>이 내용을 자료로 추가할까요?</p>
+                <Button loading={busy} onClick={onAdd}>자료로 추가</Button></div>
+              {result.images.length > 0 && <p className={styles.note}>찾은 이미지 {result.images.length}개도 함께 담겨요</p>}
+            </>}
       </>}
     </div>
   </>
+}
+
+const siteOf = (url: string) => { try { return new URL(url).hostname } catch { return url } }
+
+// 조사가 찾은 웹 이미지. 원래 주소를 이전 주소 없이 그리고 열리지 않으면 대체 글을 보인다. 누르면 출처 페이지를 연다
+function FoundImage({ image }: { image: ResearchImage }) {
+  const [broken, setBroken] = useState(false)
+  const site = siteOf(image.sourceUrl)
+  return <li>
+    <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`${image.alt || '출처 사이트 이미지'}, ${site}, 새 탭에서 열기`}>
+      {broken ? <span className={styles.imageBroken}>이미지를 열 수 없어요</span>
+        : <img src={image.url} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setBroken(true)} />}
+      <span className={styles.imageSite}>{site}</span>
+    </a>
+  </li>
 }

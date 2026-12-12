@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { researchApi } from '../../../entities/material/research.ts'
@@ -60,6 +60,32 @@ test('내 대화는 결과를 자료로 추가하고 마지막 답변에 이어 
   fireEvent.click(screen.getByRole('button', { name: '보내기' }))
   await vi.waitFor(() => expect(start).toHaveBeenCalledWith('project', '괄호 검사 예시', expect.any(String), { followUpJobId: 'second' }))
   expect(props.onThread).not.toHaveBeenCalled()
+})
+
+test('찾은 웹 이미지는 본문과 출처 사이에 출처 사이트와 함께 보이고 열리지 않으면 대체 글을 보인다', async () => {
+  const images = [
+    { url: 'https://cdn.example.com/chart.png', alt: '이용률 도표', sourceUrl: 'https://news.example.com/survey' },
+    { url: 'https://cdn.example.com/broken.png', alt: '설문 사진', sourceUrl: 'https://blog.example.org/post' },
+  ]
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '스택', me, { resultRef: {
+    type: 'material_research', topic: '스택', markdown: '## 스택 정리', sources: [{ title: '참고 문서', url: 'https://example.com/a' }], images,
+  } }))
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [job('second', '스택 응용')], nextCursor: null })
+  mount('root')
+  const title = await screen.findByText('찾은 이미지 2개')
+  const links = screen.getAllByRole('link', { name: /새 탭에서 열기$/ })
+  expect(links.map((link) => link.getAttribute('aria-label')))
+    .toEqual(['이용률 도표, news.example.com, 새 탭에서 열기', '설문 사진, blog.example.org, 새 탭에서 열기'])
+  expect([links[0].getAttribute('href'), links[0].getAttribute('target')]).toEqual(['https://news.example.com/survey', '_blank'])
+  // 바깥 이미지 요청에 이전 주소를 싣지 않는다
+  expect(links[0].querySelector('img')?.getAttribute('referrerpolicy')).toBe('no-referrer')
+  fireEvent.error(links[1].querySelector('img')!)
+  expect(within(links[1]).getByText('이미지를 열 수 없어요')).toBeTruthy()
+  expect(within(links[1]).getByText('blog.example.org')).toBeTruthy()
+  // 본문 아래, 출처 위에 두고 이미지가 없는 답변에는 영역을 그리지 않는다
+  expect(title.compareDocumentPosition(screen.getAllByText('출처 1개')[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.getAllByText(/^찾은 이미지 \d+개$/)).toHaveLength(1)
+  expect(screen.getByText('찾은 이미지 2개도 함께 담겨요')).toBeTruthy()
 })
 
 test('다른 팀원의 대화는 읽기만 한다', async () => {
