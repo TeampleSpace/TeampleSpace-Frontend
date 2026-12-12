@@ -85,6 +85,8 @@ test('다시 확인 사이에 다른 계정으로 바뀌었으면 이전 계정�
   me.mockResolvedValue({ ...pending, id: 'other', email: 'other@example.test' })
   fireEvent.click(retry)
   await waitFor(() => expect((screen.getByRole('textbox', { name: '이름' }) as HTMLInputElement).value).toBe(''))
+  // 누른 버튼과 폼이 새로 그려져도 이름 칸에서 다시 시작한다
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '이름' }))
   expect((screen.getByRole('checkbox', { name: '이용약관 동의 (필수)' }) as HTMLInputElement).checked).toBe(false)
   expect(screen.queryByRole('button', { name: '최신 정보 확인' })).toBeNull()
 })

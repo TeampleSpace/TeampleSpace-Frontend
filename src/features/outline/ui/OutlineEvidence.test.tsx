@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { ApiError, TransportError } from '../../../shared/api/client.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
@@ -49,6 +49,19 @@ beforeEach(() => {
     nextCursor: null, counts: { all: 3, file: 0, link: 0, memo: 3 } })
 })
 afterEach(cleanup)
+
+test('저장하지 않은 선택을 확인 창에서 버리고 닫으면 자료에서 찾기 버튼으로 돌아온다', async () => {
+  mount()
+  const find = screen.getByRole('button', { name: '자료에서 찾기' })
+  fireEvent.click(find)
+  fireEvent.click(await screen.findByRole('checkbox', { name: /새 근거/ }))
+  fireEvent.click(screen.getByRole('button', { name: '취소' }))
+  const discard = screen.getByRole('dialog', { name: '저장하지 않은 선택이 있어요' })
+  const close = within(discard).getAllByRole('button', { name: '닫기' }).at(-1)!
+  close.focus()
+  fireEvent.click(close)
+  await waitFor(() => expect(document.activeElement).toBe(find))
+})
 
 test('연결한 개정을 원문 보기에 전달하고 닫으면 같은 근거 위치로 돌아온다', async () => {
   mount()
