@@ -70,6 +70,21 @@ test('이름 칸에서 Enter로 보내면 기다리는 동안 칸을 끄지 않�
   expect(document.activeElement).toBe(field)
 })
 
+test('창을 열면 닫기 버튼이 아니라 이름 칸에 초점을 둔다', () => {
+  // 브라우저처럼 창을 열 때 창 안의 첫 초점 대상으로 초점을 옮긴다
+  const showModal = HTMLDialogElement.prototype.showModal
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+    this.querySelector<HTMLElement>('[autofocus], button, input')?.focus()
+  }
+  try {
+    mount(<CreateProject open onClose={() => {}} />)
+    expect(document.activeElement).toBe(screen.getByLabelText('프로젝트 이름'))
+  } finally {
+    HTMLDialogElement.prototype.showModal = showModal
+  }
+})
+
 test('초대를 연 것만으로 참여하지 않고 사용자 확인 뒤 참여한다', async () => {
   vi.mocked(projectsApi.invitation).mockResolvedValue({ projectName: '팀 과제', inviterName: '소유자', expiresAt: '2026-11-19T00:00:00Z', alreadyMember: false })
   vi.mocked(projectsApi.accept).mockResolvedValue({ projectId: project.id, alreadyMember: false })
