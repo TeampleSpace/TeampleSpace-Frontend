@@ -7,13 +7,18 @@ import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
 import sampleCapabilities from '../../../../contracts/examples/capabilities.json'
 import samplePlans from '../../../../contracts/examples/billing-plans.json'
 import sampleSubscription from '../../../../contracts/examples/subscription.json'
+import sampleCancel from '../../../../contracts/examples/subscription-cancel-scheduled.json'
 import { billingApi } from '../../../entities/billing/api.ts'
 import { billingPlansSchema, subscriptionSchema } from '../../../entities/billing/model.ts'
+import type { Subscription } from '../../../entities/billing/model.ts'
 import { SubscriptionPage } from './BillingPage.tsx'
 import { SubscriptionEntry } from './SubscriptionEntry.tsx'
 
 const plans = billingPlansSchema.parse(samplePlans)
 const subscription = subscriptionSchema.parse(sampleSubscription)
+const paid = subscriptionSchema.parse(sampleCancel.subscription)
+paid.cancelAtPeriodEnd = false
+paid.nextChargeAt = paid.currentPeriod.end
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
@@ -111,11 +116,19 @@ test('사용량 응답의 기간이 날짜가 아니면 화면 전체 대신 사
   expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
 })
 
-test('내 계정의 구독 줄은 서버의 내 플랜 이름과 플랜 선택을 보여 준다', async () => {
-  vi.spyOn(billingApi, 'subscription').mockResolvedValue(subscription)
-  render(<MemoryRouter><SubscriptionEntry /></MemoryRouter>)
-  const entry = within(screen.getByRole('region', { name: '구독' }))
-  expect(entry.getByText('플랜을 확인하고 있어요')).toBeTruthy()
-  expect(await entry.findByText('무료 플랜')).toBeTruthy()
-  expect(entry.getByRole('link', { name: '플랜 선택' }).getAttribute('href')).toBe('/account/subscription')
+test('내 계정의 구독 줄은 서버의 구독 상태에 맞는 글과 버튼을 보여 준다', () => {
+  const view = render(<MemoryRouter><SubscriptionEntry loading /></MemoryRouter>)
+  const entry = () => within(screen.getByRole('region', { name: '구독' }))
+  expect(entry().getByText('플랜을 확인하고 있어요')).toBeTruthy()
+  const cases: [Subscription, string, string, string][] = [
+    [subscription, '무료 플랜', '플랜 선택', '/account/subscription'],
+    [paid, '일반 플랜, 다음 결제일 2027년 1월 12일', '구독 관리', '/account/subscription/manage'],
+    [{ ...paid, cancelAtPeriodEnd: true, nextChargeAt: null }, '일반 플랜, 2027년 1월 12일에 종료', '구독 관리', '/account/subscription/manage'],
+    [{ ...paid, status: 'past_due' }, '일반 플랜, 결제 실패', '구독 관리', '/account/subscription/manage'],
+  ]
+  for (const [data, text, label, href] of cases) {
+    view.rerender(<MemoryRouter><SubscriptionEntry loading={false} data={data} /></MemoryRouter>)
+    expect(entry().getByText(text)).toBeTruthy()
+    expect(entry().getByRole('link', { name: label }).getAttribute('href')).toBe(href)
+  }
 })

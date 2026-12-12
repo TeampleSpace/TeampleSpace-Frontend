@@ -44,7 +44,7 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-test('내 계정에서 구독 요금 안내와 관리로 이동하고 구매는 실행할 수 없다', async () => {
+test('내 계정에서 구독 요금 안내로 이동하고 구매는 실행할 수 없으며 구독 관리 주소는 요금 안내로 돌려보낸다', async () => {
   const { preview, request } = open('/account')
   const subscription = await screen.findByRole('region', { name: '구독 및 결제' })
   fireEvent.click(within(subscription).getByRole('link', { name: '요금제 보기' }))
@@ -55,13 +55,8 @@ test('내 계정에서 구독 요금 안내와 관리로 이동하고 구매는 
   expect(screen.queryByText(/AI 호출|원부터|3,500원/)).toBeNull()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '결제 서비스 준비 중' }).disabled).toBe(true)
 
-  fireEvent.click(screen.getByRole('link', { name: '구독 및 결제 관리' }))
-  await screen.findByRole('heading', { name: '구독 및 결제 관리', level: 1 })
-  expect(preview.state.location.pathname).toBe('/account/subscription/manage')
-  expect(screen.getByText('개발용 미리보기')).toBeTruthy()
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '결제 수단 및 청구 내역' }).disabled).toBe(true)
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '자동 갱신 관리' }).disabled).toBe(true)
-  fireEvent.click(screen.getByRole('link', { name: '요금제 보기' }))
+  await preview.navigate('/account/subscription/manage')
+  await waitFor(() => expect(preview.state.location.pathname).toBe('/account/subscription'))
   await screen.findByRole('heading', { name: '개인 월 구독', level: 1 })
   expect(request.mock.calls.some(([url]) => String(url).startsWith('/v1/billing/'))).toBe(false)
 })
@@ -85,8 +80,6 @@ test('결제 없이 구독 완료와 결제 중단 미리보기를 열고 돌아
   expect(screen.getByRole('link', { name: '프로젝트로 돌아가기' }).getAttribute('href')).toBe('/')
 
   fireEvent.click(screen.getByRole('link', { name: '구독 관리' }))
-  await screen.findByRole('heading', { name: '구독 및 결제 관리', level: 1 })
-  fireEvent.click(screen.getByRole('link', { name: '요금제 보기' }))
   fireEvent.click(await screen.findByRole('link', { name: '결제 중단 미리보기' }))
   await screen.findByRole('heading', { name: '결제가 완료되지 않았어요' })
   expect(screen.getByText('개발용 미리보기')).toBeTruthy()

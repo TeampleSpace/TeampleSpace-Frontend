@@ -23,10 +23,13 @@ export const subscriptionSchema = z.object({
   paymentMethod: z.object({ cardCompany: z.string(), last4: z.string() }).nullable(),
   retry: z.object({ attempt: z.number().int(), maxAttempts: z.number().int(), nextAttemptAt: dateText }).nullable(),
   pendingPlan: z.object({ planKey: z.string(), effectiveAt: dateText }).nullable(),
+  // 환불 판단. 구독 중이 아니면 null이다. reason은 환불할 수 없는 이유, status는 처리 중이거나 실패했을 때만 있다
+  refund: z.object({ eligible: z.boolean(), reason: z.string().nullable(), deadline: dateText, status: z.string().nullable() }).nullable(),
   lastEnded: z.object({ reason: z.string(), at: dateText }).nullable(),
   usage: z.record(z.string(), z.object({ used: z.number().int().min(0), limit })),
 })
 export type Subscription = z.infer<typeof subscriptionSchema>
+export const subscriptionReplySchema = z.object({ subscription: subscriptionSchema })
 
 // 결제 한 건. 실패하면 failure.code로 이유를 가른다
 export const checkoutSchema = z.object({
