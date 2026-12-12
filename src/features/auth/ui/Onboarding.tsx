@@ -29,13 +29,17 @@ function OnboardingForm() {
   // 누른 버튼이 사라지므로 다시 읽은 뒤에는 첫 동의 칸으로 포커스를 옮긴다
   useEffect(() => { if (rechecked) consent.current?.focus() }, [rechecked])
   const documents = requiredDocuments(capabilities)
-  const canSubmit = documents.length === 2 && documents.every((doc) => accepted[`${doc.type}:${doc.version}`]) && name.trim().length > 0
+  // 다시 읽기가 실패하면 그사이 계정이 바뀌었을 수 있어 확인이 끝날 때까지 보내지 않는다
+  const [unverified, setUnverified] = useState(false)
+  const canSubmit = !unverified && documents.length === 2 && documents.every((doc) => accepted[`${doc.type}:${doc.version}`]) && name.trim().length > 0
   const returnTo = safeReturnTo(params.get('returnTo'))
   if (!user) return null
   if (user.onboardingStatus === 'completed') return <Navigate to={returnTo} replace />
 
   // 입력한 이름과 같은 버전 문서의 동의는 남긴다
-  const recheck = () => void refresh({ quiet: true }).then(() => { setError(undefined); setRechecked((count) => count + 1) }, setError)
+  const recheck = () => void refresh({ quiet: true }).then(() => {
+    setUnverified(false); setError(undefined); setRechecked((count) => count + 1)
+  }, (reason) => { setUnverified(true); setError(reason) })
 
   async function submit() {
     if (!user || lock.current || !canSubmit) return
