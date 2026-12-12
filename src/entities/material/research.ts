@@ -52,8 +52,19 @@ export function createResearchApi(client: ApiClient) {
     // 대화의 첫 조사 목록과 한 대화의 이어 묻기. 서버는 최근 것부터 준다
     threads: (projectId: string, cursor?: string, signal?: AbortSignal) =>
       client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'project', limit: '30', ...(cursor && { cursor }) })}`, page, { timeoutMs: 10000, signal }),
-    thread: (projectId: string, threadId: string, signal?: AbortSignal) =>
-      client.request(`${path(projectId)}/jobs?${new URLSearchParams({ type: 'material_research', targetType: 'research_thread', targetId: threadId, limit: '100' })}`, page, { timeoutMs: 10000, signal }),
+    // 이어 묻기는 쪽을 끝까지 이어 읽어 한 번에 돌려준다
+    // ponytail: 조사 중에는 2초마다 모든 쪽을 다시 읽는다. 이어 묻기가 아주 많아지면 바뀐 것만 읽는다
+    thread: async (projectId: string, threadId: string, signal?: AbortSignal) => {
+      const items: Job[] = []
+      let cursor: string | null = null
+      do {
+        const query: Record<string, string> = { type: 'material_research', targetType: 'research_thread', targetId: threadId, limit: '100', ...(cursor && { cursor }) }
+        const next: z.infer<typeof page> = await client.request(`${path(projectId)}/jobs?${new URLSearchParams(query)}`, page, { timeoutMs: 10000, signal })
+        items.push(...next.items)
+        cursor = next.nextCursor
+      } while (cursor)
+      return { items, nextCursor: null }
+    },
     apply: (projectId: string, jobId: string, body: { title: string }) =>
       client.request(`${path(projectId)}/research-jobs/${encodeURIComponent(jobId)}/apply`, z.object({ material: materialSchema }), {
         method: 'POST', body, timeoutMs: 20000,
