@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
@@ -33,7 +33,7 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); localStorage.clear() })
 
 function mount(data?: Subscription) {
   vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
@@ -217,4 +217,51 @@ test('환불이 실패해도 해지를 예약할 수 있고 해지 예정이어�
   fireEvent.click(within(screen.getByRole('dialog', { name: '환불하고 지금 해지할까요?' })).getByRole('button', { name: '환불하고 해지' }))
   expect(await screen.findByText('환불을 처리하고 있어요')).toBeTruthy()
   expect(refund).toHaveBeenCalledOnce()
+})
+
+test('환불 처리 중 재조회는 30초 뒤 멈추고 다시 확인을 누르면 이어서 읽는다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  mount(processing)
+  expect(await screen.findByText('환불을 처리하고 있어요')).toBeTruthy()
+  const read = vi.mocked(billingApi.subscription)
+  for (let step = 0; step < 16; step += 1) await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(screen.getByText('아직 처리 결과를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요')).toBeTruthy()
+  const reads = read.mock.calls.length
+  expect(reads).toBeGreaterThanOrEqual(14)
+  expect(reads).toBeLessThanOrEqual(16)
+  for (let step = 0; step < 10; step += 1) await act(() => vi.advanceTimersByTimeAsync(2000))
+  expect(read).toHaveBeenCalledTimes(reads)
+
+  read.mockResolvedValue(refunded)
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  await act(() => vi.advanceTimersByTimeAsync(2100))
+  expect(read).toHaveBeenCalledTimes(reads + 1)
+  expect(screen.getByText('환불하고 무료 플랜으로 바꿨어요')).toBeTruthy()
+})
+
+test('어떤 요청이든 성공하면 끊겼던 다른 요청의 키를 버려 다음 해지는 새 요청으로 보낸다', async () => {
+  mount(downgrade)
+  const read = vi.mocked(billingApi.subscription)
+  const cancel = vi.spyOn(billingApi, 'cancel').mockRejectedValueOnce(new TransportError('timeout')).mockResolvedValue({ subscription: { ...downgrade, cancelAtPeriodEnd: true, pendingPlan: null } })
+  fireEvent.click(await screen.findByRole('button', { name: '해지 예약' }))
+  let dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
+  expect(await dialog.findByText('해지를 예약하지 못했어요. 구독은 그대로예요')).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: '계속 이용' }))
+
+  // 끊긴 해지가 서버에서는 처리되어 다른 요청의 거절 뒤 다시 읽으면 해지 예정으로 보인다
+  read.mockResolvedValue({ ...downgrade, cancelAtPeriodEnd: true, nextChargeAt: null, pendingPlan: null })
+  vi.spyOn(billingApi, 'clearDowngrade').mockRejectedValue(apiError(409, 'BILLING_SUBSCRIPTION_NOT_ACTIVE'))
+  fireEvent.click(screen.getByRole('button', { name: '변경 취소' }))
+  const card = await plan('프로 플랜')
+  expect(await card.findByText('해지 예정')).toBeTruthy()
+  vi.spyOn(billingApi, 'resume').mockResolvedValue({ subscription: { ...downgrade, pendingPlan: null } })
+  fireEvent.click(card.getByRole('button', { name: '해지 취소' }))
+  expect(await screen.findByText(/^해지를 취소했어요/)).toBeTruthy()
+
+  fireEvent.click(await card.findByRole('button', { name: '해지 예약' }))
+  dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
+  await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2))
+  expect(cancel.mock.calls[1][0]).not.toBe(cancel.mock.calls[0][0])
 })
