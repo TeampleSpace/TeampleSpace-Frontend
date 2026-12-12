@@ -84,6 +84,9 @@ test('구독 없음, 이용 중, 하위 변경 예약, 해지 예정, 결제 재
   mount(pastDue)
   card = await plan('일반 플랜')
   expect(card.getByText('결제 실패')).toBeTruthy()
+  // 결제 재시도 중에는 바로 해지되므로 카드 버튼도 해지다
+  expect(card.getByRole('button', { name: '해지' })).toBeTruthy()
+  expect(card.queryByRole('button', { name: '해지 예약' })).toBeNull()
   expect(row(card, '다시 시도하는 날')).toBe('2027년 1월 15일')
   expect(screen.getByText('이번 달 결제에 실패했어요')).toBeTruthy()
   expect(screen.getByText(/^1월 15일에 다시 시도해요. 3번 중 1번째 시도예요/)).toBeTruthy()
@@ -124,7 +127,9 @@ test('끊긴 요청은 같은 키로 다시 보내고 서버가 거절하면 이
   fireEvent.click(await screen.findByRole('button', { name: '해지 예약' }))
   const dialog = within(screen.getByRole('dialog'))
   fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
-  expect(await dialog.findByText('해지를 예약하지 못했어요. 구독은 그대로예요')).toBeTruthy()
+  expect(await dialog.findByText('해지 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
+  // 결과를 모르니 구독을 다시 읽는다
+  await waitFor(() => expect(billingApi.subscription).toHaveBeenCalledTimes(2))
   fireEvent.click(dialog.getByRole('button', { name: '다시 시도' }))
   expect(await screen.findByText(/^해지를 예약했어요/)).toBeTruthy()
   expect(cancel).toHaveBeenCalledTimes(2)
@@ -137,7 +142,7 @@ test('끊긴 요청은 같은 키로 다시 보내고 서버가 거절하면 이
   expect(await screen.findByText('이용 기간이 끝나 해지를 취소할 수 없어요. 플랜을 다시 골라 주세요')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
   expect(await plan('무료 플랜')).toBeTruthy()
-  expect(read).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(3)
   expect(resume).toHaveBeenCalledOnce()
 })
 
@@ -198,6 +203,7 @@ test('결제 실패로 무료가 되면 이유와 날짜, 플랜 선택을 알�
   expect(notice.getByRole('link', { name: '플랜 선택' }).getAttribute('href')).toBe('/account/subscription')
   fireEvent.click(notice.getByRole('button', { name: '닫기' }))
   expect(screen.queryByText(/무료 플랜으로 바뀌었어요/)).toBeNull()
+  expect(document.activeElement?.getAttribute('aria-labelledby')).toBe('manage-plan')
 })
 
 test('환불이 실패해도 해지를 예약할 수 있고 해지 예정이어도 환불 기한 안이면 바로 환불받을 수 있다', async () => {
@@ -234,6 +240,7 @@ test('환불 처리 중 재조회는 30초 뒤 멈추고 다시 확인을 누르
 
   read.mockResolvedValue(refunded)
   fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  expect(document.activeElement?.getAttribute('aria-labelledby')).toBe('manage-plan')
   await act(() => vi.advanceTimersByTimeAsync(2100))
   expect(read).toHaveBeenCalledTimes(reads + 1)
   expect(screen.getByText('환불하고 무료 플랜으로 바꿨어요')).toBeTruthy()
@@ -246,7 +253,7 @@ test('어떤 요청이든 성공하면 끊겼던 다른 요청의 키를 버려 
   fireEvent.click(await screen.findByRole('button', { name: '해지 예약' }))
   let dialog = within(screen.getByRole('dialog'))
   fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
-  expect(await dialog.findByText('해지를 예약하지 못했어요. 구독은 그대로예요')).toBeTruthy()
+  expect(await dialog.findByText('해지 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
   fireEvent.click(dialog.getByRole('button', { name: '계속 이용' }))
 
   // 끊긴 해지가 서버에서는 처리되어 다른 요청의 거절 뒤 다시 읽으면 해지 예정으로 보인다
@@ -264,4 +271,16 @@ test('어떤 요청이든 성공하면 끊겼던 다른 요청의 키를 버려 
   fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
   await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2))
   expect(cancel.mock.calls[1][0]).not.toBe(cancel.mock.calls[0][0])
+})
+
+test('같은 키의 요청을 아직 처리 중이라는 응답은 결과 모름으로 보고 같은 키로 다시 보낸다', async () => {
+  mount(active)
+  const cancel = vi.spyOn(billingApi, 'cancel').mockRejectedValueOnce(apiError(409, 'REQUEST_IN_PROGRESS')).mockResolvedValue({ subscription: scheduled })
+  fireEvent.click(await screen.findByRole('button', { name: '해지 예약' }))
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: '해지 예약' }))
+  expect(await dialog.findByText('해지 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: '다시 시도' }))
+  expect(await screen.findByText(/^해지를 예약했어요/)).toBeTruthy()
+  expect(cancel.mock.calls[1][0]).toBe(cancel.mock.calls[0][0])
 })

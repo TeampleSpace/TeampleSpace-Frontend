@@ -39,10 +39,11 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
   : []
 
 // 요금 안내와 결제 화면은 운영 빌드에도 열고 예시 상태 화면은 개발 서버에만 둔다
-// 결제 설정이 꺼져 있으면 결제 확인과 구독 관리는 요금 안내로 돌려보낸다
+// 결제 설정이 꺼져 있으면 결제 확인, 구독 관리, 플랜 변경은 요금 안내로 돌려보낸다
 const subscriptionRoutes: RouteObject[] = [
   { path: 'account/subscription', lazy: async () => ({ Component: (await import('../features/billing/ui/BillingPage.tsx')).SubscriptionPage }) },
   { path: 'account/subscription/manage', lazy: async () => ({ Component: (await import('../features/billing/ui/ManagePage.tsx')).SubscriptionManagePage }) },
+  { path: 'account/subscription/change', lazy: async () => ({ Component: (await import('../features/billing/ui/ChangePage.tsx')).PlanChangePage }) },
   { path: 'account/subscription/checkout', lazy: async () => ({ Component: (await import('../features/billing/ui/CheckoutPage.tsx')).CheckoutPage }) },
   { path: 'billing/return', lazy: async () => ({ Component: (await import('../features/billing/ui/BillingReturn.tsx')).BillingReturnPage }) },
 ]

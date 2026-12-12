@@ -143,8 +143,8 @@ function PlanCard({ plan, mine, mineAmount, closed, reasonId }: { plan: BillingP
     {current ? <p className={styles.current}>현재 플랜</p>
       : start && plan.amountMinor === 0 ? null
       // 결제를 열기 전이나 플랜을 바꾸지 못하는 동안에는 버튼을 막는다
-      : start && !closed ? <Link className={`${buttons.button} ${buttons.primary} ${styles.start}`} to={`/account/subscription/checkout?${new URLSearchParams({ plan: plan.planKey })}`}>{label}</Link>
-        // ponytail: 플랜 변경 화면은 #284에서 연다. 그때까지 변경 버튼은 막아 둔다
-        : <Button className={styles.start} variant={variant} disabled aria-describedby={closed ? reasonId : undefined}>{label}</Button>}
+      : !closed ? <Link className={`${buttons.button} ${buttons[variant]} ${styles.start}`}
+        to={`/account/subscription/${start ? 'checkout' : 'change'}?${new URLSearchParams({ plan: plan.planKey })}`}>{label}</Link>
+        : <Button className={styles.start} variant={variant} disabled aria-describedby={reasonId}>{label}</Button>}
   </li>
 }

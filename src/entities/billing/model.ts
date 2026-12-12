@@ -47,6 +47,13 @@ export const checkoutStartSchema = z.object({
 export type CheckoutStart = z.infer<typeof checkoutStartSchema>
 export const checkoutStatusSchema = z.object({ checkout: checkoutSchema, subscription: subscriptionSchema.nullable() })
 export type CheckoutStatus = z.infer<typeof checkoutStatusSchema>
+// 상위 변경 견적. 오늘 낼 금액과 바꾼 뒤 한도로 본 이번 기간 사용량이다
+export const upgradeQuoteSchema = z.object({
+  planKey: z.string().min(1), planVersion: z.string().min(1), amountDiffMinor: z.number().int().min(0),
+  remainingDays: z.number().int().min(0), periodDays: z.number().int().min(1), amountDueMinor: z.number().int().min(0),
+  usageAfter: subscriptionSchema.shape.usage,
+})
+export type UpgradeQuote = z.infer<typeof upgradeQuoteSchema>
 
 // 화면에 그리는 한도와 순서. 여기에 없는 이름은 그리지 않는다
 export const metrics = [
