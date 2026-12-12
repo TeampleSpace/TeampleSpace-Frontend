@@ -44,6 +44,14 @@ export function CheckoutPage() {
   const ready = agreed.renewal && agreed.refund
   const terms = capabilities.legalDocuments.find((doc) => doc.type === 'terms')
 
+  // 금액이나 약관이 바뀌었으니 새 값을 읽고 동의를 다시 받는다
+  function changed() {
+    key.current = undefined
+    setAgreed({ renewal: false, refund: false })
+    setProblem('changed')
+    plans.retry()
+  }
+
   async function pay() {
     if (!plan || !plans.data || !ready || opening) return
     setOpening(true)
@@ -53,6 +61,12 @@ export function CheckoutPage() {
       const start = await billingApi.startCheckout({
         kind: 'subscribe', planKey: plan.planKey, planVersion: plans.data.planVersion, termsVersion: plans.data.termsVersion, termsAccepted: true,
       }, key.current)
+      // 돌려받은 결제의 금액이 화면에서 동의받은 금액과 다르면 등록창을 열지 않는다
+      const { checkout } = start
+      if (checkout.planKey !== plan.planKey || checkout.planVersion !== plans.data.planVersion || checkout.amountMinor !== plan.amountMinor) {
+        setOpening(false)
+        return changed()
+      }
       rememberCheckout(start)
       // 결제 서비스 화면으로 옮겨 가는 동안 버튼을 막아 둔다
       await openCardRegistration(start, (path) => navigate(path))
@@ -60,12 +74,8 @@ export function CheckoutPage() {
       setOpening(false)
       if (!(error instanceof ApiError)) return setProblem('open')
       key.current = undefined
-      if (error.code === 'VERSION_CONFLICT' || error.code === 'REQUIRED_CONSENT') {
-        // 금액이나 약관이 바뀌었으니 새 값을 읽고 동의를 다시 받는다
-        setAgreed({ renewal: false, refund: false })
-        setProblem('changed')
-        plans.retry()
-      } else if (error.code === 'BILLING_CHECKOUT_IN_PROGRESS') setBlocked('progress')
+      if (error.code === 'VERSION_CONFLICT' || error.code === 'REQUIRED_CONSENT') changed()
+      else if (error.code === 'BILLING_CHECKOUT_IN_PROGRESS') setBlocked('progress')
       else if (error.code === 'BILLING_SUBSCRIPTION_EXISTS') {
         setBlocked('subscribed')
         subscription.retry()

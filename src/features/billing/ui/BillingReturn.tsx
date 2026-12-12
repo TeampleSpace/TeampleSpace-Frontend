@@ -44,7 +44,8 @@ export function BillingReturnPage() {
   const navigate = useNavigate()
   const id = params.get('checkoutId')
   // 카드 등록 결과는 처음 들어온 주소에만 있다. 확인을 보낸 뒤 주소에서 지워 새로고침하면 조회만 한다
-  const [entry] = useState(() => ({ authKey: params.get('authKey'), customerKey: params.get('customerKey'), code: params.get('code') }))
+  // 등록창을 다시 열어 거절되면 새 코드로 바꾼다
+  const [entry, setEntry] = useState(() => ({ authKey: params.get('authKey'), customerKey: params.get('customerKey'), code: params.get('code') }))
   const [round, setRound] = useState(0)
   const [view, setView] = useState<View>({ state: id ? 'checking' : 'none' })
   const [slow, setSlow] = useState(false)
@@ -107,7 +108,12 @@ export function BillingReturnPage() {
     if (!stored || stored.checkout.id !== id || Date.parse(stored.checkout.expiresAt) <= Date.now()) return navigate(checkoutPath)
     setReopening(true)
     try {
-      await openCardRegistration(stored, (path) => { setReopening(false); navigate(path, { replace: true }); recheck() })
+      await openCardRegistration(stored, (path) => {
+        setReopening(false)
+        navigate(path, { replace: true })
+        setEntry({ authKey: null, customerKey: null, code: new URLSearchParams(path.slice(path.indexOf('?'))).get('code') })
+        recheck()
+      })
     } catch {
       setReopening(false)
       navigate(checkoutPath)
