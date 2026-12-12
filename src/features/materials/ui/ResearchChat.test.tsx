@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
+import { ApiError } from '../../../shared/api/client.ts'
 import { researchApi } from '../../../entities/material/research.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
@@ -98,6 +99,17 @@ test('다른 팀원의 대화는 읽기만 한다', async () => {
   expect(screen.queryByRole('button', { name: '자료로 추가' })).toBeNull()
   expect(screen.queryByRole('button', { name: '조사 취소' })).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+test('없는 대화는 다시 읽지 않고 다시 불러오기를 기다린다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const missing = new ApiError(404, { error: { code: 'NOT_FOUND', message: '대상을 찾을 수 없어요.', retryable: false }, requestId: 'request' })
+  const read = vi.spyOn(materialsApi, 'job').mockRejectedValue(missing)
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [], nextCursor: null })
+  mount('missing')
+  expect(await screen.findByText('대상을 찾을 수 없어요.')).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(read).toHaveBeenCalledTimes(1)
 })
 
 test('지난 대화가 많으면 다음 쪽을 이어서 보여 준다', async () => {

@@ -104,7 +104,8 @@ export function TeamComments({ materialId, researchProjectId, noteRevision, onDi
     }
   })
   useEffect(() => {
-    const timer = setInterval(() => void refresh(), commentRefreshMs)
+    // 숨긴 탭에서는 쉬었다가 다시 보이면 다음 주기에 읽는다
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, commentRefreshMs)
     return () => clearInterval(timer)
   }, [materialId])
 
