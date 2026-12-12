@@ -78,7 +78,8 @@ function TableMenu({ editor, table, close }: { editor: Editor; table: TableAt; c
   </>
 }
 
-type ImageNotice = { state: 'sending'; names: string[] } | { state: 'type' | 'size' | 'failed' | 'long' }
+// done은 보이는 알림 없이 화면 낭독기에만 넣었다고 알린다. 다른 알림이나 닫기로 바로 지워진다
+type ImageNotice = { state: 'sending'; names: string[] } | { state: 'type' | 'size' | 'failed' | 'long' | 'done' }
 const noticeText = {
   type: 'PNG, JPG, WebP, GIF 이미지만 올릴 수 있어요',
   size: '10MB보다 큰 이미지는 올릴 수 없어요',
@@ -92,7 +93,6 @@ const imageMarkdown = (alt: string, url: string) => `![${alt}](${url})\n\n`
 // 올리는 동안 글을 더 써도 넣을 자리를 편집 내역으로 옮겨 따라간다
 function useImageUpload(editor: Editor | null, projectId: string | undefined, rules: UploadRule[]) {
   const [notice, setNotice] = useState<ImageNotice>()
-  const [done, setDone] = useState(0)
   const at = useRef<number | null>(null)
   const abort = useRef<AbortController | null>(null)
   // 실패한 묶음은 단계별 진행을 남겨 다시 시도할 때 이어서 올린다
@@ -130,8 +130,7 @@ function useImageUpload(editor: Editor | null, projectId: string | undefined, ru
       const pos = Math.min(at.current ?? editor.state.selection.to, editor.state.doc.content.size)
       editor.chain().focus().insertContentAt(pos, images.map(({ alt, url }) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: url, alt } }] }))).run()
       at.current = null
-      setNotice(undefined)
-      setDone((count) => count + 1)
+      setNotice({ state: 'done' })
     } catch {
       if (controller.signal.aborted) return
       failed.current = items
@@ -150,7 +149,7 @@ function useImageUpload(editor: Editor | null, projectId: string | undefined, ru
   }
 
   return {
-    notice, done, pick,
+    notice, pick,
     retry: () => void send(failed.current),
     cancel: () => { abort.current?.abort(); at.current = null; setNotice(undefined) },
     close: () => { at.current = null; failed.current = []; setNotice(undefined) },
@@ -240,7 +239,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
           onClick={() => picker.current?.click()}>이미지</Button>)}
       {projectId && <input ref={picker} type="file" hidden multiple accept={rules.map((rule) => rule.mimeType).join(',') || 'image/*'}
         onChange={(event) => { images.pick(Array.from(event.target.files ?? [])); event.target.value = '' }} />}
-      {notice && <div className={styles.imageNotice} role={notice.state === 'sending' ? 'status' : 'alert'}>
+      {notice && notice.state !== 'done' && <div className={styles.imageNotice} role={notice.state === 'sending' ? 'status' : 'alert'}>
         <p>{notice.state === 'sending'
           ? notice.names.length > 1 ? `이미지 ${notice.names.length}장을 올리는 중이에요` : `이미지를 올리는 중이에요 ${notice.names[0]}`
           : noticeText[notice.state]}</p>
@@ -249,7 +248,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
           <Button variant="text" onClick={images.close}>닫기</Button>
         </>}
       </div>}
-      <p role="status" className={styles.visuallyHidden}>{images.done > 0 && !notice ? '이미지를 넣었어요' : ''}</p>
+      <p role="status" className={styles.visuallyHidden}>{notice?.state === 'done' ? '이미지를 넣었어요' : ''}</p>
     </div>
     {page
       // 종이 바깥 여백을 눌러도 본문 끝에서 이어 쓴다
