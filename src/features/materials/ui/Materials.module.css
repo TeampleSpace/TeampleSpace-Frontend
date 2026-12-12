@@ -75,8 +75,9 @@
 .menuList button { justify-content: flex-start; }
 .menuList p { padding: 0 var(--space-16) var(--space-8); font: var(--text-meta); color: var(--color-secondary); }
 .menuList hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--color-border); }
-/* 표 편집 메뉴는 도구 줄 왼쪽 안쪽 여백에 맞춰 도구 줄 바로 아래에 띄운다 */
-.tableMenu .menuList { right: auto; left: var(--tools-inset, 6px); max-width: calc(100vw - 32px); }
+/* 표 편집 메뉴는 버튼 왼쪽에 맞춰 버튼 아래에 띄운다. 오른쪽으로 넘칠 때의 자리는 스크립트가 맞춘다 */
+.tableMenu { position: relative; }
+.tableMenu .menuList { right: auto; left: 0; max-width: calc(100vw - 32px); }
 .dangerText { color: var(--color-danger); }
 
 /* 팀 메모 */
