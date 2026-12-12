@@ -261,9 +261,12 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, back, o
         await requestsApi.create(projectId, 'design_change', attempt.body, attempt.key)
         if (controller.signal.aborted) return
         setPending(null)
-        // 승인 전까지는 저장된 템플릿을 그대로 보여 준다
-        if (attempt.body.mode === 'template') setDrafts((current) => ({ ...current, template: makeDrafts(base, catalog).template }))
+        // 승인 전까지는 적용된 디자인을 그대로 보여 주고 보낸 요청을 다시 보내지 않게 한다
         const sent = attempt.body
+        const applied = makeDrafts(base, catalog)
+        setInitial((current) => ({ ...current, [sent.mode]: applied[sent.mode] }))
+        setDrafts((current) => ({ ...current, [sent.mode]: applied[sent.mode] }))
+        if (sent.mode === 'custom') setMode(modeOf(base))
         const requested = sent.mode === 'template' ? items.find((item) => item.id === sent.templateId)?.name : undefined
         setSaved({ id: Date.now(), text: `${requested ? `${requested} 템플릿으로 ` : '디자인 '}변경을 요청했어요. 다른 팀원 한 명이 승인하면 적용돼요` })
         return
@@ -274,8 +277,9 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, back, o
       const canonical = makeDrafts(updated, catalog)
       const savedMode = attempt.body.mode
       setBase(updated)
-      setInitial((current) => ({ ...current, [savedMode]: canonical[savedMode] }))
-      setDrafts((current) => ({ ...current, [savedMode]: canonical[savedMode] }))
+      // 템플릿은 고르면 바로 저장해 초안에 저장하지 않은 선택이 없다. 어느 쪽을 저장해도 템플릿 초안은 저장된 값에 맞춘다
+      setInitial((current) => ({ ...current, [savedMode]: canonical[savedMode], template: canonical.template }))
+      setDrafts((current) => ({ ...current, [savedMode]: canonical[savedMode], template: canonical.template }))
       const name = updated.mode === 'template' ? items.find((item) => item.id === updated.templateId)?.name : undefined
       setSaved({ id: Date.now(), text: name ? `${name} 템플릿으로 저장했어요` : '디자인을 저장했어요' })
     } catch (reason) {
