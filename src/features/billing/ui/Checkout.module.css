@@ -1,0 +1,26 @@
+/* 결제 확인 */
+.planHead { display: grid; gap: var(--space-8); }
+.price { display: flex; align-items: baseline; gap: var(--space-8); color: var(--color-secondary); font: var(--text-meta); }
+.price strong { color: var(--color-ink); font: var(--text-title); }
+
+.consents { display: grid; gap: var(--space-12); margin: 0; padding: var(--space-24) 0 0; border: 0; border-top: 1px solid var(--color-border); }
+.consents legend { float: left; margin-bottom: 4px; font: var(--text-status-title); }
+.consent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.consent label { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; cursor: pointer; }
+.consent input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-primary); }
+
+.summary { display: grid; gap: var(--space-8); margin: 0; }
+.summary div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); }
+.summary dd { margin: 0; }
+.amount { font: var(--text-title); }
+
+.terms { display: grid; gap: var(--space-12); margin: 0; padding-left: var(--space-20); color: var(--color-secondary); }
+
+/* 결제 복귀의 확인 중 막대. 움직임 줄이기 설정에서는 멈춘 막대만 둔다 */
+.progress { position: relative; height: 8px; border-radius: 4px; background: var(--color-muted); overflow: hidden; }
+.progress::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 4px; background: var(--color-accent); animation: progress 1.4s ease-in-out infinite; }
+@keyframes progress { from { left: -40%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .progress::after { left: 0; animation: none; }
+}
+.result { outline: none; }
