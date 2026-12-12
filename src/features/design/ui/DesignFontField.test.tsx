@@ -125,3 +125,40 @@ test('서버에서 적용한 글꼴이 기존 목록에 없으면 다시 읽어 
   await waitFor(() => expect(onPreview).toHaveBeenLastCalledWith(`ProjectFont-${assetId}`))
   expect(fetcher.mock.calls.filter(([path]) => String(path) === rootUrl)).toHaveLength(2)
 })
+
+function mountLimited(count: number, limitPost = false) {
+  const fetcher = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
+    const path = String(input)
+    if (path === '/v1/auth/bootstrap') return Response.json(bootstrap)
+    if (path === rootUrl) return Response.json({ items: Array.from({ length: count }, (_, index) => ({ ...projectFont, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, fileName: `글꼴 ${index}.ttf` })) })
+    if (path.startsWith(`${rootUrl}?`) && options?.method === 'POST' && limitPost) {
+      return Response.json({ error: { code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요', retryable: false,
+        fieldErrors: [{ field: 'file', code: 'LIMIT_EXCEEDED', message: '글꼴이 많아요' }] }, requestId: 'limit' }, { status: 422 })
+    }
+    return new Response(null, { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  render(<DesignFontField projectId={projectId} uploadsEnabled fonts={['Pretendard']} font="Pretendard" fieldId="font"
+    uploading={false} onUploadingChange={() => {}} onPreviewChange={() => {}} onChange={() => {}} />)
+  return fetcher
+}
+
+test('프로젝트 글꼴이 20개면 업로드 창을 열지 않고 상한을 알린다', async () => {
+  const fetcher = mountLimited(20)
+  expect(await screen.findByText('프로젝트 글꼴 20개를 모두 올렸어요')).toBeTruthy()
+  const picker = screen.getByLabelText('글꼴 파일 선택') as HTMLInputElement
+  const opened = vi.spyOn(picker, 'click')
+  const button = screen.getByRole('button', { name: '글꼴 업로드' }) as HTMLButtonElement
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+  expect(opened).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe('프로젝트 글꼴은 20개까지 올릴 수 있어요. 올린 글꼴 중에서 골라 주세요')
+  expect(fetcher.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+})
+
+test('서버가 글꼴 수 상한으로 거절하면 같은 이유로 알린다', async () => {
+  mountLimited(19, true)
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(20))
+  fireEvent.change(screen.getByLabelText('글꼴 파일 선택'), { target: { files: [new File([bytes], '새 글꼴.ttf')] } })
+  expect((await screen.findByRole('alert')).textContent).toBe('프로젝트 글꼴은 20개까지 올릴 수 있어요. 올린 글꼴 중에서 골라 주세요')
+})

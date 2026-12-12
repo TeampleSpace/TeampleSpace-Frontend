@@ -213,7 +213,8 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
 
   function open() {
     setView('confirm')
-    setWriteError(undefined)
+    // 요청 제한으로 막힌 동안에는 다시 열어도 막힌 이유를 남긴다
+    if (!retryUntil) setWriteError(undefined)
     if (!pending) void loadSummary()
   }
 
@@ -299,7 +300,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
       description="검토한 발표 구성과 근거 자료로 초안을 만들어요." onClose={() => setView(null)}
       footer={<>
         <Button variant="secondary" onClick={() => goTo('design')}>디자인 다시 보기</Button>
-        <Button disabled={!summary || Boolean(summary.blocker) || !enabled || Boolean(retryUntil)} loading={write === 'create'}
+        <Button disabled={!summary || Boolean(summary.blocker) || !enabled} aria-disabled={Boolean(retryUntil)} loading={write === 'create'}
           onClick={() => void start()}>{pending ? '생성 요청 다시 확인' : '초안 생성'}</Button>
       </>}>
       {loading && <StatusPanel kind="loading" title="발표 구성과 디자인을 확인하고 있어요" />}

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { ApiError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { fontsApi, validateFontFile } from '../fontsApi.ts'
@@ -6,6 +7,7 @@ import type { ProjectFont } from '../fontsApi.ts'
 import styles from './DesignFontField.module.css'
 
 const emptyFonts: ProjectFont[] = []
+const fontLimitText = '프로젝트 글꼴은 20개까지 올릴 수 있어요. 올린 글꼴 중에서 골라 주세요'
 
 type FontSelection = { font: string; fontAssetId?: string }
 
@@ -35,6 +37,8 @@ export function DesignFontField({ projectId, uploadsEnabled, fonts, font, fontAs
   const [previewErrorFor, setPreviewErrorFor] = useState<string>()
   const items = uploadsEnabled && catalog?.projectId === projectId ? catalog.items : emptyFonts
   const selected = items.find((item) => item.id === fontAssetId)
+  // 서버와 같이 프로젝트 글꼴은 20개까지다
+  const full = items.length >= 20
   const loadingFonts = uploadsEnabled && catalog?.projectId !== projectId && !listError
   const uploadValue = fontAssetId ? `upload:${fontAssetId}` : undefined
   const notifyPreview = useEffectEvent((family?: string) => onPreviewChange(family))
@@ -107,7 +111,9 @@ export function DesignFontField({ projectId, uploadsEnabled, fonts, font, fontAs
       })
       onChange({ font, fontAssetId: added.id })
     } catch (reason) {
-      if (!controller.signal.aborted) {
+      if (controller.signal.aborted) return
+      if (reason instanceof ApiError && reason.fieldErrors.some((item) => item.code === 'LIMIT_EXCEEDED')) setValidation(fontLimitText)
+      else {
         setUploadError(reason)
         onError?.(reason)
       }
@@ -146,9 +152,10 @@ export function DesignFontField({ projectId, uploadsEnabled, fonts, font, fontAs
           event.target.value = ''
           if (file) void upload(file)
         }} />
+        {/* 다 찼으면 끄지 않고 눌렀을 때 이유를 알려 포커스를 지킨다 */}
         <Button variant="secondary" loading={uploading} disabled={disabled || loadingFonts}
-          onClick={() => inputRef.current?.click()}>글꼴 업로드</Button>
-        <p className={styles.hint}>TTF, OTF 파일 5MB 이하</p>
+          onClick={() => full ? setValidation(fontLimitText) : inputRef.current?.click()}>글꼴 업로드</Button>
+        <p className={styles.hint}>{full ? '프로젝트 글꼴 20개를 모두 올렸어요' : 'TTF, OTF 파일 5MB 이하'}</p>
       </div>
       {validation && <p role="alert" className={styles.error}>{validation}</p>}
       <RequestError error={uploadError} />
