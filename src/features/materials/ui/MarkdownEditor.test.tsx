@@ -198,6 +198,10 @@ test('이미지는 올리기 전에 형식과 크기를 안내하고 실패하�
   expect(body.querySelector('img[src]')?.getAttribute('src')).toBe('/v1/projects/p1/images/f1')
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('이미지를 넣었어요')).toBeTruthy()
+  // 다른 알림을 닫은 뒤에는 넣었다는 문구가 다시 나오지 않는다
+  pickImage(new File(['<svg/>'], '도표.svg', { type: 'image/svg+xml' }))
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '닫기' }))
+  expect(screen.queryByText('이미지를 넣었어요')).toBeNull()
   // 같은 키로 다시 등록해 이미지가 한 번만 만들어진다
   expect(register.mock.calls[1][2]).toBe(register.mock.calls[0][2])
   expect(prepare).toHaveBeenCalledTimes(1)
