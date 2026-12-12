@@ -2,10 +2,12 @@ import { useId } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
-import { formatBytes, jobErrorMessages, kindLine, statusLabel } from '../../../entities/material/model.ts'
+import { formatBytes, formatWhen, jobErrorMessages, kindLine, statusLabel } from '../../../entities/material/model.ts'
 import type { Material } from '../../../entities/material/model.ts'
 import { SourceLink } from './ExternalLink.tsx'
 import { Menu } from './Menu.tsx'
+import { Badge } from './MaterialVerification.tsx'
+import verifyStyles from './MaterialVerification.module.css'
 import styles from './Materials.module.css'
 import linkStyles from './Links.module.css'
 
@@ -24,6 +26,7 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
   const link = material.kind === 'link'
   const canceled = material.job?.status === 'canceled'
   const retryable = error?.retryable !== false || canceled
+  const verification = material.verification
   return <>
     <header className={styles.detailHeader}>
       <div className={styles.titleRow}>
@@ -34,6 +37,9 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
       <p className={styles.meta}>
         <span>{kindLine(material)} · {material.createdBy.name} 님이 추가{revision && revision.sourceVersion > 1 ? ` · 개정 ${revision.sourceVersion}` : ''}</span>
         <span className={material.status === 'failed' ? styles.failed : styles.status}>{statusLabel(material)}</span>
+        {verification && (verification.status === 'verified'
+          ? <span className={verifyStyles.verifiedBy}>{verification.verifiedBy?.name ?? '팀원'} 님이 확인{verification.verifiedAt ? ` · ${formatWhen(verification.verifiedAt)}` : ''}</span>
+          : <Badge tone="warn">확인 전</Badge>)}
       </p>
     </header>
 

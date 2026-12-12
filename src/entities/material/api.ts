@@ -3,7 +3,7 @@ import type { ApiClient } from '../../shared/api/client.ts'
 import { errorBodySchema } from '../../shared/api/contract.ts'
 import { api } from '../session/api.ts'
 import {
-  jobSchema, materialCreatedSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
+  jobSchema, materialCreatedSchema, materialEnvelopeSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
   materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
@@ -35,6 +35,13 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
       client.request(`/materials/${segment(id)}/reprocess`, materialCreatedSchema, { method: 'POST', idempotencyKey: key, timeoutMs: 15000 }),
     summarize: (id: string, expectedRevisionId: string, key: string) =>
       client.request(`/materials/${segment(id)}/summary-jobs`, jobSchema, {
+        method: 'POST', body: { expectedRevisionId }, idempotencyKey: key, timeoutMs: 15000,
+      }),
+    // 지금 개정에 팀원 확인 표시를 붙이거나 뗀다
+    verify: (id: string, expectedVersion: number, verified: boolean) =>
+      client.request(`/materials/${segment(id)}/verification`, materialEnvelopeSchema, { method: 'PUT', body: { expectedVersion, verified }, timeoutMs: 15000 }),
+    verifySources: (id: string, expectedRevisionId: string, key: string) =>
+      client.request(`/materials/${segment(id)}/verification-jobs`, jobSchema, {
         method: 'POST', body: { expectedRevisionId }, idempotencyKey: key, timeoutMs: 15000,
       }),
     note: (id: string, signal?: AbortSignal) => client.request(`/materials/${segment(id)}/note`, materialNoteSchema, { timeoutMs: 10000, signal }),

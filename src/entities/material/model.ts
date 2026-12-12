@@ -37,10 +37,28 @@ export const jobSchema = z.object({
 })
 export type Job = z.infer<typeof jobSchema>
 
+// 조사로 만든 메모만 객체이고 그 밖의 자료는 null이다. 본문이 바뀌면 서버가 확인 전으로 돌린다
+// 백엔드 계약 확정 전 초안이라 바뀌면 이 묶음만 고친다
+export const verificationSchema = z.object({
+  status: z.enum(['unverified', 'verified']),
+  verifiedBy: z.object({ name: z.string() }).nullable(),
+  verifiedAt: z.string().nullable(),
+})
+export type Verification = z.infer<typeof verificationSchema>
+// 출처 대조 작업의 결과. AI 판정은 참고용이고 확인 표시를 바꾸지 않는다
+export const verificationResultSchema = z.object({
+  type: z.literal('material_verification'), revisionId: z.string(),
+  claims: z.array(z.object({
+    text: z.string(), sourceUrl: z.string(), verdict: z.enum(['supported', 'unsupported', 'unreachable']), note: z.string().nullable().optional(),
+  })),
+})
+export type VerificationResult = z.infer<typeof verificationResultSchema>
+
 const summaryFields = {
   id: z.string(), projectId: z.string(), kind: materialKindSchema, createdFrom: materialCreatedFromSchema.optional(),
   title: z.string(), status: materialStatusSchema,
   version, pageCount, memoEpoch: z.number().int().nonnegative().optional(), createdBy: personSchema, createdAt: z.string(), updatedAt: z.string(),
+  verification: verificationSchema.nullable().optional(),
 }
 export const materialSummarySchema = z.object(summaryFields)
 export type MaterialSummary = z.infer<typeof materialSummarySchema>
@@ -72,9 +90,12 @@ export const materialSchema = z.object({
   currentRevision: materialRevisionSchema.nullable(),
   job: jobSchema.nullable(),
   summaryJob: jobSchema.nullable().optional(),
+  // 마지막 출처 대조 작업. 계약에 아직 없어 없으면 이 화면에서 요청한 작업만 보여 준다
+  verificationJob: jobSchema.nullable().optional(),
   canDelete: z.boolean(),
 })
 export type Material = z.infer<typeof materialSchema>
+export const materialEnvelopeSchema = z.object({ material: materialSchema })
 export const materialCreatedSchema = z.object({ material: materialSchema, job: jobSchema.nullable() })
 export const materialDeletedSchema = z.object({
   tombstone: z.object({ resourceType: z.literal('material'), id: z.string(), version, deletedAt: z.string() }),
