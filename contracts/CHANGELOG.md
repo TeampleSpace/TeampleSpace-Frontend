@@ -3,7 +3,34 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `a8340f4`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `8666123`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-12 프로젝트 이미지 목록
+
+기준 커밋은 `1eeec2c`다.
+
+- `GET /v1/projects/{projectId}/images`를 더했다. 슬라이드에 이미지를 놓을 때 고를 목록으로, 이미지 요소 추가가 받는 파일과 같은 기준인 이 프로젝트의 PNG, JPEG, WebP 중 지운 자료의 원본이 아닌 것만 최근 것부터 나온다. 메모 이미지, 조사 저장 때 복사한 이미지, 이미지 파일 자료의 원본이 모두 나오고 GIF는 나오지 않는다
+- 응답은 `stage-2.schema.json`의 `ProjectImageList`다. 항목은 `fileObjectId`, `url`, `fileName`, `mimeType`, `sizeBytes`, `createdAt`, `materialId`이고 `fileName`은 올린 파일이 아니면 null, `materialId`는 이미지 파일 자료의 원본이 아니면 null이다
+- 활성 팀원만 조회하고 팀원이 아니면 `NOT_FOUND`다. limit은 기본 30, 최대 100이고 cursor는 앞 페이지 마지막 `fileObjectId`다. 틀린 cursor는 `INVALID_CURSOR`다
+- 예제 `project-image-list.json`을 더했다. 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 정기 결제와 실패 재시도
+
+기준 커밋은 `8666123`다.
+
+- 구독 기간이 끝나면 서버가 저장한 카드로 다음 기간을 결제한다. 결제일은 처음 시작한 시각에서 한 달씩 센다. 설명은 `billing.md`의 정기 결제에 있다
+- 내 구독 조회 `status`에 `past_due`가 온다. 정기 결제가 실패해 3일 간격으로 3번까지 다시 시도하는 중이고 그동안 유료 한도를 쓴다
+- 내 구독 조회에 필수 값 `retry`와 `lastEnded`를 더했다. `retry`는 past_due일 때 `{ attempt, maxAttempts, nextAttemptAt }`이고 아니면 null이다. `lastEnded`는 free일 때 가장 최근에 끝난 구독의 `{ reason, at }`이고 reason은 payment_failed, canceled, refunded다
+- past_due면 `nextChargeAt`이 다음 재시도 시각이다
+- 기간이 끝난 구독도 정기 결제가 갱신하거나 끝낼 때까지는 살아 있어 새 결제 시작은 `BILLING_SUBSCRIPTION_EXISTS`다
+- 결제를 확인하는 중에 토스 결제가 중단이나 취소로 끝나 있으면 기다리지 않고 `BILLING_PAYMENT_FAILED`로 끝난다
+- 예제 `subscription-past-due.json`, `subscription-ended.json`을 추가했다. 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 인증 코드 메일 전송과 용도 누락
+
+- 인증 코드 요청에 `purpose`가 없으면 500이 아니라 422 `VALIDATION_FAILED`다
+- 메일은 코드를 저장한 뒤에 보낸다. 보내지 못하면 그 코드를 지우고 이메일 기준 요청 횟수에는 넣지 않는다. 접속 주소와 브라우저 기준 횟수에는 그대로 센다. 응답은 전처럼 503 `PROVIDER_UNAVAILABLE`과 `Retry-After`이고 메일이 회복되면 60초를 기다리지 않고 다시 요청할 수 있다
+- 응답 형식과 오류 코드는 바뀌지 않는다
 
 ## 2026-12-12 요소 입력과 프로젝트 글꼴 상한
 
@@ -14,6 +41,11 @@
 - 프로젝트 글꼴은 20개까지다. 넘는 등록은 `VALIDATION_FAILED`와 `fieldErrors`의 `file`, `LIMIT_EXCEEDED`다. 이미 올린 파일은 그대로 돌려준다
 - 오류 코드는 바뀌지 않는다
 
+## 2026-12-12 인증 요청 주소별 한도 설정
+
+- 접속 주소별 인증 코드 요청 한도(시간당 30회)와 익명 세션 발급 한도(시간당 120회)를 서버 설정으로 바꿀 수 있다. 기본값은 그대로다
+- 한도를 넘은 응답은 전처럼 429 `RATE_LIMITED`와 `Retry-After`다. 응답 형식과 오류 코드는 바뀌지 않는다
+
 ## 2026-12-12 결제 웹훅 수신
 
 기준 커밋은 `19c4233`다.
@@ -21,6 +53,21 @@
 - `POST /v1/billing/webhooks/toss`를 추가했다. 토스페이먼츠가 서버로 보내는 웹훅이고 화면은 부르지 않는다. 설명은 `billing.md`의 토스 웹훅에 있다
 - 카드사 앱 등에서 자동결제를 해지해 토스가 빌링키를 지우면 구독 중이어도 내 구독 조회의 `paymentMethod`가 null이다
 - 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 이벤트 구독 연결 한도와 커서 슬라이드 확인
+
+- 한 사용자는 프로젝트와 관계없이 이벤트 구독을 10개까지 연다. 넘는 구독은 `RATE_LIMITED`(429)와 `Retry-After`로 거절한다. 끝난 구독의 자리는 바로 다시 쓸 수 있다
+- 로그아웃 등으로 로그인 세션이 끝나면 열려 있던 구독도 다음 조회에서 끝난다. 다시 구독하면 일반 인증 오류를 받는다
+- 커서 위치의 `slideId`가 이 프로젝트의 현재 슬라이드가 아니면 `NOT_FOUND`(404)다. 보는 탭 알림과 같은 기준이다
+- 스키마와 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 오류 응답 상태 코드와 누락 항목
+
+- DB 교착과 잠금 대기 초과는 500 대신 503 `SERVICE_UNAVAILABLE`과 `Retry-After: 1`이다. 아무것도 저장하지 않았으니 같은 멱등키로 다시 보낸다
+- `1e400`처럼 서버가 수로 다룰 수 없는 값은 500 대신 422 `VALIDATION_FAILED`다
+- 슬라이드 AI 수정 요청의 세대 충돌은 `currentVersions.generation`, 수정 제안 적용 충돌은 막힌 요소의 `currentVersions`, 프로젝트 수정의 충돌은 `projectVersion`, 팀원 내보내기의 충돌은 `membershipVersion`, 내 정보 수정의 충돌은 `userVersion`을 함께 돌려준다
+- 같은 종류의 변경 요청이 이미 기다릴 때의 `REQUEST_IN_PROGRESS`에 `Retry-After`가 붙는다
+- 스키마와 오류 코드는 바뀌지 않는다
 
 ## 2026-12-12 첫 결제 승인과 구독 시작
 

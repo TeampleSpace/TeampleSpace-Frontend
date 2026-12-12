@@ -4,7 +4,7 @@ import { errorBodySchema } from '../../shared/api/contract.ts'
 import { api } from '../session/api.ts'
 import {
   jobPageSchema, jobSchema, materialCreatedSchema, materialEnvelopeSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
-  materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema, projectImageSchema,
+  materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema, projectImageSchema, projectImageListSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
 import type { Job, MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
@@ -83,6 +83,10 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
     },
     // 등록 요청은 응답을 받지 못하면 같은 키와 본문으로 다시 보낸다
     createFile: (projectId: string, body: { uploadId: string; title?: string }, key: string) => created(`/projects/${segment(projectId)}/materials/file`, body, key),
+    images: (projectId: string, cursor?: string, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ limit: '30', ...cursor && { cursor } })
+      return client.request(`/projects/${segment(projectId)}/images?${params}`, projectImageListSchema, { timeoutMs: 10000, signal })
+    },
     createImage: (projectId: string, body: { uploadId: string }, key: string) =>
       client.request(`/projects/${segment(projectId)}/images`, projectImageSchema, { method: 'POST', body, idempotencyKey: key, timeoutMs: 20000 }),
     createLink: (projectId: string, body: { url: string; title?: string; description?: string }, key: string) => created(`/projects/${segment(projectId)}/materials/link`, body, key),

@@ -25,7 +25,7 @@ export function shape(bounds: Bounds, shape: 'rect' | 'ellipse', fill: string | 
 
 export function image(bounds: Bounds, filename: string, rotation: number): PreviewElement {
   return { type: 'image', geometry: position(bounds, rotation),
-    content: { fileObjectId: filename, assetUrl: `/assets/design/templates/${filename}`, alt: '' }, style: {} }
+    content: { fileObjectId: filename, url: `/assets/design/templates/${filename}`, alt: '' }, style: {} }
 }
 
 export function slide(id: string, label: string, preview: PreviewElement[]): { label: string; document: Slide } {

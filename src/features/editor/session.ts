@@ -420,10 +420,10 @@ export function createEditorSession(options: {
     return doc
   }
 
-  // 같은 내용으로 새 요소를 만든다. 이미지는 파일 연결 경로가 생길 때 연다
+  // 같은 내용으로 새 요소를 만든다
   async function add(slideId: string, source: InsertElement, attempt = newAttempt()): Promise<Element> {
     const current = requireOnline()
-    if (source.type === 'image') throw new Error('이미지는 아직 복사할 수 없어요')
+    // 이미지의 받기 주소와 근거 자료는 보내도 서버가 정한 값을 쓴다
     const { type, geometry, content, style } = source
     const request = () =>
       client.request(`/slides/${slideId}/elements`, elementSaveResultSchema, {
@@ -460,7 +460,6 @@ export function createEditorSession(options: {
     const entry = entries.get(elementId)
     if (entry?.flight || entry?.status === 'conflict') throw new Error('저장이 끝난 뒤 다시 시도해 주세요')
     const { slide, element } = locate(elementId)
-    if (element.type === 'image') throw new Error('이미지는 아직 삭제할 수 없어요')
     // 지우는 동안 남은 입력을 보내지 않는다. 실패하면 이어서 보낸다
     clearTimeout(entry?.saveTimer)
     if (entry) entry.saveTimer = undefined

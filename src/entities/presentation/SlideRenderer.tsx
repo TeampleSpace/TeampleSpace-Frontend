@@ -1,6 +1,6 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import type { Element, Presentation, ShapeElement, Slide } from './schema.ts'
+import type { Element, ImageElement, Presentation, ShapeElement, Slide } from './schema.ts'
 import styles from './SlideRenderer.module.css'
 import { textStyle } from './textStyle.ts'
 
@@ -34,35 +34,36 @@ function ElementView({ element }: { element: Element }) {
       </div>
     )
   }
-  if (element.type === 'image') {
-    const { assetUrl, alt, crop } = element.content
-    if (!assetUrl) {
-      return (
-        <div className={styles.missing} style={boxStyle(element)}>
-          {alt}
-        </div>
-      )
-    }
-    // 자르기는 원본에 대한 비율이다. 잘라 낸 영역이 상자를 채우도록 원본을 키워 옮긴다
-    const area = crop ?? { x: 0, y: 0, width: 1, height: 1 }
-    return (
-      <div className={styles.imageBox} style={boxStyle(element)}>
-        <img
-          className={styles.image}
-          style={{
-            width: `${100 / area.width}%`,
-            height: `${100 / area.height}%`,
-            left: `${(-area.x / area.width) * 100}%`,
-            top: `${(-area.y / area.height) * 100}%`,
-          }}
-          src={assetUrl}
-          alt={alt}
-          draggable={false}
-        />
-      </div>
-    )
-  }
+  if (element.type === 'image') return <ImageView element={element} />
   return <ShapeView element={element} />
+}
+
+// 주소가 없거나 받지 못한 이미지는 같은 자리에 안내를 그린다
+function ImageView({ element }: { element: ImageElement }) {
+  const { url, alt, crop } = element.content
+  const [broken, setBroken] = useState<string>()
+  if (!url || broken === url) {
+    return <div className={styles.missing} style={boxStyle(element)}>이미지를 불러오지 못했어요</div>
+  }
+  // 자르기는 원본에 대한 비율이다. 잘라 낸 영역이 상자를 채우도록 원본을 키워 옮긴다
+  const area = crop ?? { x: 0, y: 0, width: 1, height: 1 }
+  return (
+    <div className={styles.imageBox} style={boxStyle(element)}>
+      <img
+        className={styles.image}
+        style={{
+          width: `${100 / area.width}%`,
+          height: `${100 / area.height}%`,
+          left: `${(-area.x / area.width) * 100}%`,
+          top: `${(-area.y / area.height) * 100}%`,
+        }}
+        src={url}
+        alt={alt}
+        draggable={false}
+        onError={() => setBroken(url)}
+      />
+    </div>
+  )
 }
 
 // CSS 각도에 맞춰 도형의 네 꼭짓점을 포함하는 그라디언트 선을 구한다

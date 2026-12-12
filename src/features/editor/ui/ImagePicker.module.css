@@ -1,0 +1,124 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.uploadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.uploadRow span,
+.loading {
+  margin: 0;
+  font: var(--text-meta);
+  color: var(--color-secondary);
+}
+
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: var(--text-meta);
+  color: var(--color-danger);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  max-height: 360px;
+  margin: 0;
+  /* 고른 칸의 바깥선이 잘리지 않게 둔다 */
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cell img,
+.pending {
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+
+.pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-muted);
+  font: var(--text-meta);
+  color: var(--color-secondary);
+}
+
+.cell span {
+  overflow: hidden;
+  font: var(--text-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cell[aria-pressed='true'] img {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.cell:focus-visible {
+  outline: none;
+}
+
+.cell:focus-visible img {
+  box-shadow: var(--focus-ring);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 224px;
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--color-subtle);
+  text-align: center;
+}
+
+.empty p {
+  margin: 0;
+  color: var(--color-secondary);
+}
+
+.empty .emptyTitle {
+  font: var(--text-label);
+  color: var(--color-ink);
+}
+
+@media (max-width: 800px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+}

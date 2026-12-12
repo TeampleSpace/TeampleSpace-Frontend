@@ -84,8 +84,9 @@ export const imageElementSchema = z.object({
         height: z.number().positive().max(1),
       })
       .optional(),
-    // 읽기 응답에만 붙는 임시 주소. 저장 요청에는 넣지 않는다
-    assetUrl: z.string().optional(),
+    // 서버가 정하는 받기 주소와 발표 생성이 놓은 근거 자료. 요청에 넣어도 서버 값을 쓴다
+    url: z.string().optional(),
+    materialId: z.string().nullable().optional(),
   }),
   style: z.object({}),
 })
@@ -98,6 +99,7 @@ export const elementSchema = z.discriminatedUnion('type', [
 export type Element = z.infer<typeof elementSchema>
 export type ShapeElement = z.infer<typeof shapeElementSchema>
 export type TextElement = z.infer<typeof textElementSchema>
+export type ImageElement = z.infer<typeof imageElementSchema>
 
 export const slideSchema = z.object({
   id: z.string(),

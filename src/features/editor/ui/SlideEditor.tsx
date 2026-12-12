@@ -1,7 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import type { Element, Presentation, Slide } from '../../../entities/presentation/schema.ts'
+import { materialsApi } from '../../../entities/material/api.ts'
+import type { Element, ImageElement, Presentation, Slide } from '../../../entities/presentation/schema.ts'
+import { ApiError } from '../../../shared/api/client.ts'
 import type { SlideViewer } from '../../../shared/lib/shellContext.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { Modal } from '../../../shared/ui/Modal.tsx'
@@ -13,6 +15,8 @@ import { fitScale } from '../coords.ts'
 import { describeElement } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
+import { ImagePicker } from './ImagePicker.tsx'
+import type { PickedImage } from './ImagePicker.tsx'
 import { PositionField } from './PositionField.tsx'
 import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
@@ -75,6 +79,18 @@ function placed(source: InsertElement, slide: Slide, canvas?: Presentation['canv
   }
   const z = Math.max(0, ...others.map((element) => element.geometry.z)) + 1
   return { ...source, geometry: { ...source.geometry, x, y, z } }
+}
+
+// 이미지의 가로세로 비율. 읽지 못하면 4:3으로 둔다
+async function imageRatio(url: string) {
+  const image = new Image()
+  image.src = url
+  try {
+    await image.decode()
+  } catch {
+    // 받지 못한 이미지도 기본 비율로 놓고 같은 자리에 안내를 그린다
+  }
+  return image.naturalWidth > 0 && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 4 / 3
 }
 
 const rejectionMessages: Record<number, string> = {
@@ -299,6 +315,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
         </nav>
         <Workspace
           key={slide.id}
+          projectId={projectId}
           session={session}
           state={state}
           canvas={view.canvas}
@@ -321,6 +338,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
 
 // 슬라이드 하나의 캔버스와 요소 정보. 슬라이드를 바꾸면 선택을 새로 시작한다
 function Workspace({
+  projectId,
   session,
   state,
   canvas,
@@ -332,6 +350,7 @@ function Workspace({
   slideCount,
   onGo,
 }: {
+  projectId: string
   session: EditorSession
   state: SessionState
   canvas: Presentation['canvas']
@@ -356,6 +375,10 @@ function Workspace({
   const [help, setHelp] = useState(false)
   // 단축키 결과 안내. 화면 읽기 도구에도 읽힌다
   const [message, setMessage] = useState('')
+  // 이미지 추가 창. 바꿀 이미지가 있으면 바꾸기로 연다
+  const [picking, setPicking] = useState<{ replace?: ImageElement }>()
+  // 이미지는 처음 크기를 바꿀 때의 비율을 지켜 입력 중 반올림이 쌓이지 않게 한다
+  const ratios = useRef(new Map<string, number>())
 
   useEffect(() => {
     if (!area) return
@@ -436,6 +459,57 @@ function Workspace({
     run(session.createElement(slide.id, (current) => placed(element, current, canvas)).then((created) => focusElement(created.id)))
   }
 
+  // 새 이미지는 슬라이드 너비의 50%, 높이의 60% 안에 비율을 지켜 가운데에 놓는다
+  async function placeImage(image: PickedImage) {
+    const content = { fileObjectId: image.fileObjectId, alt: image.alt }
+    const target = picking?.replace
+    if (target) {
+      // 원래 이미지는 보내던 입력이 끝나야 지울 수 있어 저장을 마친 뒤에 새 이미지를 놓는다
+      session.endEdit(target.id)
+      await saved(target.id)
+      // 계약에 파일 교체가 없어 같은 자리, 크기, 겹침 순서로 새로 놓은 뒤 원래 이미지를 지운다
+      const created = await session.createElement(slide.id, { type: 'image', geometry: target.geometry, content, style: {}, sourceRefs: [] })
+      setPicking(undefined)
+      focusElement(created.id)
+      run(session.deleteElement(target.id), '이미지를 바꿨어요')
+      return
+    }
+    const ratio = await imageRatio(image.url)
+    const width = Math.max(1, Math.round(Math.min(canvas.width * 0.5, canvas.height * 0.6 * ratio)))
+    const height = Math.max(1, Math.round(width / ratio))
+    const geometry = { x: Math.round((canvas.width - width) / 2), y: Math.round((canvas.height - height) / 2), width, height, rotation: 0, z: 0 }
+    const created = await session.createElement(slide.id, (current) => placed({ type: 'image', geometry, content, style: {}, sourceRefs: [] }, current, canvas))
+    setPicking(undefined)
+    focusElement(created.id)
+    setMessage('이미지를 추가했어요')
+  }
+
+  function saved(id: string) {
+    return new Promise<void>((resolve, reject) => {
+      const check = () => {
+        const current = session.getState()
+        const status = current.elements[id]?.status ?? 'clean'
+        if (current.connection === 'online' && (status === 'dirty' || status === 'saving')) return
+        stop()
+        if (current.connection !== 'online') reject(new Error('연결이 복구된 뒤 다시 시도해 주세요'))
+        else if (status === 'failed' || status === 'conflict') reject(new Error('원래 이미지의 저장이 끝난 뒤 다시 시도해 주세요'))
+        else resolve()
+      }
+      const stop = session.subscribe(check)
+      check()
+    })
+  }
+
+  function sized(element: Element, axis: 'width' | 'height', value: number) {
+    const { geometry } = element
+    if (element.type !== 'image') return { ...geometry, [axis]: value }
+    if (!ratios.current.has(element.id)) ratios.current.set(element.id, geometry.width / geometry.height)
+    const ratio = ratios.current.get(element.id)!
+    return axis === 'width'
+      ? { ...geometry, width: value, height: Math.max(1, Math.round(value / ratio)) }
+      : { ...geometry, height: value, width: Math.max(1, Math.round(value * ratio)) }
+  }
+
   function run(work: Promise<unknown>, done?: string) {
     work.then(() => done && setMessage(done)).catch((error: unknown) =>
       setMessage(error instanceof Error && !(error instanceof TypeError) ? error.message : '처리하지 못했어요. 다시 시도해 주세요'))
@@ -481,7 +555,6 @@ function Workspace({
     }
     if ((key === 'KeyC' || key === 'KeyX') && selected && !hasTextSelection) {
       return handle(() => {
-        if (selected.type === 'image') return setMessage('이미지는 아직 복사할 수 없어요')
         clipboard = selected
         if (key === 'KeyC') return setMessage('복사했어요')
         const id = selected.id
@@ -493,10 +566,7 @@ function Workspace({
       return handle(() => run(session.createElement(slide.id, (current) => placed(source, current)).then((created) => focusElement(created.id)), '붙여넣었어요'))
     }
     if (key === 'KeyD' && selected) {
-      return handle(() => {
-        if (selected.type === 'image') return setMessage('이미지는 아직 복제할 수 없어요')
-        run(session.createElement(slide.id, (current) => placed(selected, current)).then((created) => focusElement(created.id)), '복제했어요')
-      })
+      return handle(() => run(session.createElement(slide.id, (current) => placed(selected, current)).then((created) => focusElement(created.id)), '복제했어요'))
     }
   })
 
@@ -528,6 +598,7 @@ function Workspace({
           <Button variant="secondary" disabled={!online} onClick={() => insert('text')}>글상자 추가</Button>
           <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>박스 추가</Button>
           <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
+          <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
         </div>
         <div ref={setArea} className={styles.stageArea}>
           <SlideStage
@@ -613,7 +684,11 @@ function Workspace({
                 </ul>
               </>
             )}
-            {selected.type === 'image' && <p>{selected.content.alt}</p>}
+            {selected.type === 'image' && (
+              <ImageDetails key={selected.id} projectId={projectId} element={selected} disabled={locked(selected.id)}
+                onAlt={(alt, composing) => session.edit(selected.id, { content: { ...selected.content, alt } }, { composing })}
+                onDone={() => session.endEdit(selected.id)} />
+            )}
             <h3>위치</h3>
             <div className={styles.position}>
               {(['x', 'y'] as const).map((axis) => (
@@ -633,9 +708,12 @@ function Workspace({
               {(['width', 'height'] as const).map((axis) => (
                 <PositionField key={`${selected.id}-${axis}`} label={axis === 'width' ? '너비' : '높이'}
                   value={selected.geometry[axis]} min={1} disabled={locked(selected.id)}
-                  onChange={(value) => session.edit(selected.id, { geometry: { ...selected.geometry, [axis]: value } })} />
+                  onChange={(value) => session.edit(selected.id, { geometry: sized(selected, axis, value) })} />
               ))}
             </div>
+            {selected.type === 'image' && (
+              <Button variant="secondary" disabled={locked(selected.id)} onClick={() => setPicking({ replace: selected })}>이미지 바꾸기</Button>
+            )}
             {selected.type === 'text' && <>
               <h3>글자 스타일</h3>
               <div className={styles.position}>
@@ -673,6 +751,9 @@ function Workspace({
         <p className={styles.compare}>서버의 최신 내용: {summarize(latest, conflict)}</p>
         <p className={styles.compare}>내가 입력한 내용: {summarize(conflict, latest)}</p>
       </Modal>
+      {picking && (
+        <ImagePicker projectId={projectId} replace={Boolean(picking.replace)} onClose={() => setPicking(undefined)} onPick={placeImage} />
+      )}
       <Modal open={help} title="단축키" description="글을 고치는 중에는 입력창의 기본 단축키가 먼저 적용돼요." onClose={() => setHelp(false)}>
         <dl className={styles.shortcuts}>
           {shortcuts.map(([keys, action]) => (
@@ -683,6 +764,50 @@ function Workspace({
           ))}
         </dl>
       </Modal>
+    </>
+  )
+}
+
+// 이미지의 대체 텍스트와 근거 자료
+function ImageDetails({ projectId, element, disabled, onAlt, onDone }: {
+  projectId: string; element: ImageElement; disabled: boolean
+  onAlt: (alt: string, composing: boolean) => void; onDone: () => void
+}) {
+  const hint = useId()
+  const composing = useRef(false)
+  const { alt, materialId } = element.content
+  // 지운 자료는 제목 대신 삭제된 자료로 보인다
+  const [material, setMaterial] = useState<{ id: string; title?: string }>()
+  useEffect(() => {
+    if (!materialId) return
+    const controller = new AbortController()
+    materialsApi.get(materialId, controller.signal).then(
+      (found) => setMaterial({ id: materialId, title: found.title }),
+      (error) => { if (error instanceof ApiError && ['MATERIAL_DELETED', 'NOT_FOUND'].includes(error.code)) setMaterial({ id: materialId }) })
+    return () => controller.abort()
+  }, [materialId])
+  const shown = material?.id === materialId ? material : undefined
+
+  return (
+    <>
+      <label className={styles.alt}>
+        대체 텍스트
+        <textarea value={alt} maxLength={200} rows={2} disabled={disabled} aria-describedby={hint}
+          onChange={(event) => onAlt(event.target.value, composing.current)}
+          onCompositionStart={() => { composing.current = true }}
+          onCompositionEnd={(event) => { composing.current = false; onAlt(event.currentTarget.value, false) }}
+          onBlur={onDone} />
+      </label>
+      <p id={hint} className={alt.trim() ? styles.altHint : styles.altEmpty}>
+        {alt.trim() ? '이미지를 볼 수 없는 사람에게 읽어 줄 설명이에요. 내보낸 파일에도 들어가요' : '대체 텍스트가 비어 있어요'}
+      </p>
+      {materialId && <>
+        <h3>근거 자료</h3>
+        {shown && !shown.title
+          ? <p className={styles.altHint}>삭제된 자료</p>
+          : <Link to={`/projects/${projectId}/materials?material=${materialId}`}>{shown?.title ?? '자료 열기'}</Link>}
+        <p className={styles.altHint}>발표를 만들 때 근거 자료에서 넣은 이미지예요</p>
+      </>}
     </>
   )
 }

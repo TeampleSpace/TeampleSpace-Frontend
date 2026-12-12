@@ -2,10 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useParams } from 'react-router'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
+import { materialsApi } from '../../../entities/material/api.ts'
 import { elementSaveResultSchema } from '../../../entities/presentation/schema.ts'
 import { exampleSnapshot } from '../../../mocks/example.ts'
 import { createMockServer } from '../../../mocks/server.ts'
-import { createApiClient } from '../../../shared/api/client.ts'
+import { ApiError, createApiClient } from '../../../shared/api/client.ts'
 import { createEditorSession } from '../session.ts'
 import type { EditorSession } from '../session.ts'
 import { SlideEditor } from './SlideEditor.tsx'
@@ -98,6 +99,7 @@ beforeAll(() => {
 afterEach(() => {
   for (const session of sessions.splice(0)) session.stop()
   cleanup()
+  vi.restoreAllMocks()
 })
 
 test('슬라이드 목록과 주소의 슬라이드를 보여 주고 글을 고치면 자동으로 저장한다', async () => {
@@ -479,4 +481,93 @@ test('박스 그라디언트와 반경을 저장하고 다시 열어 단색과 �
   expect(saved()).toMatchObject({ fill: '#FF8040', cornerRadius: 26 })
   fireEvent.change(screen.getByLabelText('채우기 방식'), { target: { value: 'none' } })
   await waitFor(() => expect(saved()).toMatchObject({ fill: null, cornerRadius: 26 }))
+})
+
+// 프로젝트 이미지 목록은 대역으로 주고 요소 추가와 삭제는 모킹 서버에 보낸다
+const imageUrl = (id: string) => `/v1/projects/${projectId}/images/${id}`
+const projectImages = ['f3', 'f2'].map((id) => ({
+  fileObjectId: `0193a000-0000-7000-8000-0000000000${id}`, url: imageUrl(`0193a000-0000-7000-8000-0000000000${id}`),
+  fileName: id === 'f3' ? '설문 결과.png' : '팀 사진.jpg', mimeType: 'image/png', sizeBytes: 1000, createdAt: '2026-12-12T09:00:00Z', materialId: null,
+}))
+
+test('프로젝트 이미지를 골라 넣고 대체 텍스트와 비율을 지킨 크기를 저장한 뒤 바꾸고 지운다', async () => {
+  vi.spyOn(materialsApi, 'images').mockResolvedValue({ items: projectImages, nextCursor: null })
+  const { server } = setup()
+  const posted: unknown[] = []
+  const inner = server.fetchAs(userA)
+  const session = open(async (input, init = {}) => {
+    if (init.method === 'POST' && String(input).includes('/elements')) posted.push(JSON.parse(String(init.body)))
+    return inner(input, init)
+  })
+  mount(session)
+  await body()
+  const images = () => server.getDocument().slides.flatMap((slide) => slide.elements).filter((el) => el.type === 'image')
+  const before = images().length
+
+  fireEvent.click(screen.getByRole('button', { name: '이미지 추가' }))
+  const insertButton = await screen.findByRole('button', { name: '슬라이드에 넣기' })
+  expect(insertButton.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(await screen.findByRole('button', { name: '팀 사진.jpg' }))
+  expect(screen.getByRole('button', { name: '팀 사진.jpg', pressed: true })).toBeTruthy()
+  fireEvent.click(insertButton)
+  expect(await screen.findByText('이미지를 추가했어요')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // 크기를 읽지 못하면 4:3으로 보고 높이 60% 안에 맞춘다. 받기 주소와 근거 자료는 서버가 정한다
+  expect(posted.at(-1)).toMatchObject({ element: { type: 'image', content: { fileObjectId: projectImages[1].fileObjectId, alt: '팀 사진' } } })
+  const added = images().find((el) => el.content.fileObjectId === projectImages[1].fileObjectId)!
+  expect(added.geometry).toMatchObject({ x: 352, y: 144, width: 576, height: 432 })
+  expect(added.content).toMatchObject({ url: projectImages[1].url, materialId: null })
+  expect(screen.getByRole('button', { name: '이미지 팀 사진', pressed: true })).toBeTruthy()
+
+  const alt = screen.getByRole('textbox', { name: '대체 텍스트' })
+  fireEvent.change(alt, { target: { value: '' } })
+  expect(screen.getByText('대체 텍스트가 비어 있어요')).toBeTruthy()
+  // 고치는 동안에도 이미지를 계속 그린다
+  expect(document.querySelector(`img[src="${projectImages[1].url}"]`)).toBeTruthy()
+  fireEvent.change(alt, { target: { value: '팀원 단체 사진' } })
+  fireEvent.blur(alt)
+  fireEvent.change(screen.getByRole('spinbutton', { name: /너비/ }), { target: { value: '300' } })
+  await waitFor(() => expect(images().find((el) => el.id === added.id)).toMatchObject({
+    content: { alt: '팀원 단체 사진' }, geometry: { width: 300, height: 225 },
+  }))
+
+  // 같은 자리와 크기, 겹침 순서로 새 이미지를 놓은 뒤 원래 이미지를 지운다
+  fireEvent.click(screen.getByRole('button', { name: '이미지 바꾸기' }))
+  expect(await screen.findByRole('heading', { name: '이미지 바꾸기' })).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: '설문 결과.png' }))
+  fireEvent.click(screen.getByRole('button', { name: '바꾸기' }))
+  expect(await screen.findByText('이미지를 바꿨어요')).toBeTruthy()
+  const placedGeometry = images().find((el) => el.id === added.id)?.geometry
+  await waitFor(() => expect(images().some((el) => el.id === added.id)).toBe(false))
+  const replaced = images().find((el) => el.content.fileObjectId === projectImages[0].fileObjectId)!
+  expect(replaced.geometry).toMatchObject({ x: 352, y: 144, width: 300, height: 225, z: placedGeometry?.z ?? replaced.geometry.z })
+  expect(replaced.content.alt).toBe('설문 결과')
+
+  fireEvent.keyDown(screen.getByRole('button', { name: '이미지 설문 결과', pressed: true }), { key: 'Delete' })
+  await waitFor(() => expect(images()).toHaveLength(before))
+})
+
+test('근거 자료에서 넣은 이미지는 자료를 잇고 지운 자료와 받지 못한 이미지를 알린다', async () => {
+  const snapshot = structuredClone(exampleSnapshot)
+  const slide = snapshot.presentation!.slides.find((entry) => entry.id === slideId)!
+  const image = slide.elements.find((el) => el.type === 'image')!
+  if (image.type === 'image') image.content.materialId = '0193a000-0000-7000-8000-0000000000b1'
+  const get = vi.spyOn(materialsApi, 'get').mockResolvedValueOnce({ title: '대학생 협업 실태 조사 보고서' } as Awaited<ReturnType<typeof materialsApi.get>>)
+  const server = createMockServer(snapshot)
+  mount(open(server.fetchAs(userA)))
+  const view = await screen.findByRole('button', { name: /^이미지 협업 단계별/ })
+  fireEvent.keyDown(view, { key: ' ' })
+  const link = await screen.findByRole('link', { name: '대학생 협업 실태 조사 보고서' })
+  expect(link.getAttribute('href')).toBe(`/projects/${projectId}/materials?material=0193a000-0000-7000-8000-0000000000b1`)
+  expect(get).toHaveBeenCalledWith('0193a000-0000-7000-8000-0000000000b1', expect.any(AbortSignal))
+
+  // 받지 못한 이미지는 같은 자리에 안내를 그린다
+  fireEvent.error(document.querySelector('img[alt="협업 단계별 소요 시간 막대 그래프"]')!)
+  expect(await screen.findByText('이미지를 불러오지 못했어요')).toBeTruthy()
+
+  cleanup()
+  get.mockRejectedValueOnce(new ApiError(410, { error: { code: 'MATERIAL_DELETED', message: '삭제된 자료예요', retryable: false }, requestId: 'r1' }))
+  mount(open(server.fetchAs(userA)))
+  fireEvent.keyDown(await screen.findByRole('button', { name: /^이미지 협업 단계별/ }), { key: ' ' })
+  expect(await screen.findByText('삭제된 자료')).toBeTruthy()
 })

@@ -113,6 +113,14 @@ export type UploadTicket = z.infer<typeof uploadTicketSchema>
 // 메모와 슬라이드에 넣는 프로젝트 이미지. url은 같은 출처의 받기 주소다
 export const projectImageSchema = z.object({ fileObjectId: z.string(), url: z.string().startsWith('/v1/projects/') })
 export type ProjectImage = z.infer<typeof projectImageSchema>
+// 슬라이드에 놓을 수 있는 프로젝트 이미지. 최근 것부터 온다
+export const projectImageListSchema = z.object({
+  items: z.array(projectImageSchema.extend({
+    fileName: z.string().nullable(), mimeType: z.string(), sizeBytes: z.number(), createdAt: z.string(), materialId: z.string().nullable(),
+  })),
+  nextCursor: z.string().nullable(),
+})
+export type ProjectImageItem = z.infer<typeof projectImageListSchema>['items'][number]
 
 export const materialSourceSchema = z.object({
   materialId: z.string(), revisionId: z.string(), sourceVersion: version, kind: materialKindSchema, title: z.string(),

@@ -27,7 +27,7 @@ import { outlineSchema } from '../features/outline/model.ts'
 import { templatePreviewSchema } from '../features/design/api.ts'
 import {
   jobSchema, materialCreatedSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema, materialNoteSchema,
-  materialSchema, materialSourceSchema, materialSummarySchema, uploadTicketSchema,
+  materialSchema, materialSourceSchema, materialSummarySchema, uploadTicketSchema, projectImageSchema, projectImageListSchema,
 } from '../entities/material/model.ts'
 import { changeRequestListSchema, changeRequestSchema } from '../entities/request/api.ts'
 import { createMaterialsMock } from '../mocks/materials.ts'
@@ -97,6 +97,8 @@ const frontendSchemas = [
   [stage2('MaterialDeleted'), materialDeletedSchema],
   [stage2('MaterialSource'), materialSourceSchema],
   [stage2('UploadTicket'), uploadTicketSchema],
+  [stage2('ProjectImage'), projectImageSchema],
+  [stage2('ProjectImageList'), projectImageListSchema],
   ['stage-3.schema.json#/$defs/Outline', outlineSchema],
   [api('ChangeRequest'), changeRequestSchema],
   [api('ChangeRequestList'), changeRequestListSchema],

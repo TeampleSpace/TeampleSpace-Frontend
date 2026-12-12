@@ -64,7 +64,7 @@ function save(
 const eventTypes = (server: ReturnType<typeof createMockServer>) =>
   server.events.map((event) => event.type)
 
-test('스냅샷은 문서와 이벤트 커서를 함께 주고 이미지에 임시 주소를 붙인다', async () => {
+test('스냅샷은 문서와 이벤트 커서를 함께 주고 개발용 이미지 주소로 바꿔 읽게 한다', async () => {
   const { server, client } = setup()
   const snapshot = await client.request(
     `/projects/${projectId}/sync-snapshot?scope=editor`,
@@ -74,9 +74,9 @@ test('스냅샷은 문서와 이벤트 커서를 함께 주고 이미지에 임�
   const image = snapshot.presentation?.slides
     .flatMap((slide) => slide.elements)
     .find((el) => el.type === 'image')
-  expect(image?.content).toMatchObject({ assetUrl: '/example-image.png' })
-  // 저장된 문서에는 임시 주소를 남기지 않는다
-  expect(JSON.stringify(server.getDocument())).not.toContain('assetUrl')
+  expect(image?.content).toMatchObject({ url: '/example-image.png' })
+  // 저장된 문서에는 개발용 주소를 남기지 않는다
+  expect(JSON.stringify(server.getDocument())).not.toContain('/example-image.png')
 })
 
 test('저장하면 요소, 슬라이드, 문서 버전이 오르고 결과를 돌려준다', async () => {
