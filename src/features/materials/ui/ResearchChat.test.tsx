@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
-import { researchApi } from '../../../entities/material/research.ts'
+import { createResearchApi, researchApi } from '../../../entities/material/research.ts'
+import type { ApiClient } from '../../../shared/api/client.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import type { User } from '../../../entities/session/model.ts'
@@ -237,4 +238,29 @@ test('두 조회가 추가 완료를 다르게 보면 대화를 한 번 더 읽�
   // 다시 읽은 뒤에는 지켜볼 요청이 없어 조회를 멈춘다
   await act(() => vi.advanceTimersByTimeAsync(6000))
   expect(read).toHaveBeenCalledTimes(3)
+})
+
+test('대화를 읽는 동안이나 읽지 못한 동안에는 입력창을 보이지 않는다', async () => {
+  let release = () => {}
+  vi.spyOn(materialsApi, 'job').mockReturnValueOnce(new Promise((resolve) => { release = () => resolve(job('root', '큐')) }))
+    .mockRejectedValue(new TypeError('끊김'))
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [], nextCursor: null })
+  mount('root')
+  expect(screen.queryByRole('textbox')).toBeNull()
+  release()
+  expect(await screen.findByRole('textbox')).toBeTruthy()
+  cleanup()
+  mount('missing')
+  expect(await screen.findByRole('button', { name: '다시 불러오기' })).toBeTruthy()
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+test('이어 묻기가 한 쪽을 넘으면 다음 쪽까지 이어 읽는다', async () => {
+  const request = vi.fn(async (path: string) => new URL(path, 'http://local').searchParams.get('cursor')
+    ? { items: [job('first', '처음 질문')], nextCursor: null }
+    : { items: [job('latest', '마지막 질문')], nextCursor: 'page-2' })
+  const api = createResearchApi({ request } as unknown as ApiClient)
+  const thread = await api.thread('project', 'root')
+  expect(thread.items.map((item) => item.id)).toEqual(['latest', 'first'])
+  expect(new URL(request.mock.calls[1][0], 'http://local').searchParams.get('cursor')).toBe('page-2')
 })
