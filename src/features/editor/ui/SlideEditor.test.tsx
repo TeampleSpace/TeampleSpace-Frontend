@@ -607,3 +607,20 @@ test.each([
   expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
   expect(screen.queryByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeNull()
 })
+
+test('토큰을 새로 받아도 CSRF로 거절되면 접근 거절로 보지 않고 다시 시도할 수 있다', async () => {
+  const { server } = setup()
+  const inner = server.fetchAs(userA)
+  let csrf = true
+  const flaky: typeof fetch = (input, init) => init?.method === 'PATCH' && csrf
+    ? Promise.resolve(Response.json({ error: { code: 'CSRF_INVALID', message: 'CSRF', retryable: false }, requestId: 'r' }, { status: 403 }))
+    : inner(input, init)
+  mount(open(flaky))
+  fireEvent.doubleClick(await body())
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '다시 보낼 본문' } })
+  expect(await screen.findByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeTruthy()
+  expect(screen.queryByText('이 프로젝트에 더 이상 접근할 수 없습니다')).toBeNull()
+  csrf = false
+  for (const button of screen.getAllByRole('button', { name: '다시 시도' })) fireEvent.click(button)
+  await waitFor(() => expect(screen.queryByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeNull())
+})
