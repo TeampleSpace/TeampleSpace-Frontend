@@ -73,7 +73,11 @@ function Change() {
   // 끊긴 요청과 결과를 아직 모르는 결제는 같은 키로 다시 보내 한 번만 처리되게 한다
   const key = useRef<string | undefined>(undefined)
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  // StrictMode는 효과를 정리했다가 다시 실행하니 설정할 때 살아 있다고 되돌린다
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
 
   const header = <header className={base.header}>
     <h1>플랜 변경</h1>
