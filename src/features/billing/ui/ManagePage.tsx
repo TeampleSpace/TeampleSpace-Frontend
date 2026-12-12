@@ -13,7 +13,9 @@ import { Modal } from '../../../shared/ui/Modal.tsx'
 import page from '../../../shared/ui/PageLayout.module.css'
 import base from './BillingPage.module.css'
 import plansStyles from './PlanSelection.module.css'
+import { useCardChange } from '../cardChange.ts'
 import { Usage } from './PlanSelection.tsx'
+import { TransactionList } from './TransactionList.tsx'
 import { useLoad } from './useLoad.ts'
 
 type Action = 'cancel' | 'resume' | 'refund' | 'clearDowngrade'
@@ -97,6 +99,8 @@ function Manage() {
   // 끊긴 요청은 같은 키로 다시 보내 서버가 한 번만 처리하게 한다
   const keys = useRef<Partial<Record<Action, string>>>({})
   const card = useRef<HTMLElement>(null)
+  // 서버가 구독 상태 때문에 거절하면 바뀐 상태를 다시 읽는다
+  const cardChange = useCardChange(() => void billingApi.subscription().then(setLatest, () => undefined))
 
   const refreshing = mine?.refund?.status === 'processing'
   // 환불을 처리하는 동안 2초마다 다시 읽어 끝나면 무료 플랜으로 바꿔 그린다. 30초가 지나면 멈추고 다시 확인을 둔다
@@ -201,6 +205,7 @@ function Manage() {
       }
         : pastDue ? {
           title: '이번 달 결제에 실패했어요',
+          action: <Button loading={cardChange.opening} onClick={() => void cardChange.start()}>결제 수단 변경</Button>,
           text: current.retry
             ? `${formatDay(current.retry.nextAttemptAt)}에 다시 시도해요. ${current.retry.maxAttempts}번 중 ${current.retry.attempt}번째 시도예요. 끝까지 결제되지 않으면 무료 플랜으로 바뀌고 그때까지는 ${name}을 그대로 쓸 수 있어요`
             : '결제가 되지 않아 다시 시도하고 있어요',
@@ -224,6 +229,7 @@ function Manage() {
     </section>}
     {said && <p role="status" className={plansStyles.notice}>{said}</p>}
     {!modal && failureLine}
+    {cardChange.problem && <p role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>{cardChange.problem}</p>}
     <div className={base.manage}>
       <section ref={card} tabIndex={-1} className={`${base.plan} ${base.focusable}`} aria-labelledby="manage-plan">
         <div className={base.planHead}>
@@ -241,9 +247,12 @@ function Manage() {
             {formatDay(current.pendingPlan.effectiveAt)}부터 {planTitle(current.pendingPlan.planKey)}
             {settled && <Button variant="text" loading={busy === 'clearDowngrade'} onClick={() => void act('clearDowngrade')}>변경 취소</Button>}
           </dd></div>}
-          <div><dt>결제 수단</dt><dd>{cardText(current.paymentMethod)}</dd></div>
+          <div><dt>결제 수단</dt><dd className={base.split}>
+            {cardText(current.paymentMethod)}
+            {/* 해지 예정과 환불 처리 중에는 바꾸지 않는다 */}
+            {paid && !ending && settled && <Button variant="text" loading={cardChange.opening} onClick={() => void cardChange.start()}>결제 수단 변경</Button>}
+          </dd></div>
         </dl>
-        {/* ponytail: 결제 수단 변경은 #285에서 이 줄에 더한다 */}
         <div className={base.actions}>
           {!paid ? <Link className={primaryLink} to={plansPath}>플랜 선택</Link>
             : ending ? <>
@@ -260,6 +269,7 @@ function Manage() {
       </section>
       <Usage subscription={current} title="이번 달 이용량" stacked />
     </div>
+    <TransactionList />
 
     <Modal open={modal === 'confirm'} size="confirm" onClose={closeModal}
       title={pastDue ? '구독을 해지할까요?' : '구독 해지를 예약할까요?'}

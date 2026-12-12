@@ -97,6 +97,17 @@
 .modalText { display: grid; gap: var(--space-12); color: var(--color-secondary); }
 .divided { padding-top: var(--space-16); border-top: 1px solid var(--color-border); color: var(--color-ink); }
 .end { margin-left: auto; }
+/* 결제 내역. 좁은 화면에서는 표를 가로로 넘긴다 */
+.history { margin-top: var(--space-24); max-width: calc(640px + 448px + var(--space-24)); }
+.tableScroll { overflow-x: auto; border-radius: var(--radius-md); }
+.tableScroll table { width: 100%; min-width: 600px; border-collapse: collapse; }
+.tableScroll th, .tableScroll td { padding: var(--space-12) var(--space-8); border-bottom: 1px solid var(--color-border); text-align: left; white-space: nowrap; }
+.tableScroll th { color: var(--color-secondary); font: var(--text-meta); }
+.tableScroll td[data-tone='failed'] { color: var(--color-danger); }
+.tableScroll tr:focus { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.tableScroll a { color: var(--color-accent); text-decoration: underline; }
+.item { display: inline-flex; align-items: center; gap: var(--space-8); }
+.more { justify-self: center; }
 /* 플랜 변경. 바꿀 플랜을 고르는 줄과 요약의 안내 줄 */
 .choices { display: grid; gap: var(--space-12); margin: 0; padding: 0; border: 0; }
 .choices label { display: flex; align-items: center; gap: var(--space-12); min-height: 56px; padding: var(--space-12) var(--space-16); border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer; }

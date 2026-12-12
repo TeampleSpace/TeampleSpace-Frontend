@@ -1,5 +1,5 @@
 import { api } from '../session/api.ts'
-import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, upgradeQuoteSchema } from './model.ts'
+import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, transactionListSchema, upgradeQuoteSchema } from './model.ts'
 
 export type CheckoutRequest = { kind: 'subscribe'; planKey: string; planVersion: string; termsVersion: string; termsAccepted: true }
 
@@ -24,6 +24,11 @@ export const billingApi = {
     api.request('/billing/checkouts', checkoutStatusSchema, { method: 'POST', body, idempotencyKey: key, timeoutMs: 15000 }),
   downgrade: (body: { planKey: string; planVersion: string }, key: string) =>
     api.request('/me/subscription/downgrade', subscriptionReplySchema, { method: 'POST', body, idempotencyKey: key, timeoutMs: 15000 }),
+  // 결제 수단 변경. 새 카드를 확인한 뒤에만 바뀐다. 대기 중인 변경이 있으면 그 결제를 돌려받는다
+  startCardChange: (key: string) =>
+    api.request('/billing/checkouts', checkoutStartSchema, { method: 'POST', body: { kind: 'card_change' }, idempotencyKey: key, timeoutMs: 15000 }),
+  transactions: (cursor: string | null, signal?: AbortSignal) =>
+    api.request(`/billing/transactions?${new URLSearchParams({ limit: '10', ...(cursor ? { cursor } : {}) })}`, transactionListSchema, { timeoutMs: 10000, signal }),
   checkout: (id: string, signal?: AbortSignal) =>
     api.request(`/billing/checkouts/${encodeURIComponent(id)}`, checkoutStatusSchema, { timeoutMs: 10000, signal }),
 }

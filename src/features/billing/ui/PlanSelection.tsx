@@ -10,6 +10,7 @@ import {
 import type { BillingPlan, Metric, Subscription } from '../../../entities/billing/model.ts'
 import base from './BillingPage.module.css'
 import styles from './PlanSelection.module.css'
+import { useCardChange } from '../cardChange.ts'
 import { useLoad } from './useLoad.ts'
 
 const managePath = '/account/subscription/manage'
@@ -24,6 +25,7 @@ export function PlanSelection() {
   const usageSlot = useRef<HTMLDivElement>(null)
   const plansSlot = useRef<HTMLDivElement>(null)
   const testMode = plans.data?.testMode || subscription.data?.testMode
+  const cardChange = useCardChange(subscription.retry)
   // 해지 예정이거나 결제를 다시 시도하는 동안에는 플랜을 바꾸지 못한다
   const mine = subscription.data
   const blocked = mine?.cancelAtPeriodEnd ? `${formatDay(mine.currentPeriod.end)}에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요`
@@ -51,7 +53,14 @@ export function PlanSelection() {
     {plans.loading ? <p role="status" className={styles.notice}>요금제를 불러오고 있어요</p>
       : plans.data ? <>
         {!plans.data.checkoutEnabled ? <p id={noticeId} className={styles.notice}>결제는 준비 중이에요. 지금은 요금제와 내 사용량만 볼 수 있어요</p>
-          : blocked && <div className={styles.notice}><p id={noticeId}>{blocked}</p><Link className={manageLink} to={managePath}>구독 관리</Link></div>}
+          : blocked && <div className={styles.notice}>
+            <p id={noticeId}>{blocked}</p>
+            <span className={styles.manage}>
+              {mine?.status === 'past_due' && <Button variant="text" loading={cardChange.opening} onClick={() => void cardChange.start()}>결제 수단 변경</Button>}
+              <Link className={`${buttons.button} ${buttons.text}`} to={managePath}>구독 관리</Link>
+            </span>
+          </div>}
+        {cardChange.problem && <p role="alert" className={`${styles.notice} ${styles.failed}`}>{cardChange.problem}</p>}
         <ul className={styles.plans}>
           {plans.data.plans.map((plan) => <PlanCard key={plan.planKey} plan={plan} mine={mine?.planKey}
             mineAmount={plans.data?.plans.find((item) => item.planKey === mine?.planKey)?.amountMinor ?? 0}

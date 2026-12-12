@@ -2,6 +2,7 @@
 .notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-8) var(--space-12); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); background: var(--color-subtle); color: var(--color-secondary); font: var(--text-meta); }
 /* 알림 줄과 사용량 카드 오른쪽의 구독 관리 */
 .manage { margin-left: auto; }
+span.manage { display: inline-flex; flex-wrap: wrap; gap: var(--space-8); }
 .failed { justify-content: space-between; background: var(--color-danger-soft); color: var(--color-danger); }
 .test { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 4px 12px; border-radius: var(--radius-full); background: var(--color-muted); color: var(--color-secondary); font: var(--text-button-secondary); }
 
