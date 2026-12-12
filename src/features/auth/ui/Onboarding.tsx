@@ -63,7 +63,8 @@ function OnboardingForm({ replaced }: { replaced: boolean }) {
         <Button variant="text" onClick={recheck}>다시 확인</Button>
       </div> : documents.map((doc, index) => <label className={styles.consent} key={`${doc.type}:${doc.version}`}>
         <input type="checkbox" ref={index === 0 ? consent : undefined} checked={accepted[`${doc.type}:${doc.version}`] ?? false}
-          onChange={(event) => setAccepted((value) => ({ ...value, [`${doc.type}:${doc.version}`]: event.target.checked }))} />
+          // 값은 누른 때 읽는다. 갱신 함수 안에서 읽으면 그 사이 React가 되돌린 값을 읽을 수 있다
+          onChange={(event) => { const checked = event.target.checked; setAccepted((value) => ({ ...value, [`${doc.type}:${doc.version}`]: checked })) }} />
         {doc.type === 'terms' ? '이용약관 동의 (필수)' : '개인정보 수집 및 이용 동의 (필수)'}
       </label>)}
       <div className={styles.links}>{documents.map((doc) => <a href={doc.url} key={doc.type} target="_blank" rel="noopener noreferrer">

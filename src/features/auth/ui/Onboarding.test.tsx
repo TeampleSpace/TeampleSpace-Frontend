@@ -45,6 +45,28 @@ test('약관 준비 안내의 다시 확인은 화면을 내리지 않고 입력
   expect(screen.queryByText('로그인 상태를 확인하고 있어요')).toBeNull()
 })
 
+test('약관을 다시 읽어 동의 칸이 그려진 바로 그때 누른 동의는 포커스가 옮겨져도 풀리지 않는다', async () => {
+  const config = vi.spyOn(authApi, 'capabilities').mockResolvedValue(capabilities([]))
+  mount()
+  await name()
+  config.mockResolvedValue(capabilities(documents))
+  // 칸이 화면에 붙는 즉시, 첫 동의 칸으로 포커스를 옮기는 효과가 돌기 전에 누른다
+  const clicked = new Promise<HTMLInputElement>((resolve) => {
+    const watch = new MutationObserver(() => {
+      const terms = screen.queryByRole<HTMLInputElement>('checkbox', { name: '이용약관 동의 (필수)' })
+      if (!terms) return
+      watch.disconnect()
+      fireEvent.click(terms)
+      resolve(terms)
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+  })
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }))
+  const terms = await clicked
+  await waitFor(() => expect(document.activeElement).toBe(terms))
+  expect(terms.checked).toBe(true)
+})
+
 test('오류 뒤 최신 정보 확인은 이름과 같은 버전 문서의 동의를 남기고 오류 안내를 지운다', async () => {
   vi.spyOn(authApi, 'capabilities').mockResolvedValue(capabilities(documents))
   const me = mount()
