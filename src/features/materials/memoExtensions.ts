@@ -21,9 +21,22 @@ function caret(user: Record<string, string>) {
   return cursor
 }
 
+// 본문 글자를 저장할 때 조사 인용 [숫자]는 이스케이프하지 않는다. 서버가 이 꼴로 문장의 출처를 찾는다
+// 뒤에 ( 나 : 가 오면 링크나 참조 정의로 읽히니 그대로 둔다. 코드 안의 글자는 원래 이스케이프하지 않는다
+const MemoMarkdown = Markdown.extend({
+  onBeforeCreate() {
+    this.parent?.()
+    // ponytail: 비공개 함수를 감싼다. tiptap이 인용을 그대로 두는 옵션을 주면 바꾼다
+    const manager = this.editor.markdown as unknown as { escapeMarkdownSyntax: (text: string) => string } | undefined
+    if (!manager) return
+    const escape = manager.escapeMarkdownSyntax.bind(manager)
+    manager.escapeMarkdownSyntax = (text) => escape(text).replace(/\\\[(\d+)\\\](?![(:])/g, '[$1]')
+  },
+})
+
 // 메모 편집기의 확장. 공유 문서가 있으면 내용과 되돌리기를 공유 문서가 맡고, 커서 상태가 있으면 팀원 커서를 그린다
 export function memoExtensions(doc?: Y.Doc, cursors?: { awareness: Awareness; user: CaretUser }) {
-  return [StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: true }, ...(doc ? { undoRedo: false } : {}) }), Markdown,
+  return [StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: true }, ...(doc ? { undoRedo: false } : {}) }), MemoMarkdown,
     // 표는 마크다운 GFM 표로 저장한다. 칸 너비 조절은 마크다운에 남지 않아 끈다
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder: '쓰는 대로 서식이 바로 적용돼요. 샵과 공백을 입력하면 제목이 돼요', emptyNodeClass: 'isEmpty' }),
