@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import Markdown from './Markdown.tsx'
 
 test('메모 본문 링크는 새 탭 안내와 마크다운 제목을 함께 가진다', () => {
@@ -22,4 +22,16 @@ test('마크다운 표를 키보드로 넘길 수 있는 가로 스크롤 영역
   expect([second.querySelector('b'), second.textContent]).toEqual([null, 'a | b <b>굵게</b>'])
   // 문서 안 이동 링크는 새 탭으로 열지 않는다
   expect(screen.getByRole('link', { name: '위로' }).getAttribute('target')).toBeNull()
+})
+
+test('메모 이미지는 프로젝트 이미지 주소만 그리고 열리지 않거나 바깥 주소면 대체 글을 보인다', () => {
+  render(<Markdown>{'![팀 사진](/v1/projects/p1/images/f1)\n\n![바깥 사진](https://example.com/a.png)'}</Markdown>)
+  const image = screen.getByRole('img', { name: '팀 사진' })
+  expect([image.getAttribute('src'), image.getAttribute('loading')]).toEqual(['/v1/projects/p1/images/f1', 'lazy'])
+  // 바깥 주소는 요청하지 않는다
+  expect(screen.getByText('이미지를 불러오지 못했어요 바깥 사진')).toBeTruthy()
+  expect(document.querySelector('img[src^="https:"]')).toBeNull()
+  fireEvent.error(image)
+  expect(screen.getByText('이미지를 불러오지 못했어요 팀 사진')).toBeTruthy()
+  expect(screen.queryByRole('img')).toBeNull()
 })

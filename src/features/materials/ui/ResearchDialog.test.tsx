@@ -14,7 +14,7 @@ const project = { id: 'project', name: '팀 발표' } as Project
 const queued: Job = { id: 'job', projectId: 'project', type: 'material_research', targetType: 'project', targetId: 'project',
   status: 'queued', progress: 0, createdAt: date, updatedAt: date }
 const result: ResearchResult = { type: 'material_research', topic: '대학생 AI 활용', markdown: '## 현황\n- 과제 조사에 많이 쓴다 [1]',
-  sources: [{ title: '이용 조사 [2026]', url: 'https://example.com/survey' }] }
+  sources: [{ title: '이용 조사 [2026]', url: 'https://example.com/survey' }], images: [] }
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }

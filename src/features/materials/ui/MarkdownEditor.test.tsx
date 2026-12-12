@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Editor } from '@tiptap/react'
 import { MarkdownEditor } from './MarkdownEditor.tsx'
+import { materialsApi } from '../../../entities/material/api.ts'
+import { SessionContext } from '../../../entities/session/sessionContext.ts'
+import type { AuthCapabilities } from '../../../entities/session/model.ts'
+import { TransportError } from '../../../shared/api/client.ts'
+import capabilitiesExample from '../../../../contracts/examples/capabilities.json'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 // jsdom에는 화면 배치가 없어 편집기가 커서 위치로 스크롤할 때 쓰는 함수를 빈 값으로 채운다
 beforeAll(() => {
@@ -150,4 +155,82 @@ test('여러 칸을 고르면 고른 범위 전체로 머리글과 남는 행과
   expect(await blocked(2, 3)).toEqual(['열 삭제'])
   // 본문 행 하나만 고르면 지울 수 있다
   expect(await blocked(4, 4)).toEqual([])
+})
+
+// 이미지 올리기는 기능 지원 정보의 image 형식으로 고르고 업로드 요청은 대역으로 받는다
+const imageRules = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].map((mimeType) => ({ kind: 'image', mimeType, maxBytes: 10485760 }))
+function renderWithImages(value: string, onChange = vi.fn()) {
+  const capabilities = { ...capabilitiesExample, uploadTypes: imageRules } as AuthCapabilities
+  render(<SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
+    <MarkdownEditor id="memo" value={value} onChange={onChange} projectId="p1" />
+  </SessionContext>)
+  return onChange
+}
+const pickImage = (file: File) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
+
+test('이미지는 올리기 전에 형식과 크기를 안내하고 실패하면 쓰던 글을 남긴 채 다시 올려 고른 자리에 넣는다', async () => {
+  const ticket = { uploadId: 'u1', uploadUrl: 'https://storage.test/u1', uploadMethod: 'PUT' as const, uploadHeaders: {}, expiresAt: '2999-01-01T00:00:00Z' }
+  const prepare = vi.spyOn(materialsApi, 'prepareUpload').mockResolvedValue(ticket)
+  vi.spyOn(materialsApi, 'sendFile').mockResolvedValue()
+  const register = vi.spyOn(materialsApi, 'createImage')
+    .mockRejectedValueOnce(new TransportError('network'))
+    .mockResolvedValue({ fileObjectId: 'f1', url: '/v1/projects/p1/images/f1' })
+  const onChange = renderWithImages('설문 결과')
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  await waitFor(() => expect(body.textContent).toBe('설문 결과'))
+  // 글 끝에 커서를 두고 고른다
+  act(() => { (body as unknown as { editor: Editor }).editor.commands.focus('end') })
+  expect(screen.getByRole('button', { name: '이미지' })).toHaveProperty('disabled', false)
+
+  pickImage(new File(['<svg/>'], '도표.svg', { type: 'image/svg+xml' }))
+  expect(screen.getByRole('alert').textContent).toContain('PNG, JPG, WebP, GIF 이미지만 올릴 수 있어요')
+  pickImage(new File([new Uint8Array(10485761)], '큰 사진.gif', { type: 'image/gif' }))
+  expect(screen.getByRole('alert').textContent).toContain('10MB보다 큰 이미지는 올릴 수 없어요')
+  expect(prepare).not.toHaveBeenCalled()
+
+  pickImage(new File(['png'], '이용률 도표.png', { type: 'image/png' }))
+  const failed = await screen.findByText('이미지를 올리지 못했어요. 쓰던 내용은 그대로 있어요')
+  expect(body.textContent).toBe('설문 결과')
+  expect(body.querySelector('img[src]')).toBeNull()
+  fireEvent.click(within(failed.parentElement!).getByRole('button', { name: '다시 시도' }))
+
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('설문 결과\n\n![이용률 도표](/v1/projects/p1/images/f1)'))
+  expect(body.querySelector('img[src]')?.getAttribute('src')).toBe('/v1/projects/p1/images/f1')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('이미지를 넣었어요')).toBeTruthy()
+  // 같은 키로 다시 등록해 이미지가 한 번만 만들어진다
+  expect(register.mock.calls[1][2]).toBe(register.mock.calls[0][2])
+  expect(prepare).toHaveBeenCalledTimes(1)
+})
+
+test('프로젝트 이미지가 아닌 주소는 그리지 않고 이미지를 고르면 설명을 고친다', async () => {
+  const onChange = renderWithImages('![팀 사진](/v1/projects/p1/images/f1)\n\n![바깥 사진](https://example.com/a.png)')
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  // 줄 끝의 보조 요소를 빼고 주소가 있는 이미지만 센다
+  await waitFor(() => expect(body.querySelectorAll('img[src]')).toHaveLength(1))
+  expect(body.textContent).toContain('이미지를 불러오지 못했어요 바깥 사진')
+
+  // 열리지 않는 이미지는 같은 자리에 대체 블록을 그린다
+  fireEvent.error(body.querySelector('img[src]')!)
+  expect(body.textContent).toContain('이미지를 불러오지 못했어요 팀 사진')
+
+  const editor = (body as unknown as { editor: Editor }).editor
+  act(() => { editor.commands.setNodeSelection(1) })
+  const describe = await screen.findByRole('button', { name: '이미지 설명' })
+  expect(describe.getAttribute('aria-pressed')).toBe('true')
+  vi.spyOn(window, 'prompt').mockReturnValue('발표 팀 사진')
+  fireEvent.click(describe)
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('![발표 팀 사진](/v1/projects/p1/images/f1)\n\n![바깥 사진](https://example.com/a.png)'))
+})
+
+test('붙여 넣은 이미지는 기본 설명으로 올려 넣는다', async () => {
+  const ticket = { uploadId: 'u2', uploadUrl: 'https://storage.test/u2', uploadMethod: 'PUT' as const, uploadHeaders: {}, expiresAt: '2999-01-01T00:00:00Z' }
+  vi.spyOn(materialsApi, 'prepareUpload').mockResolvedValue(ticket)
+  vi.spyOn(materialsApi, 'sendFile').mockResolvedValue()
+  vi.spyOn(materialsApi, 'createImage').mockResolvedValue({ fileObjectId: 'f2', url: '/v1/projects/p1/images/f2' })
+  const onChange = renderWithImages('')
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const file = new File(['png'], 'image.png', { type: 'image/png' })
+  fireEvent.paste(body, { clipboardData: { files: [file], types: ['Files'], getData: () => '' } })
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![붙여 넣은 이미지](/v1/projects/p1/images/f2)')))
 })
