@@ -47,6 +47,8 @@ function setup() {
     dropPosts: number
     dropNextDeleteResponse: boolean
     snapshotGate?: Promise<void>
+    // 스냅샷 요청에 응답하지 않는다. 클라이언트가 기다리기를 그만둬야 끝난다
+    hangSnapshot?: boolean
     // 저장은 반영하고 응답만 늦춘다
     patchGate?: Promise<void>
     postGate?: Promise<void>
@@ -101,6 +103,9 @@ function setup() {
       if (method === 'PATCH' && control.patchGate) {
         const gate = control.patchGate
         return inner(input, init).then((response) => gate.then(() => response))
+      }
+      if (path.endsWith('/sync-snapshot') && control.hangSnapshot) {
+        return new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true }))
       }
       if (path.endsWith('/sync-snapshot') && control.snapshotGate) {
         // 지금 시점의 스냅샷을 만들어 두고 응답만 늦춘다
@@ -608,6 +613,32 @@ test('편집을 끝내면 남은 입력을 바로 저장하면서 묶음을 닫�
     'change.created',
     'change.finalized',
   ])
+})
+
+test('스냅샷 응답이 오지 않으면 제한 시간 뒤 끊고 다시 연결할 때 새 스냅샷을 요청한다', async () => {
+  // 요청 제한 시간은 실제 시계를 쓰므로 이 시험만 실제 시간으로 돌린다
+  vi.useRealTimers()
+  const { server, control, calls, open } = setup()
+  const a = open('user-a', { saveDelayMs: 10, requestTimeoutMs: 40 })
+  await vi.waitFor(() => expect(a.getState().connection).toBe('online'))
+  // 보내지 못한 입력이 남아 있으면 다시 연결할 때 스냅샷부터 읽는다
+  server.faults.failNextCode = 'INTERNAL_ERROR'
+  a.edit(bodyId, text('남은 입력'))
+  await vi.waitFor(() => expect(statusOf(a)).toBe('failed'))
+
+  const snapshots = () => calls.filter((call) => call.actor === 'user-a' && call.path.endsWith('/sync-snapshot')).length
+  control.hangSnapshot = true
+  server.closeStreams()
+  await vi.waitFor(() => expect(snapshots()).toBe(2), { timeout: 3000 })
+  await new Promise((done) => setTimeout(done, 100))
+  expect(a.getState().connection).toBe('offline')
+
+  // 다시 연결을 누르면 끊긴 요청을 기다리지 않고 새 스냅샷을 요청한다
+  control.hangSnapshot = false
+  a.reconnect()
+  await vi.waitFor(() => expect(a.getState().connection).toBe('online'))
+  expect(snapshots()).toBe(3)
+  expect(textOf(a)).toBe('남은 입력')
 })
 
 test('처리 중이라는 응답을 받으면 알려 준 시간 뒤에 같은 요청을 다시 보낸다', async () => {
