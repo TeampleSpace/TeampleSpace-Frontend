@@ -119,6 +119,8 @@ function useImageUpload(editor: Editor | null, projectId: string | undefined, ru
       for (const item of items) {
         const rule = imageRule(item.file, rules)!
         images.push({ alt: item.alt, url: (await addImage(materialsApi, projectId, item.file, rule, item.progress, controller.signal)).url })
+        // 등록은 취소할 수 없어 응답을 받은 뒤 확인한다. 취소했거나 다른 이미지를 골랐으면 넣지 않는다
+        controller.signal.throwIfAborted()
       }
       failed.current = []
       if (editor.getMarkdown().length + images.reduce((sum, image) => sum + imageMarkdown(image.alt, image.url).length, 0) > limits.markdown) {
