@@ -199,3 +199,22 @@ test('결제 실패로 무료가 되면 이유와 날짜, 플랜 선택을 알�
   fireEvent.click(notice.getByRole('button', { name: '닫기' }))
   expect(screen.queryByText(/무료 플랜으로 바뀌었어요/)).toBeNull()
 })
+
+test('환불이 실패해도 해지를 예약할 수 있고 해지 예정이어도 환불 기한 안이면 바로 환불받을 수 있다', async () => {
+  const refundFailed: Subscription = { ...active, refund: { ...active.refund!, eligible: false, reason: null, status: 'failed' } }
+  mount(refundFailed)
+  expect(await screen.findByText('환불을 처리하지 못했어요')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '해지 예약' }))
+  const dialog = within(screen.getByRole('dialog', { name: '구독 해지를 예약할까요?' }))
+  expect(dialog.queryByRole('button', { name: '환불받고 바로 해지' })).toBeNull()
+  expect(dialog.queryByText(/환불받을 수 있어요/)).toBeNull()
+  cleanup()
+
+  mount(scheduled)
+  const refund = vi.spyOn(billingApi, 'refund').mockResolvedValue({ subscription: processing })
+  const card = await plan('일반 플랜')
+  fireEvent.click(card.getByRole('button', { name: '환불받고 바로 해지' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '환불하고 지금 해지할까요?' })).getByRole('button', { name: '환불하고 해지' }))
+  expect(await screen.findByText('환불을 처리하고 있어요')).toBeTruthy()
+  expect(refund).toHaveBeenCalledOnce()
+})
