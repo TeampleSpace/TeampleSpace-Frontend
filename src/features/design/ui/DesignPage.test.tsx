@@ -40,7 +40,10 @@ async function choose(name: string) {
 }
 
 function mount() {
-  const router = createMemoryRouter([{ path: '/', element: <DesignPage projectId="project" projectName="팀 과제" /> }])
+  const router = createMemoryRouter([
+    { path: '/', element: <DesignPage projectId="project" projectName="팀 과제" /> },
+    { path: '/projects/project', element: <p>프로젝트 개요</p> },
+  ])
   return render(<RouterProvider router={router} />)
 }
 
@@ -481,4 +484,50 @@ test('승인으로 디자인을 다시 읽는 동안 바꾼 입력은 응답으�
   expect(name.value).toBe('우리 팀 스타일')
   expect(screen.getByRole('button', { name: '직접 입력' }).getAttribute('aria-pressed')).toBe('true')
   expect(screen.queryByText('클린 리포트 템플릿이 적용됐어요')).toBeNull()
+})
+
+// 개요로 돌아갈 때 미저장 확인 없이 바로 이동하는지 본다
+async function leaveWithoutPrompt() {
+  fireEvent.click(screen.getByRole('link', { name: '프로젝트 개요로 돌아가기' }))
+  expect(await screen.findByText('프로젝트 개요')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeNull()
+}
+
+test('템플릿을 쓰던 프로젝트에서 직접 입력을 저장한 뒤 템플릿 탭으로 옮겨도 미저장으로 보지 않는다', async () => {
+  vi.mocked(designApi.get).mockResolvedValue(storedTemplate)
+  const custom = { name: '팀 디자인', font: 'Pretendard', primaryColor: '#2864E8', guidelines: '' }
+  vi.mocked(designApi.save).mockResolvedValue({ ...storedTemplate, version: 3, mode: 'custom', templateId: null, templateVersion: null, custom })
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: '직접 입력' }))
+  fireEvent.change(screen.getByLabelText('템플릿 이름'), { target: { value: custom.name } })
+  fireEvent.click(screen.getByRole('button', { name: '디자인 저장' }))
+  await screen.findByText('디자인을 저장했어요')
+  fireEvent.click(screen.getByRole('button', { name: '템플릿 선택' }))
+  await leaveWithoutPrompt()
+})
+
+test('팀원이 둘 이상이면 직접 입력 변경을 요청한 뒤 같은 요청을 다시 보낼 수 없고 미저장으로 보지 않는다', async () => {
+  vi.mocked(needsApproval).mockResolvedValue(true)
+  vi.mocked(requestsApi.create).mockResolvedValue({
+    id: 'request-1', projectId: 'project', type: 'design_change', state: 'pending', payload: {},
+    requestedBy: { userId: 'me', name: '나' }, decidedBy: null, result: null, error: null, createdAt: '', decidedAt: null,
+  })
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: '직접 입력' }))
+  fireEvent.change(screen.getByLabelText('템플릿 이름'), { target: { value: '팀 디자인' } })
+  fireEvent.click(screen.getByRole('button', { name: '디자인 저장' }))
+  await screen.findByText('디자인 변경을 요청했어요. 다른 팀원 한 명이 승인하면 적용돼요')
+  expect(requestsApi.create).toHaveBeenCalledTimes(1)
+  // 승인 전까지는 적용된 디자인을 보여 주고 같은 요청을 다시 보낼 버튼을 켜 두지 않는다
+  const again = screen.queryByRole<HTMLButtonElement>('button', { name: '디자인 저장' })
+  expect(again === null || again.disabled).toBe(true)
+  await leaveWithoutPrompt()
+})
+
+test('직접 입력을 바꾸고 저장하지 않았으면 떠날 때 확인한다', async () => {
+  mount()
+  fireEvent.click(await screen.findByRole('button', { name: '직접 입력' }))
+  fireEvent.change(screen.getByLabelText('템플릿 이름'), { target: { value: '팀 디자인' } })
+  fireEvent.click(screen.getByRole('link', { name: '프로젝트 개요로 돌아가기' }))
+  expect(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeTruthy()
 })
