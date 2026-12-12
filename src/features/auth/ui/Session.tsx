@@ -13,20 +13,21 @@ export function SessionProvider() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>()
   const generation = useRef(0)
-  const refresh = useCallback(async () => {
+  // quiet는 화면을 내리지 않고 다시 읽는다. 입력 중인 화면의 상태를 지키고 실패는 부른 쪽이 알린다
+  const refresh = useCallback(async ({ quiet = false }: { quiet?: boolean } = {}) => {
     const current = ++generation.current
-    setLoading(true)
+    if (!quiet) setLoading(true)
     try {
       const [session, config] = await Promise.all([api.bootstrap(), authApi.capabilities()])
       const nextUser = session.status === 'authenticated' ? await authApi.me() : null
       if (current === generation.current) { setUser(nextUser); setCapabilities(config); setError(undefined) }
       return nextUser
     } catch (reason) {
-      if (current === generation.current) setError(reason)
+      if (!quiet && current === generation.current) setError(reason)
       throw reason
     } finally { if (current === generation.current) setLoading(false) }
   }, [])
-  useEffect(() => { void Promise.resolve().then(refresh).catch(() => {}) }, [refresh])
+  useEffect(() => { void Promise.resolve().then(() => refresh()).catch(() => {}) }, [refresh])
   // 다른 탭에서 로그인한 사용자가 바뀌면 세션을 다시 읽어 이전 사용자의 화면을 내린다
   useEffect(() => api.onSessionChange(() => void refresh().catch(() => {})), [refresh])
   return <SessionContext value={{ user, capabilities, loading, error, refresh, setUser }}><Outlet /></SessionContext>

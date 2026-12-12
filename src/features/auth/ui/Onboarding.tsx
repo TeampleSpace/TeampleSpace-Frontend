@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { authApi } from '../../../entities/session/api.ts'
 import { requiredDocuments, safeReturnTo } from '../../../entities/session/model.ts'
@@ -18,11 +18,18 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [error, setError] = useState<unknown>()
+  const consent = useRef<HTMLInputElement>(null)
+  const [rechecked, setRechecked] = useState(0)
+  // 누른 버튼이 사라지므로 다시 읽은 뒤에는 첫 동의 칸으로 포커스를 옮긴다
+  useEffect(() => { if (rechecked) consent.current?.focus() }, [rechecked])
   const documents = requiredDocuments(capabilities)
   const canSubmit = documents.length === 2 && documents.every((doc) => accepted[`${doc.type}:${doc.version}`]) && name.trim().length > 0
   const returnTo = safeReturnTo(params.get('returnTo'))
   if (!user) return null
   if (user.onboardingStatus === 'completed') return <Navigate to={returnTo} replace />
+
+  // 입력한 이름과 같은 버전 문서의 동의는 남긴다
+  const recheck = () => void refresh({ quiet: true }).then(() => { setError(undefined); setRechecked((count) => count + 1) }, setError)
 
   async function submit() {
     if (!user || lock.current || !canSubmit) return
@@ -41,9 +48,9 @@ export default function Onboarding() {
       <Field label="이름" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} autoComplete="name" required />
       {documents.length === 0 ? <div className={styles.notice}>
         <p>가입에 필요한 약관을 준비하고 있어요. 문서가 준비되면 가입을 마칠 수 있어요</p>
-        <Button variant="text" onClick={() => void refresh().catch(setError)}>다시 확인</Button>
-      </div> : documents.map((doc) => <label className={styles.consent} key={`${doc.type}:${doc.version}`}>
-        <input type="checkbox" checked={accepted[`${doc.type}:${doc.version}`] ?? false}
+        <Button variant="text" onClick={recheck}>다시 확인</Button>
+      </div> : documents.map((doc, index) => <label className={styles.consent} key={`${doc.type}:${doc.version}`}>
+        <input type="checkbox" ref={index === 0 ? consent : undefined} checked={accepted[`${doc.type}:${doc.version}`] ?? false}
           onChange={(event) => setAccepted((value) => ({ ...value, [`${doc.type}:${doc.version}`]: event.target.checked }))} />
         {doc.type === 'terms' ? '이용약관 동의 (필수)' : '개인정보 수집 및 이용 동의 (필수)'}
       </label>)}
@@ -52,7 +59,7 @@ export default function Onboarding() {
       </a>)}</div>
       <Button type="submit" disabled={!canSubmit} loading={busy}>동의 후 시작하기</Button>
     </form>
-    <RequestError error={error} action={<Button variant="text" onClick={() => void refresh().catch(setError)}>최신 정보 확인</Button>} />
+    <RequestError error={error} action={<Button variant="text" onClick={recheck}>최신 정보 확인</Button>} />
     <Button variant="text" disabled={busy} onClick={() => void authApi.logout().then(() => {
       setUser(null)
       const refreshing = refresh()
