@@ -175,6 +175,16 @@ test('놓친 조각 읽기가 계속 실패하면 간격을 늘리다가 멈추�
   memo.sync.retry()
   await vi.advanceTimersByTimeAsync(0)
   expect(reads).toBe(5)
+  expect(memo.offline()).toBe(false)
+  // 다시 멈춘 뒤 연결이 돌아와 읽기에 성공해도 연결 안내를 거둔다
+  failing = true
+  listeners[0].onOpen?.()
+  await vi.advanceTimersByTimeAsync(1000 + 3000 + 10000)
+  expect(memo.offline()).toBe(true)
+  failing = false
+  listeners[0].onOpen?.()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(memo.offline()).toBe(false)
   memo.sync.stop()
 })
 
