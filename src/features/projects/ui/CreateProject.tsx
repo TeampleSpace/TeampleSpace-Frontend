@@ -34,10 +34,11 @@ export function CreateProject({ open, onClose }: { open: boolean; onClose: () =>
   }
   return <Modal open={open} title="새 프로젝트" description="프로젝트 이름만 정하면 시작할 수 있어요" size="form" onClose={() => { if (!busy) onClose() }}
     footer={<><Button variant="secondary" disabled={busy} onClick={onClose}>취소</Button><Button type="submit" form="create-project" loading={busy} disabled={!name.trim()}>{pending && error ? '같은 요청 다시 확인' : '프로젝트 만들기'}</Button></>}>
+    {/* 결과를 확인하는 동안 값만 잠근다. 끄면 Enter로 보낸 이름 칸에서 포커스가 빠진다 */}
     <form id="create-project" className={styles.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      <Field label="프로젝트 이름" value={name} onChange={(event) => setName(event.target.value)} required maxLength={255} disabled={!!pending} autoFocus />
-      <Field label="발표 주제 (선택)" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={10000} disabled={!!pending} />
-      <Field label="발표 조건 (선택)" value={constraints} onChange={(event) => setConstraints(event.target.value)} maxLength={10000} disabled={!!pending} />
+      <Field label="프로젝트 이름" value={name} onChange={(event) => setName(event.target.value)} required maxLength={255} readOnly={!!pending} autoFocus />
+      <Field label="발표 주제 (선택)" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={10000} readOnly={!!pending} />
+      <Field label="발표 조건 (선택)" value={constraints} onChange={(event) => setConstraints(event.target.value)} maxLength={10000} readOnly={!!pending} />
       <p className={styles.small}>프로젝트를 만든 뒤 팀원을 초대할 수 있어요</p>
       {pending && !!error && <p role="status">생성 결과를 확인하지 못했어요. 같은 요청을 다시 확인하면 중복 생성을 막을 수 있어요</p>}
       <RequestError error={error} />
