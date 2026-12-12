@@ -69,11 +69,18 @@ export function MaterialVerification({ material, onChanged, onError }: {
   }, [enabled, material.id, revisionId])
 
   // 처음 열 때와 자료를 다시 읽어 올 때 가장 최근 대조 작업을 읽는다. 들고 있는 작업보다 새것만 받는다
+  // 가장 최근 작업이 취소나 실패로 끝났으면 그 앞의 성공한 결과를 찾아 함께 보여 준다
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    materialsApi.latestVerification(material.projectId, material.id, controller.signal).then((latest) => {
-      if (latest) setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current : applied(latest)(current))
+    const read = (status?: Job['status']) => materialsApi.latestVerification(material.projectId, material.id, controller.signal, status)
+    read().then(async (latest) => {
+      if (!latest) return
+      setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current : applied(latest)(current))
+      if (latest.status === 'succeeded') return
+      // 앞서 마친 결과는 따로 읽는다. 읽지 못해도 최신 작업은 그대로 보여 준다
+      const result = resultOf(await read('succeeded').catch(() => undefined))
+      if (result) setCheck((current) => current.job?.id === latest.id && !current.result ? { ...current, result } : current)
     }).catch(() => undefined) // 읽지 못하면 들고 있는 작업을 그대로 둔다
     return () => controller.abort()
   }, [enabled, material])
@@ -201,6 +208,7 @@ const verdicts = {
   supported: { tone: 'base', label: '확인됨', line: '출처' },
   unsupported: { tone: 'warn', label: '확인 안 됨', line: '출처에서 이 내용을 찾지 못했어요' },
   unreachable: { tone: 'weak', label: '출처를 열 수 없음', line: '출처 페이지가 열리지 않아 확인하지 못했어요' },
+  inconclusive: { tone: 'weak', label: '판단하지 못함', line: '출처에서 근거를 찾지 못해 판단하지 못했어요' },
 } as const
 
 function Claims({ result, stale }: { result: VerificationResult; stale: boolean }) {
@@ -210,15 +218,20 @@ function Claims({ result, stale }: { result: VerificationResult; stale: boolean 
   const supported = claims.filter((claim) => claim.verdict === 'supported')
   const problems = claims.filter((claim) => claim.verdict !== 'supported')
   const count = (verdict: string) => claims.filter((claim) => claim.verdict === verdict).length
+  // 서버는 앞에서부터 정해진 수만 대조한다. 나머지는 판정 없이 수만 알린다
+  const total = Math.max(result.totalClaims ?? 0, claims.length)
+  const skipped = total - claims.length
   return <div className={own.claims} data-stale={stale || undefined}>
     <p className={own.count}>
       {stale && <Badge tone="weak">오래됨</Badge>}
-      문장 {claims.length}개 가운데 확인됨 {count('supported')}개, 확인 안 됨 {count('unsupported')}개, 출처를 열 수 없음 {count('unreachable')}개
+      문장 {total}개 가운데 확인됨 {count('supported')}개, 확인 안 됨 {count('unsupported')}개, 출처를 열 수 없음 {count('unreachable')}개
+      {count('inconclusive') > 0 && `, 판단하지 못함 ${count('inconclusive')}개`}{skipped > 0 && `, 대조하지 않음 ${skipped}개`}
     </p>
     {stale && <p className={own.note}>대조한 뒤 본문이 바뀌었어요. 아래 결과는 이전 본문 기준이에요</p>}
+    {skipped > 0 && <p className={own.note}>앞의 문장 {claims.length}개만 대조했어요. 나머지 {skipped}개는 직접 확인해 주세요</p>}
     <p className={own.hint}>AI 판정은 참고용이에요. 확인 완료는 직접 표시해 주세요</p>
     {problems.length ? <ul className={own.list}>{problems.map((claim, index) => <Claim key={index} claim={claim} />)}</ul>
-      : <p>모든 문장을 출처에서 확인했어요</p>}
+      : <p>{skipped > 0 ? '대조한 문장은 모두 출처에서 확인했어요' : '모든 문장을 출처에서 확인했어요'}</p>}
     {supported.length > 0 && <>
       <Button variant="text" className={own.fold} aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? '확인된 문장 접기' : `확인된 문장 ${supported.length}개 보기`}
@@ -236,6 +249,6 @@ function Claim({ claim }: { claim: VerificationResult['claims'][number] }) {
   return <li className={own.claim}>
     <Badge tone={verdict.tone}>{verdict.label}</Badge>
     <p className={own.text}>{claim.text}</p>
-    <p className={own.source}>{verdict.line} {href ? <ExternalLink href={href}>{label}</ExternalLink> : claim.sourceUrl}</p>
+    <p className={own.source}>{claim.verdict === 'inconclusive' && claim.note || verdict.line} {href ? <ExternalLink href={href}>{label}</ExternalLink> : claim.sourceUrl}</p>
   </li>
 }
