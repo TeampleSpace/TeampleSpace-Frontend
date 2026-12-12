@@ -51,6 +51,8 @@ function setup() {
     hangSnapshot?: boolean
     // 저장은 반영하고 응답만 늦춘다
     patchGate?: Promise<void>
+    // 커서 위치 전송만 실패한다
+    failPresence?: boolean
     postGate?: Promise<void>
   } = {
     failNextPatch: false,
@@ -83,6 +85,7 @@ function setup() {
         // 연결은 됐지만 이벤트가 오지 않는 상황
         return Promise.resolve(new Response(new ReadableStream()))
       }
+      if (path.endsWith('/presence') && control.failPresence) return Promise.reject(new TypeError('연결 실패'))
       if (method === 'DELETE' && control.failDeletes > 0) {
         control.failDeletes -= 1
         return Promise.reject(new TypeError('연결 실패'))
@@ -843,6 +846,28 @@ test('내 커서를 짧은 간격으로 모아 보내고 다른 팀원의 커서
   await settle()
   expect(b.getState().cursors).toEqual([])
   b.stop()
+})
+
+test('커서 위치 전송이 실패하면 바로 다시 보내지 않고 다음 움직임이나 주기 갱신 때 보낸다', async () => {
+  const { open, calls, control } = setup()
+  const a = open('user-a')
+  await settle()
+  const presence = () => calls.filter((call) => call.actor === 'user-a' && call.path.endsWith('/presence'))
+  control.failPresence = true
+  a.movePointer(slideId, 10, 20)
+  await settle()
+  expect(presence()).toHaveLength(1)
+  // 실패가 이어져도 주기 갱신 간격으로만 보낸다
+  await tick(5000)
+  expect(presence()).toHaveLength(2)
+  await tick(5000)
+  expect(presence()).toHaveLength(3)
+  // 움직이면 바로 새 위치를 보낸다
+  a.movePointer(slideId, 30, 40)
+  await settle()
+  expect(presence()).toHaveLength(4)
+  expect(JSON.parse(presence().at(-1)!.body!)).toEqual({ slideId, x: 30, y: 40 })
+  a.stop()
 })
 
 test('요소를 지우고 되돌리면 같은 내용의 새 요소가 생기고 다시 실행하면 다시 지운다', async () => {
