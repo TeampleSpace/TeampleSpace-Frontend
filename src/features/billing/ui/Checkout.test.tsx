@@ -15,6 +15,7 @@ import type { CheckoutStatus } from '../../../entities/billing/model.ts'
 import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import { ApiError, TransportError } from '../../../shared/api/client.ts'
+import { errorMessage } from '../../../shared/ui/errorMessage.ts'
 import { lastCheckout, rememberCheckout } from '../toss.ts'
 import { BillingReturnPage } from './BillingReturn.tsx'
 import { CheckoutPage } from './CheckoutPage.tsx'
@@ -155,7 +156,8 @@ test('결제 시작이 막히거나 실패하면 바뀐 안내의 다음 자리�
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('정기 결제와 자동 갱신에 동의합니다 (필수)')))
 
   agree()
-  expect((await screen.findByRole('alert')).textContent).toContain('요청이 많습니다')
+  // 공용 요청 제한 문구를 그대로 쓴다
+  expect((await screen.findByRole('alert')).textContent).toContain(errorMessage(limited))
   const retry = screen.getByRole('button', { name: '다시 시도' })
   await waitFor(() => expect(document.activeElement).toBe(retry))
   expect(retry.getAttribute('aria-disabled')).toBe('true')
