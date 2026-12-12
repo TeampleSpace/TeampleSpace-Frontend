@@ -72,7 +72,7 @@
 .conditions h3, .lead, .active { font: var(--text-status-title); }
 .active { color: var(--color-primary); }
 .caption { font: var(--text-meta); }
-.price, .resultTitle { font: var(--text-title); }
+.resultTitle { font: var(--text-title); }
 .resultSuccess { color: var(--color-primary); }
 .previewLabel { align-self: center; color: var(--color-secondary); font: var(--text-meta); }
 
