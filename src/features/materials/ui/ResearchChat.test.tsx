@@ -17,6 +17,8 @@ const job = (id: string, topic: string, requester = me, extra: Partial<Job> = {}
   resultRef: { type: 'material_research', topic, markdown: `## ${topic} 정리\n- 핵심 내용 [1]`, sources: [{ title: '참고 문서', url: 'https://example.com/a' }] },
   ...extra,
 })
+// 말로 추가한 자료. 확인 상태만 쓴다
+const memo = (status: 'unverified' | 'verified') => ({ id: 'memo', verification: { status, verifiedBy: null, verifiedAt: null } }) as unknown as Material
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 function mount(threadId: string | null) {
@@ -90,6 +92,7 @@ const follow = (id: string, topic: string, after: string, extra: Partial<Job> = 
   job(id, topic, me, { research: { topic, operation: 'new', requester: me, threadId: 'root', followUpJobId: after }, ...extra })
 
 test('말로 추가한 답변은 추가 결과를 위에 두고 추가한 내용을 접고 펼친다', async () => {
+  vi.spyOn(materialsApi, 'get').mockResolvedValue(memo('unverified'))
   vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '생성형 AI', me, { research: { topic: '생성형 AI', operation: 'new', requester: me, threadId: 'root', appliedMaterialId: 'memo' } }))
   vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('save', saved.topic, 'root', { resultRef: saved, research: { topic: saved.topic, operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
   const props = mount('root')
@@ -131,6 +134,7 @@ test('형태만 바꾼 답변은 조사한 질문을 제목으로 자료에 추�
 
 test('이어 보낸 요청은 확인 중으로 보이고 말로 추가가 끝나면 자료 목록을 다시 읽게 한다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.spyOn(materialsApi, 'get').mockResolvedValue(memo('unverified'))
   const root = job('root', '스택')
   vi.spyOn(materialsApi, 'job').mockResolvedValueOnce(root)
     .mockResolvedValue({ ...root, research: { ...root.research!, appliedMaterialId: 'memo' } })
@@ -142,7 +146,17 @@ test('이어 보낸 요청은 확인 중으로 보이고 말로 추가가 끝나
   await act(() => vi.advanceTimersByTimeAsync(2000))
   await vi.waitFor(() => expect(props.onAdded).toHaveBeenCalledWith())
   expect(screen.getByText('자료로 추가했어요.')).toBeTruthy()
-  expect(screen.getByText('확인 전')).toBeTruthy()
+  expect(await screen.findByText('확인 전')).toBeTruthy()
+})
+
+test('말로 추가한 자료를 팀원이 확인했으면 확인 전 대신 확인 완료를 보여 준다', async () => {
+  const get = vi.spyOn(materialsApi, 'get').mockResolvedValue(memo('verified'))
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '생성형 AI'))
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('save', saved.topic, 'root', { resultRef: saved, research: { topic: saved.topic, operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
+  mount('root')
+  expect(await screen.findByText('확인 완료')).toBeTruthy()
+  expect(screen.queryByText('확인 전')).toBeNull()
+  expect(get).toHaveBeenCalledWith('memo', expect.any(AbortSignal))
 })
 
 test('이어 보낸 요청이 실패하면 자료가 추가되지 않았다고 알린다', async () => {
