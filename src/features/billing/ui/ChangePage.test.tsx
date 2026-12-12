@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -41,9 +42,10 @@ function mount(mine: Subscription, path: string) {
     { path: '/account/subscription/change', element: <PlanChangePage /> },
     { path: '/account/subscription/manage', element: <SubscriptionManagePage /> },
   ], { initialEntries: [path] })
-  render(<SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
+  // 앱처럼 StrictMode로 감싸 효과가 두 번 실행되어도 결제 흐름이 끝나는지 본다
+  render(<StrictMode><SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
     <RouterProvider router={router} />
-  </SessionContext>)
+  </SessionContext></StrictMode>)
   return { router, read }
 }
 
