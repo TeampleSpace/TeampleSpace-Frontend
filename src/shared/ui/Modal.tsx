@@ -64,6 +64,8 @@ export function Modal({
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
+        // 파일 창을 닫을 때 input의 cancel이 올라오므로 창 자신의 취소만 받는다
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
         onClose()
       }}
