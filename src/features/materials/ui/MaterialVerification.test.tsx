@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError } from '../../../shared/api/client.ts'
+import { ApiError, TransportError } from '../../../shared/api/client.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
 import sampleCapabilities from '../../../../contracts/examples/capabilities.json'
@@ -218,6 +218,19 @@ test('마지막 대조를 취소했어도 다시 열면 그 앞에 마친 결과
   expect(await screen.findByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
   expect(latest).toHaveBeenCalledWith('project', 'material', expect.anything(), 'succeeded')
   expect(screen.queryByText(/아직 출처 대조를 하지 않았어요/)).toBeNull()
+})
+
+test('앞서 마친 결과를 읽지 못해도 진행 중인 최신 작업은 보여 주고 취소할 수 있다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  const running = { ...job, id: 'running', status: 'running' as const }
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(running)
+  vi.mocked(materialsApi.latestVerification).mockImplementation(async (_project, _id, _signal, status) => {
+    if (status === 'succeeded') throw new TransportError('network')
+    return running
+  })
+  mount(material)
+  expect((await screen.findByRole('status')).textContent).toBe('출처와 내용을 대조하고 있어요')
+  expect(screen.getByRole('button', { name: '대조 취소' })).toBeTruthy()
 })
 
 test('보는 동안 본문이 바뀌면 확인 전으로 돌아간 것을 알리고 이전 결과를 오래됨으로 보여 준다', async () => {
