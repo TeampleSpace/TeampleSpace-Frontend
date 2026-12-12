@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../../../shared/ui/Button.tsx'
 import buttons from '../../../shared/ui/Button.module.css'
@@ -11,6 +12,9 @@ import base from './BillingPage.module.css'
 import styles from './PlanSelection.module.css'
 import { useLoad } from './useLoad.ts'
 
+const managePath = '/account/subscription/manage'
+const manageLink = `${buttons.button} ${buttons.text} ${styles.manage}`
+
 // 결제 설정이 켜진 서버의 요금제와 내 사용량. 금액과 한도는 서버 값만 쓴다
 export function PlanSelection() {
   const plans = useLoad(billingApi.plans)
@@ -21,7 +25,6 @@ export function PlanSelection() {
   const plansSlot = useRef<HTMLDivElement>(null)
   const testMode = plans.data?.testMode || subscription.data?.testMode
   // 해지 예정이거나 결제를 다시 시도하는 동안에는 플랜을 바꾸지 못한다
-  // ponytail: 알림 줄의 구독 관리 버튼은 구독 관리 화면을 운영에 여는 이슈에서 붙인다
   const mine = subscription.data
   const blocked = mine?.cancelAtPeriodEnd ? `${formatDay(mine.currentPeriod.end)}에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요`
     : mine?.status === 'past_due' ? '결제가 되지 않아 다시 시도하고 있어요. 결제 수단을 바꾼 뒤 플랜을 변경할 수 있어요' : undefined
@@ -35,7 +38,9 @@ export function PlanSelection() {
 
     <div ref={usageSlot} tabIndex={-1} className={styles.slot}>
     {subscription.loading ? <p role="status" className={styles.notice}>사용량을 불러오고 있어요</p>
-      : subscription.data ? <Usage subscription={subscription.data} />
+      : subscription.data ? <Usage subscription={subscription.data}>
+        {subscription.data.status !== 'free' && <Link className={manageLink} to={managePath}>구독 관리</Link>}
+      </Usage>
         : <div role="alert" className={`${styles.notice} ${styles.failed}`}>
           <p>사용량을 불러오지 못했어요</p>
           <Button variant="text" onClick={() => { usageSlot.current?.focus(); subscription.retry() }}>다시 시도</Button>
@@ -46,7 +51,7 @@ export function PlanSelection() {
     {plans.loading ? <p role="status" className={styles.notice}>요금제를 불러오고 있어요</p>
       : plans.data ? <>
         {!plans.data.checkoutEnabled ? <p id={noticeId} className={styles.notice}>결제는 준비 중이에요. 지금은 요금제와 내 사용량만 볼 수 있어요</p>
-          : blocked && <p id={noticeId} className={styles.notice}>{blocked}</p>}
+          : blocked && <div className={styles.notice}><p id={noticeId}>{blocked}</p><Link className={manageLink} to={managePath}>구독 관리</Link></div>}
         <ul className={styles.plans}>
           {plans.data.plans.map((plan) => <PlanCard key={plan.planKey} plan={plan} mine={mine?.planKey}
             mineAmount={plans.data?.plans.find((item) => item.planKey === mine?.planKey)?.amountMinor ?? 0}
@@ -67,15 +72,17 @@ export function PlanSelection() {
   </div>
 }
 
-function Usage({ subscription }: { subscription: Subscription }) {
+// 구독 관리에서는 좁은 칸에 한 줄씩 쌓는다
+export function Usage({ subscription, title = '이번 달 사용량', stacked, children }: { subscription: Subscription; title?: string; stacked?: boolean; children?: ReactNode }) {
   const titleId = useId()
   const { planKey, currentPeriod, usage } = subscription
   return <section className={styles.usage} aria-labelledby={titleId}>
     <div className={styles.usageHead}>
-      <h2 id={titleId}>이번 달 사용량</h2>
+      <h2 id={titleId}>{title}</h2>
       <p>{planName(planKey)} 플랜, {formatDay(currentPeriod.start)}부터 {formatLastDay(currentPeriod.end)}까지</p>
+      {children}
     </div>
-    <ul className={styles.meters}>
+    <ul className={styles.meters} data-stacked={stacked || undefined}>
       {metrics.filter((metric) => usage[metric.key]).map((metric) => <Meter key={metric.key} metric={metric} {...usage[metric.key]} />)}
     </ul>
     <p className={styles.caption}>횟수는 {formatDate(currentPeriod.end)}에 다시 채워져요</p>

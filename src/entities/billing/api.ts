@@ -1,5 +1,5 @@
 import { api } from '../session/api.ts'
-import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionSchema } from './model.ts'
+import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema } from './model.ts'
 
 export type CheckoutRequest = { kind: 'subscribe'; planKey: string; planVersion: string; termsVersion: string; termsAccepted: true }
 
@@ -12,6 +12,11 @@ export const billingApi = {
   // 여러 번 보내도 카드 등록과 승인은 한 번이라 멱등키가 없다
   confirmCheckout: (id: string, body: { authKey: string; customerKey: string }) =>
     api.request(`/billing/checkouts/${encodeURIComponent(id)}/confirm`, checkoutStatusSchema, { method: 'POST', body, timeoutMs: 15000 }),
+  // 해지, 되돌리기, 환불, 하위 변경 지우기. 같은 키로 다시 보내면 서버가 처음 응답을 돌려준다
+  cancel: (key: string) => api.request('/me/subscription/cancel', subscriptionReplySchema, { method: 'POST', idempotencyKey: key, timeoutMs: 15000 }),
+  resume: (key: string) => api.request('/me/subscription/resume', subscriptionReplySchema, { method: 'POST', idempotencyKey: key, timeoutMs: 15000 }),
+  refund: (key: string) => api.request('/me/subscription/refund', subscriptionReplySchema, { method: 'POST', idempotencyKey: key, timeoutMs: 15000 }),
+  clearDowngrade: (key: string) => api.request('/me/subscription/downgrade', subscriptionReplySchema, { method: 'DELETE', idempotencyKey: key, timeoutMs: 15000 }),
   checkout: (id: string, signal?: AbortSignal) =>
     api.request(`/billing/checkouts/${encodeURIComponent(id)}`, checkoutStatusSchema, { timeoutMs: 10000, signal }),
 }

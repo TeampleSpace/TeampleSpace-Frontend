@@ -84,8 +84,22 @@
 
 .panel .purchase { min-height: 48px; }
 
+/* 구독 관리. 현재 플랜과 이번 달 이용량을 나란히 둔다 */
+.manage { display: grid; grid-template-columns: minmax(0, 640px) minmax(280px, 448px); align-items: start; gap: var(--space-24); }
+.split { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12) var(--space-24); }
+.focusable { outline: none; }
+.planHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.planHead h2 { font: var(--text-section); }
+/* 상태 표시. 색만으로 가르지 않게 글자를 함께 쓴다 */
+.badge { display: inline-flex; align-items: center; height: 28px; padding: 4px 12px; border-radius: var(--radius-full); background: var(--color-subtle); color: var(--color-accent); font: var(--text-button-secondary); }
+.badge[data-tone='ending'] { background: var(--color-accent-soft); }
+.badge[data-tone='failed'] { background: var(--color-danger-soft); color: var(--color-danger); }
+.modalText { display: grid; gap: var(--space-12); color: var(--color-secondary); }
+.divided { padding-top: var(--space-16); border-top: 1px solid var(--color-border); color: var(--color-ink); }
+.end { margin-left: auto; }
+
 @media (max-width: 1050px) {
-  .columns { grid-template-columns: 1fr; }
+  .columns, .manage { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 480px) {

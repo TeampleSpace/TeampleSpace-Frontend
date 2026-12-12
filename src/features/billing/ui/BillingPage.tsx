@@ -52,40 +52,9 @@ export function SubscriptionPage() {
       </div>
       {/* 예시 상태 화면은 개발 서버에만 있다 */}
       {import.meta.env.DEV && <nav className={styles.actions} aria-label="구독 화면 이동">
-        <Link className={secondaryLink} to={managementPath}>구독 및 결제 관리</Link>
         <Link className={secondaryLink} to={completePreviewPath}>구독 완료 미리보기</Link>
         <Link className={secondaryLink} to={interruptedPreviewPath}>결제 중단 미리보기</Link>
       </nav>}
-    </div>
-  )
-}
-
-export function BillingManagePage() {
-  const { user } = useSession()
-
-  return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>구독 및 결제 관리</h1>
-        <div className={styles.actions}>
-          <p className={styles.previewLabel}>개발용 미리보기</p>
-          <Link className={secondaryLink} to={accountPath}>내 계정</Link>
-        </div>
-      </header>
-      <section className={styles.narrow} aria-labelledby="billing-management">
-        <h2 id="billing-management">일반 플랜</h2>
-        <p className={styles.active}>이용 중</p>
-        <dl className={styles.details}>
-          <div><dt>구독 계정</dt><dd>{user?.email ?? user?.name ?? '계정 정보 없음'}</dd></div>
-        </dl>
-        <p className={styles.note}>요금과 한도는 요금제 화면에서 확인할 수 있어요. 다음 결제일은 결제 내역에서 확인하세요.</p>
-        <div className={styles.actions}>
-          <Button variant="secondary" disabled>결제 수단 및 청구 내역</Button>
-          <Button variant="secondary" disabled>자동 갱신 관리</Button>
-        </div>
-        <p className={styles.caption}>결제 서비스 연결 후 구독 관리가 제공됩니다.</p>
-      </section>
-      <div><Link className={secondaryLink} to={subscriptionPath}>요금제 보기</Link></div>
     </div>
   )
 }
