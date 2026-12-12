@@ -530,8 +530,8 @@ test('추가 페이지의 처리 중 자료도 갱신하고 더 이상 불필요
   await vi.advanceTimersByTimeAsync(2100)
   await waitFor(() => expect(target.textContent).not.toContain('처리 중'))
   expect(screen.getAllByRole('link').filter((link) => link.textContent?.includes('새 메모'))).toHaveLength(31)
-  // 팀 메모의 새 댓글 확인은 따로 주기적으로 읽으니 자료 요청만 센다
-  const materialCalls = () => mock.calls.filter((call) => !call.path.includes('/comments'))
+  // 팀 메모의 새 댓글 확인과 메모 공동 편집 신호는 자기 시각에 따로 오가니 자료 요청만 센다
+  const materialCalls = () => mock.calls.filter((call) => !call.path.includes('/comments') && !call.path.includes('/memo-'))
   const requests = materialCalls().length
   await vi.advanceTimersByTimeAsync(4200)
   expect(materialCalls()).toHaveLength(requests)

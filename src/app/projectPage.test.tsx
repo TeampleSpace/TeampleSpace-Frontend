@@ -89,7 +89,8 @@ test('권한이 회수되면 일시적인 오류와 달리 프로젝트 입력�
   fireEvent(window, new Event('focus'))
   await screen.findByText('이 프로젝트에 더 이상 접근할 수 없습니다')
   expect(screen.queryByLabelText('발표 주제')).toBeNull()
-  expect(setCurrentProject).toHaveBeenLastCalledWith(null)
+  // 접근 안내가 먼저 그려지고 현재 프로젝트는 그 뒤의 효과에서 비운다
+  await waitFor(() => expect(setCurrentProject).toHaveBeenLastCalledWith(null))
   vi.mocked(projectsApi.get).mockRejectedValueOnce(failure(500))
   fireEvent.click(screen.getByRole('button', { name: '접근 권한 다시 확인' }))
   await screen.findByText('서버 오류')
