@@ -3,6 +3,7 @@ import { z } from 'zod'
 // 백엔드 계약 billing.schema.json을 옮긴 것이다
 // 한도 이름은 서버 설정이라 이름을 키로 하는 객체로 받고 모르는 이름은 화면에서 무시한다
 const limit = z.number().int().min(0).nullable()
+const dateText = z.string().refine((value) => !Number.isNaN(Date.parse(value)))
 export const billingPlansSchema = z.object({
   planVersion: z.string().min(1), currency: z.literal('KRW'), checkoutEnabled: z.boolean(), testMode: z.boolean(),
   plans: z.array(z.object({
@@ -13,7 +14,8 @@ export type BillingPlans = z.infer<typeof billingPlansSchema>
 export type BillingPlan = BillingPlans['plans'][number]
 export const subscriptionSchema = z.object({
   planKey: z.string().min(1), status: z.string().min(1),
-  currentPeriod: z.object({ start: z.string(), end: z.string() }),
+  // 날짜로 읽을 수 없는 값은 받지 않는다. 그리는 중에 날짜 포맷이 오류를 던지기 때문이다
+  currentPeriod: z.object({ start: dateText, end: dateText }),
   cancelAtPeriodEnd: z.boolean(), testMode: z.boolean(),
   usage: z.record(z.string(), z.object({ used: z.number().int().min(0), limit })),
 })
