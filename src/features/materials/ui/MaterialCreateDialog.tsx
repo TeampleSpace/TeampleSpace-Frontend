@@ -130,7 +130,8 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
       }
       if (reason instanceof ApiError && reason.fieldErrors.length && reason.code !== 'UPLOAD_REJECTED') {
         setFieldErrors(Object.fromEntries(reason.fieldErrors.map((item) => [item.field, item.message])))
-      } else onFail(reason)
+      // 한도 초과는 앱 껍데기의 한도 안내가 알리므로 실패 창을 겹쳐 띄우지 않는다
+      } else if (!(reason instanceof ApiError && reason.usageLimit)) onFail(reason)
       onError(reason)
     } finally { lock.current = false; setBusy(false); setStep(null) }
   }
