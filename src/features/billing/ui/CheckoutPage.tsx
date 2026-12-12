@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { billingApi } from '../../../entities/billing/api.ts'
 import { formatWon, planName } from '../../../entities/billing/model.ts'
@@ -8,6 +8,7 @@ import { ApiError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import buttons from '../../../shared/ui/Button.module.css'
 import { Modal } from '../../../shared/ui/Modal.tsx'
+import { errorMessage } from '../../../shared/ui/errorMessage.ts'
 import page from '../../../shared/ui/PageLayout.module.css'
 import { lastCheckout, openCardRegistration, rememberCheckout, returnPath } from '../toss.ts'
 import base from './BillingPage.module.css'
@@ -38,6 +39,22 @@ export function CheckoutPage() {
   const key = useRef<string>(undefined)
   // 서버가 돌려준 대기 중 결제의 금액이 화면과 달랐던 결제. 그 금액으로 다시 동의받고 이 결제로 등록창을 연다
   const [held, setHeld] = useState<CheckoutStart>()
+  // 요청 제한에 걸리면 알려 준 시간 동안 결제를 다시 시작하지 않는다
+  const [limited, setLimited] = useState<{ text: string; seconds: number }>()
+  const waiting = Boolean(limited?.seconds)
+  useEffect(() => {
+    if (!limited?.seconds) return
+    const timer = window.setTimeout(() => setLimited((current) => current && { ...current, seconds: 0 }), limited.seconds * 1000)
+    return () => window.clearTimeout(timer)
+  }, [limited])
+  // 결제 시도 뒤 화면이 바뀌면 바뀐 안내에서 다음에 누를 곳으로 포커스를 옮긴다. 다시 읽는 중이면 그려질 때까지 기다린다
+  const focusTo = useRef<string>(undefined)
+  useEffect(() => {
+    const target = focusTo.current && document.getElementById(focusTo.current)
+    if (!target) return
+    focusTo.current = undefined
+    target.focus()
+  })
 
   const plan = plans.data?.plans.find((item) => item.planKey === params.get('plan'))
   if (capabilities?.featureFlags.billing !== true) return <Navigate to={plansPath} replace />
@@ -56,6 +73,7 @@ export function CheckoutPage() {
     key.current = undefined
     setAgreed({ renewal: false, refund: false })
     setProblem('changed')
+    focusTo.current = 'checkout-renewal'
     if (reload) {
       setHeld(undefined)
       plans.retry()
@@ -63,9 +81,10 @@ export function CheckoutPage() {
   }
 
   async function pay() {
-    if (!plan || !plans.data || !ready || opening) return
+    if (!plan || !plans.data || !ready || opening || waiting) return
     setOpening(true)
     setProblem(undefined)
+    setLimited(undefined)
     key.current ??= crypto.randomUUID()
     try {
       // 잡아 둔 결제는 다시 시작하지 않고 그대로 쓴다. 만료됐으면 버리고 처음부터 한다
@@ -85,14 +104,21 @@ export function CheckoutPage() {
       await openCardRegistration(start, (path) => navigate(path))
     } catch (error) {
       setOpening(false)
+      focusTo.current = 'checkout-retry'
       if (!(error instanceof ApiError)) return setProblem('open')
       key.current = undefined
       if (error.code === 'VERSION_CONFLICT' || error.code === 'REQUIRED_CONSENT') changed()
-      else if (error.code === 'BILLING_CHECKOUT_IN_PROGRESS') setBlocked('progress')
-      else if (error.code === 'BILLING_SUBSCRIPTION_EXISTS') {
-        setBlocked('subscribed')
-        subscription.retry()
-      } else setProblem('open')
+      else if (error.code === 'BILLING_CHECKOUT_IN_PROGRESS' || error.code === 'BILLING_SUBSCRIPTION_EXISTS') {
+        focusTo.current = 'checkout-blocked'
+        if (error.code === 'BILLING_CHECKOUT_IN_PROGRESS') setBlocked('progress')
+        else {
+          setBlocked('subscribed')
+          subscription.retry()
+        }
+      } else {
+        if (error.code === 'RATE_LIMITED') setLimited({ text: errorMessage(error), seconds: error.retryAfterSeconds ?? 0 })
+        setProblem('open')
+      }
     }
   }
 
@@ -107,7 +133,7 @@ export function CheckoutPage() {
     return <div className={base.page}>
       {header}
       <section className={base.narrow} aria-labelledby="checkout-blocked">
-        <h2 className={base.resultTitle} id="checkout-blocked">진행 중인 결제가 있어요</h2>
+        <h2 className={base.resultTitle} id="checkout-blocked" tabIndex={-1}>진행 중인 결제가 있어요</h2>
         <p className={base.note}>다른 창에서 시작한 결제가 아직 끝나지 않았어요. 새로 결제하지 않아도 돼요</p>
         <div className={base.actions}>
           {pending && <Link className={primaryLink} to={returnPath(pending.checkout.id)}>결제 결과 확인</Link>}
@@ -121,7 +147,7 @@ export function CheckoutPage() {
     return <div className={base.page}>
       {header}
       <section className={base.narrow} aria-labelledby="checkout-blocked">
-        <h2 className={base.resultTitle} id="checkout-blocked">{mine && mine.planKey !== 'free' ? `이미 ${planName(mine.planKey)} 플랜을 쓰고 있어요` : '이미 구독하고 있어요'}</h2>
+        <h2 className={base.resultTitle} id="checkout-blocked" tabIndex={-1}>{mine && mine.planKey !== 'free' ? `이미 ${planName(mine.planKey)} 플랜을 쓰고 있어요` : '이미 구독하고 있어요'}</h2>
         <div className={base.actions}><Link className={primaryLink} to={plansPath}>플랜 보기</Link></div>
       </section>
     </div>
@@ -148,7 +174,7 @@ export function CheckoutPage() {
               {([['renewal', '정기 결제와 자동 갱신에 동의합니다 (필수)'], ['refund', '이용약관과 해지, 환불 안내를 확인했습니다 (필수)']] as const).map(([id, label]) =>
                 <div key={id} className={styles.consent}>
                   <label>
-                    <input type="checkbox" checked={agreed[id]} disabled={opening}
+                    <input type="checkbox" id={`checkout-${id}`} checked={agreed[id]} disabled={opening}
                       onChange={(event) => setAgreed((current) => ({ ...current, [id]: event.target.checked }))} />
                     {label}
                   </label>
@@ -159,15 +185,15 @@ export function CheckoutPage() {
           <section className={base.panel} aria-labelledby="checkout-summary">
             <h2 id="checkout-summary">결제 요약</h2>
             {problem === 'open' && <div role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>
-              <p>결제창을 열지 못했어요. 결제된 금액은 없어요</p>
-              <Button variant="text" onClick={() => void pay()} disabled={!ready}>다시 시도</Button>
+              <p>{limited ? `${limited.text}. 결제된 금액은 없어요` : '결제창을 열지 못했어요. 결제된 금액은 없어요'}</p>
+              <Button variant="text" id="checkout-retry" onClick={() => void pay()} disabled={!ready} aria-disabled={waiting}>다시 시도</Button>
             </div>}
             <dl className={styles.summary}>
               <div><dt>{planName(plan.planKey)} 플랜</dt><dd className={styles.amount}>{formatWon(amount)}</dd></div>
             </dl>
             <p className={base.caption}>오늘 결제 금액, 부가세 포함. 다음 달 같은 날부터 매월 자동으로 결제돼요</p>
             {testMode && <p className={base.caption}>테스트 결제라 실제 금액은 빠져나가지 않아요</p>}
-            <Button className={base.purchase} disabled={!ready || opening} aria-describedby={ready ? undefined : 'checkout-hint'} onClick={() => void pay()}>
+            <Button className={base.purchase} disabled={!ready} aria-disabled={opening || waiting} aria-describedby={ready ? undefined : 'checkout-hint'} onClick={() => void pay()}>
               {opening ? '결제창을 여는 중이에요' : '결제 서비스로 이동'}
             </Button>
             {!ready && <p id="checkout-hint" className={base.caption}>필수 항목에 모두 동의하면 결제할 수 있어요</p>}

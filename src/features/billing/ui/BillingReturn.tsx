@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { billingApi } from '../../../entities/billing/api.ts'
 import { formatDate, formatDay, planName } from '../../../entities/billing/model.ts'
 import type { Checkout, CheckoutStatus, Subscription } from '../../../entities/billing/model.ts'
@@ -50,7 +50,10 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =>
 // 결제 서비스에서 돌아온 화면. 주소의 성공 값만으로 완료를 그리지 않고 서버가 확인할 때까지 기다린다
 // 화면 상태는 결제 하나의 것이다. 이 화면에서 새 결제를 시작해 다른 결제로 돌아오면 처음부터 확인한다
 export function BillingReturnPage() {
+  const { capabilities } = useSession()
   const [params] = useSearchParams()
+  // 결제를 끈 서버에서는 결과를 확인할 수 없으니 플랜 선택으로 돌려보낸다
+  if (capabilities?.featureFlags.billing !== true) return <Navigate to="/account/subscription" replace />
   return <BillingReturn key={params.get('checkoutId') ?? ''} />
 }
 
