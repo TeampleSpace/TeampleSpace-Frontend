@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import sampleCapabilities from '../../../../contracts/examples/capabilities.json'
@@ -142,4 +142,21 @@ test('결과를 받기 전과 카드를 등록하지 못한 뒤에는 카드 변
   expect(await screen.findByRole('heading', { name: '새 카드를 등록하지 못했어요' })).toBeTruthy()
   expect(screen.getByText('기존 카드는 그대로예요. 다른 카드로 다시 시도해 주세요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+})
+
+test('같은 키의 요청을 처리 중이라는 응답에는 같은 키로 다시 보내고 기다리는 동안 화면을 떠나면 등록창으로 가지 않는다', async () => {
+  vi.spyOn(billingApi, 'subscription').mockResolvedValue(active)
+  const begin = vi.spyOn(billingApi, 'startCardChange').mockRejectedValueOnce(apiError(409, 'REQUEST_IN_PROGRESS'))
+  let finish: (value: typeof start) => void = () => undefined
+  begin.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  const router = mount('/account/subscription/manage')
+  fireEvent.click(await screen.findByRole('button', { name: '결제 수단 변경' }))
+  expect(await screen.findByText('카드 등록창을 열지 못했어요. 기존 카드는 그대로예요')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '결제 수단 변경' }))
+  await waitFor(() => expect(begin).toHaveBeenCalledTimes(2))
+  expect(begin.mock.calls[1][0]).toBe(begin.mock.calls[0][0])
+  await act(() => router.navigate('/account/subscription'))
+  await act(async () => finish(start))
+  expect(assign).not.toHaveBeenCalled()
+  expect(lastCheckout()).toBeUndefined()
 })
