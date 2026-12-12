@@ -9,6 +9,7 @@ import { createMockServer } from '../../../mocks/server.ts'
 import { ApiError, createApiClient } from '../../../shared/api/client.ts'
 import { createEditorSession } from '../session.ts'
 import type { EditorSession } from '../session.ts'
+import { slideName } from '../describe.ts'
 import { SlideEditor } from './SlideEditor.tsx'
 
 // 계약 예제 둘째 슬라이드의 본문 글상자. 화면은 모킹 서버에 붙인 실제 편집 세션으로 그린다
@@ -570,4 +571,16 @@ test('근거 자료에서 넣은 이미지는 자료를 잇고 지운 자료와 
   mount(open(server.fetchAs(userA)))
   fireEvent.keyDown(await screen.findByRole('button', { name: /^이미지 협업 단계별/ }), { key: ' ' })
   expect(await screen.findByText('삭제된 자료')).toBeTruthy()
+})
+
+test('단계 번호나 따옴표처럼 숫자와 기호만 있는 글상자는 슬라이드 제목으로 쓰지 않는다', () => {
+  const slide = exampleSnapshot.presentation!.slides[0]
+  const text = slide.elements.find((element) => element.type === 'text')!
+  const box = (id: string, value: string, fontSize: number) => ({ ...text, id, deletedAt: undefined, content: { ...text.content, text: value }, style: { ...text.style, fontSize } })
+  const named = (...elements: ReturnType<typeof box>[]) => slideName({ ...slide, elements }, 2)
+  expect(named(box('step', '01', 96), box('title', '자료 조사 순서', 40), box('body', '첫 단계', 20))).toBe('자료 조사 순서')
+  expect(named(box('quote', '“', 120), box('title', '“함께 만든 발표”', 36))).toBe('“함께 만든 발표”')
+  // 후보가 없으면 슬라이드 번호 이름을 쓴다
+  expect(named(box('step', '02.', 96), box('mark', '- -', 40))).toBe('슬라이드 3')
+  expect(named()).toBe('슬라이드 3')
 })
