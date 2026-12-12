@@ -484,6 +484,24 @@ function Workspace({
     setMessage('이미지를 추가했어요')
   }
 
+  // 남은 입력을 보내고 서버가 확인한 뒤에 결과를 알린다
+  async function saveNow() {
+    if (session.flush()) return setMessage('저장하지 못한 입력이 있어요')
+    setMessage('저장하고 있어요')
+    const done = await new Promise<boolean>((resolve) => {
+      const check = () => {
+        const current = session.getState()
+        const statuses = Object.values(current.elements).map((element) => element.status)
+        if (current.connection === 'online' && statuses.some((status) => status === 'dirty' || status === 'saving')) return
+        stop()
+        resolve(current.connection === 'online' && !statuses.some((status) => status === 'failed' || status === 'conflict'))
+      }
+      const stop = session.subscribe(check)
+      check()
+    })
+    setMessage(done ? '저장했어요' : '저장하지 못한 입력이 있어요')
+  }
+
   function saved(id: string) {
     return new Promise<void>((resolve, reject) => {
       const check = () => {
@@ -542,7 +560,7 @@ function Workspace({
     if (event.altKey) return
     // 페이지의 글을 골라 둔 상태면 브라우저 복사를 그대로 둔다
     const hasTextSelection = Boolean(window.getSelection()?.toString())
-    if (key === 'KeyS') return handle(() => setMessage(session.flush() ? '저장하지 못한 입력이 있어요' : '저장했어요'))
+    if (key === 'KeyS') return handle(() => void saveNow())
     if (key === 'KeyZ' || key === 'KeyY') {
       const redo = key === 'KeyY' || event.shiftKey
       return handle(() =>
