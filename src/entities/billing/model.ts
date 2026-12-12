@@ -54,6 +54,13 @@ export const upgradeQuoteSchema = z.object({
   usageAfter: subscriptionSchema.shape.usage,
 })
 export type UpgradeQuote = z.infer<typeof upgradeQuoteSchema>
+// 결제 내역. 결제와 환불을 따로 적고 최근 순이다. nextCursor가 null이면 끝이다
+export const transactionSchema = z.object({
+  id: z.string().min(1), kind: z.enum(['payment', 'refund']), description: z.string().nullable(), amountMinor: z.number().int().min(0),
+  currency: z.string(), status: z.enum(['done', 'failed', 'canceled']), occurredAt: dateText, receiptUrl: z.string().nullable(), testMode: z.boolean(),
+})
+export type Transaction = z.infer<typeof transactionSchema>
+export const transactionListSchema = z.object({ items: z.array(transactionSchema), nextCursor: z.string().nullable() })
 
 // 화면에 그리는 한도와 순서. 여기에 없는 이름은 그리지 않는다
 export const metrics = [

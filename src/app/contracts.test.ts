@@ -10,7 +10,7 @@ import outlineStageSchema from '../../contracts/schemas/stage-3.schema.json'
 import designStageSchema from '../../contracts/schemas/stage-3-design.schema.json'
 import generationStageSchema from '../../contracts/schemas/stage-3-generation.schema.json'
 import billingStageSchema from '../../contracts/schemas/billing.schema.json'
-import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, upgradeQuoteSchema } from '../entities/billing/model.ts'
+import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, transactionListSchema, upgradeQuoteSchema } from '../entities/billing/model.ts'
 import { authCapabilitiesSchema, userSchema, challengeSchema, loginSchema } from '../entities/session/model.ts'
 import { projectSchema, projectListSchema, memberListSchema, invitationSchema, acceptSchema, removalSchema } from '../entities/project/model.ts'
 import {
@@ -113,6 +113,7 @@ const frontendSchemas = [
   ['billing.schema.json#/$defs/CheckoutStatus', checkoutStatusSchema],
   ['billing.schema.json#/$defs/SubscriptionReply', subscriptionReplySchema],
   ['billing.schema.json#/$defs/UpgradeQuote', upgradeQuoteSchema],
+  ['billing.schema.json#/$defs/BillingTransactionList', transactionListSchema],
 ] as const
 
 test('프론트엔드 형식이 계약의 올바른 예제를 모두 받아들인다', () => {

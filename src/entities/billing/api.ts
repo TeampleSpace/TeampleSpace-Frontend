@@ -1,6 +1,6 @@
 import { ApiError } from '../../shared/api/client.ts'
 import { api } from '../session/api.ts'
-import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, upgradeQuoteSchema } from './model.ts'
+import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, transactionListSchema, upgradeQuoteSchema } from './model.ts'
 
 // 응답이 끊겼거나 서버 오류, 같은 키의 요청을 아직 처리하는 중이면 결과를 모른다. 키를 남겨 같은 요청으로 다시 보낸다
 export const unsettled = (error: unknown) => !(error instanceof ApiError && error.status < 500 && error.code !== 'REQUEST_IN_PROGRESS')
@@ -28,6 +28,11 @@ export const billingApi = {
     api.request('/billing/checkouts', checkoutStatusSchema, { method: 'POST', body, idempotencyKey: key, timeoutMs: 15000 }),
   downgrade: (body: { planKey: string; planVersion: string }, key: string) =>
     api.request('/me/subscription/downgrade', subscriptionReplySchema, { method: 'POST', body, idempotencyKey: key, timeoutMs: 15000 }),
+  // 결제 수단 변경. 새 카드를 확인한 뒤에만 바뀐다. 대기 중인 변경이 있으면 그 결제를 돌려받는다
+  startCardChange: (key: string) =>
+    api.request('/billing/checkouts', checkoutStartSchema, { method: 'POST', body: { kind: 'card_change' }, idempotencyKey: key, timeoutMs: 15000 }),
+  transactions: (cursor: string | null, signal?: AbortSignal) =>
+    api.request(`/billing/transactions?${new URLSearchParams({ limit: '10', ...(cursor ? { cursor } : {}) })}`, transactionListSchema, { timeoutMs: 10000, signal }),
   checkout: (id: string, signal?: AbortSignal) =>
     api.request(`/billing/checkouts/${encodeURIComponent(id)}`, checkoutStatusSchema, { timeoutMs: 10000, signal }),
 }
