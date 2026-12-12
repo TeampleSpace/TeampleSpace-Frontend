@@ -155,7 +155,10 @@ function Manage() {
   const pastDue = current.status === 'past_due'
   const paid = current.status !== 'free'
   const ended = current.status === 'free' && current.lastEnded && current.lastEnded.at !== seen ? current.lastEnded : undefined
-  const settled = !refreshing && current.refund?.status !== 'failed'
+  // 환불을 처리하는 동안만 구독을 바꾸지 않는다. 환불이 실패해도 해지는 할 수 있다
+  const settled = !refreshing
+  const refundable = Boolean(current.refund?.eligible && !current.refund.status)
+  const openRefund = () => { setFailure(undefined); setModal('refund') }
 
   const failureLine = failure && <div role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>
     <p>{failureText(failure.action, failure.error)}</p>
@@ -227,7 +230,11 @@ function Manage() {
         {/* ponytail: 결제 수단 변경은 #285에서 이 줄에 더한다 */}
         <div className={base.actions}>
           {!paid ? <Link className={primaryLink} to={plansPath}>플랜 선택</Link>
-            : ending ? <Button variant="secondary" loading={busy === 'resume'} onClick={() => void act('resume')}>해지 취소</Button>
+            : ending ? <>
+              <Button variant="secondary" loading={busy === 'resume'} onClick={() => void act('resume')}>해지 취소</Button>
+              {/* 해지를 예약한 뒤에도 환불 기한 안이면 바로 환불받을 수 있다 */}
+              {refundable && <Button variant="dangerText" disabled={Boolean(busy)} onClick={openRefund}>환불받고 바로 해지</Button>}
+            </>
               : settled && <>
                 {!pastDue && <Link className={secondaryLink} to={plansPath}>플랜 변경</Link>}
                 <Button variant="text" onClick={() => { setFailure(undefined); setModal('confirm') }}>해지 예약</Button>
@@ -242,8 +249,7 @@ function Manage() {
       footer={<>
         <Button disabled={Boolean(busy)} onClick={closeModal}>계속 이용</Button>
         <Button variant="secondary" loading={busy === 'cancel'} onClick={() => void act('cancel')}>{pastDue ? '해지' : '해지 예약'}</Button>
-        {current.refund?.eligible && !current.refund.status && <Button variant="dangerText" className={base.end} disabled={Boolean(busy)}
-          onClick={() => { setFailure(undefined); setModal('refund') }}>환불받고 바로 해지</Button>}
+        {refundable && <Button variant="dangerText" className={base.end} disabled={Boolean(busy)} onClick={openRefund}>환불받고 바로 해지</Button>}
       </>}>
       <div className={base.modalText}>
         {pastDue ? <p>결제되지 않은 기간이라 해지하면 바로 무료 플랜으로 바뀌어요</p>
