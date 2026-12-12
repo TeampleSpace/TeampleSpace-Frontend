@@ -256,7 +256,9 @@ export function createEditorSession(options: {
     entry.draft = { ...entry.draft, ...patch }
     entry.seq += 1
     entry.composing = input.composing ?? false
-    entry.status = entry.flight ? 'saving' : 'dirty'
+    // 실패로 멈춘 요청은 같은 키로 다시 보낸다. 새 입력은 그 응답 뒤에 이어서 보낸다
+    if (entry.status === 'failed' && entry.flight) retry(elementId)
+    else entry.status = entry.flight ? 'saving' : 'dirty'
 
     // 한글 조합 중에는 저장을 예약하지 않는다. 조합이 끝난 입력부터 대기 시간을 센다
     clearTimeout(entry.saveTimer)
