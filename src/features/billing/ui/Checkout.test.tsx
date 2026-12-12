@@ -122,26 +122,66 @@ test('결제 정보가 바뀌면 동의를 풀고 새 금액을 읽고 진행 �
   await waitFor(() => expect(readPlans).toHaveBeenCalledTimes(2))
   expect(screen.getByLabelText<HTMLInputElement>('정기 결제와 자동 갱신에 동의합니다 (필수)').checked).toBe(false)
 
-  // 돌려받은 결제의 금액이 화면과 다르면 등록창을 열지 않고 다시 동의받는다
-  begin.mockResolvedValueOnce({ ...start, checkout: { ...start.checkout, amountMinor: 4900 } })
-  agree()
-  await waitFor(() => expect(readPlans).toHaveBeenCalledTimes(3))
-  expect(screen.getByLabelText<HTMLInputElement>('정기 결제와 자동 갱신에 동의합니다 (필수)').checked).toBe(false)
-  expect(assign).not.toHaveBeenCalled()
-  expect(lastCheckout()).toBeUndefined()
-
   rememberCheckout(start)
   begin.mockRejectedValueOnce(apiError(409, 'BILLING_CHECKOUT_IN_PROGRESS'))
   agree()
   expect(await screen.findByRole('heading', { name: '진행 중인 결제가 있어요' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '결제 결과 확인' }).getAttribute('href')).toBe(`/billing/return?checkoutId=${id}`)
   // 응답을 받은 요청은 새 멱등키로 다시 보낸다
-  expect(new Set(begin.mock.calls.map(([, key]) => key)).size).toBe(3)
+  expect(begin.mock.calls[1][1]).not.toBe(begin.mock.calls[0][1])
   cleanup()
 
   vi.spyOn(billingApi, 'subscription').mockResolvedValue(subscriptionSchema.parse(samplePastDue))
   mount('/account/subscription/checkout?plan=pro', <CheckoutPage />)
   expect(await screen.findByRole('heading', { name: '이미 일반 플랜을 쓰고 있어요' })).toBeTruthy()
+})
+
+test('서버가 돌려준 대기 중 결제의 금액이 다르면 그 금액으로 다시 동의받고 그 결제로 등록창을 연다', async () => {
+  vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
+  vi.spyOn(billingApi, 'subscription').mockResolvedValue(free)
+  const old = { ...start, checkout: { ...start.checkout, amountMinor: 4900, expiresAt: new Date(Date.now() + 600_000).toISOString() } }
+  const begin = vi.spyOn(billingApi, 'startCheckout').mockResolvedValue(old)
+  mount('/account/subscription/checkout?plan=basic', <CheckoutPage />)
+  const agree = () => {
+    fireEvent.click(screen.getByLabelText('정기 결제와 자동 갱신에 동의합니다 (필수)'))
+    fireEvent.click(screen.getByLabelText('이용약관과 해지, 환불 안내를 확인했습니다 (필수)'))
+    fireEvent.click(screen.getByRole('button', { name: '결제 서비스로 이동' }))
+  }
+  await screen.findByRole('button', { name: '결제 서비스로 이동' })
+  agree()
+  expect(await screen.findByText('결제 정보가 바뀌었어요. 금액을 다시 확인해 주세요')).toBeTruthy()
+  // 화면 금액을 돌려받은 결제의 금액으로 바꾸고 동의를 다시 받는다
+  expect(screen.getByText('4,900원', { selector: 'dd' })).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('정기 결제와 자동 갱신에 동의합니다 (필수)').checked).toBe(false)
+  expect(assign).not.toHaveBeenCalled()
+  agree()
+  // 결제 시작을 다시 부르지 않고 잡아 둔 결제로 등록창을 연다
+  await waitFor(() => expect(assign).toHaveBeenCalledOnce())
+  expect(begin).toHaveBeenCalledOnce()
+  expect(new URL(assign.mock.calls[0][0]).searchParams.get('customerKey')).toBe(old.toss.customerKey)
+  expect(lastCheckout()?.checkout.amountMinor).toBe(4900)
+})
+
+test('잡아 둔 결제가 만료됐으면 버리고 결제를 처음부터 시작한다', async () => {
+  vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
+  vi.spyOn(billingApi, 'subscription').mockResolvedValue(free)
+  const old = { ...start, checkout: { ...start.checkout, amountMinor: 4900, expiresAt: new Date(Date.now() - 1000).toISOString() } }
+  const fresh = { ...start, checkout: { ...start.checkout, id: 'fresh', amountMinor: 4900 } }
+  const begin = vi.spyOn(billingApi, 'startCheckout').mockResolvedValueOnce(old).mockResolvedValue(fresh)
+  mount('/account/subscription/checkout?plan=basic', <CheckoutPage />)
+  const agree = () => {
+    fireEvent.click(screen.getByLabelText('정기 결제와 자동 갱신에 동의합니다 (필수)'))
+    fireEvent.click(screen.getByLabelText('이용약관과 해지, 환불 안내를 확인했습니다 (필수)'))
+    fireEvent.click(screen.getByRole('button', { name: '결제 서비스로 이동' }))
+  }
+  await screen.findByRole('button', { name: '결제 서비스로 이동' })
+  agree()
+  await screen.findByText('4,900원', { selector: 'dd' })
+  agree()
+  await waitFor(() => expect(assign).toHaveBeenCalledOnce())
+  expect(begin).toHaveBeenCalledTimes(2)
+  expect(begin.mock.calls[1][1]).not.toBe(begin.mock.calls[0][1])
+  expect(lastCheckout()?.checkout.id).toBe('fresh')
 })
 
 test('결제 설정이 꺼져 있거나 무료나 모르는 플랜이면 플랜 선택으로 돌아간다', async () => {
