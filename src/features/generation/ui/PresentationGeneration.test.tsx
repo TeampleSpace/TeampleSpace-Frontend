@@ -116,7 +116,8 @@ test('창이 닫힌 동안 진행률을 갱신하고 다시 연 뒤 취소하면
   const confirm = within(await screen.findByRole('dialog', { name: '생성을 취소할까요?' }))
   fireEvent.click(confirm.getByRole('button', { name: '취소하기' }))
   expect(await dialog.findByText('취소 요청을 확인하고 있어요')).toBeTruthy()
-  expect(dialog.getByRole('button', { name: '생성 취소' })).toHaveProperty('disabled', true)
+  // 글은 닫힌 창 안에서도 찾아지므로 진행 창이 다시 열린 뒤 버튼을 확인한다
+  expect(await dialog.findByRole('button', { name: '생성 취소' })).toHaveProperty('disabled', true)
   expect(cancel).toHaveBeenCalledExactlyOnceWith(queued.id)
 })
 
