@@ -69,11 +69,16 @@ export function MaterialVerification({ material, onChanged, onError }: {
   }, [enabled, material.id, revisionId])
 
   // 처음 열 때와 자료를 다시 읽어 올 때 가장 최근 대조 작업을 읽는다. 들고 있는 작업보다 새것만 받는다
+  // 가장 최근 작업이 취소나 실패로 끝났으면 그 앞의 성공한 결과를 찾아 함께 보여 준다
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    materialsApi.latestVerification(material.projectId, material.id, controller.signal).then((latest) => {
-      if (latest) setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current : applied(latest)(current))
+    const read = (status?: Job['status']) => materialsApi.latestVerification(material.projectId, material.id, controller.signal, status)
+    read().then(async (latest) => {
+      if (!latest) return
+      const done = latest.status === 'succeeded' ? undefined : await read('succeeded')
+      setCheck((current) => current.job && current.job.createdAt > latest.createdAt ? current
+        : { job: latest, result: resultOf(latest) ?? resultOf(done) ?? current.result })
     }).catch(() => undefined) // 읽지 못하면 들고 있는 작업을 그대로 둔다
     return () => controller.abort()
   }, [enabled, material])
