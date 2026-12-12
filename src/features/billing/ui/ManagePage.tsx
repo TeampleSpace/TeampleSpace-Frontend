@@ -267,7 +267,8 @@ function Manage() {
       </section>
       <Usage subscription={current} title="이번 달 이용량" stacked />
     </div>
-    <TransactionList />
+    {/* 구독이 바뀌면 새 결제나 환불 기록이 생겼을 수 있어 다시 읽는다 */}
+    <TransactionList key={`${current.status} ${current.lastEnded?.at ?? ''} ${current.refund?.status ?? ''}`} />
 
     <Modal open={modal === 'confirm'} size="confirm" onClose={closeModal}
       title={pastDue ? '구독을 해지할까요?' : '구독 해지를 예약할까요?'}

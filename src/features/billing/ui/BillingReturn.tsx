@@ -48,7 +48,13 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =>
 })
 
 // 결제 서비스에서 돌아온 화면. 주소의 성공 값만으로 완료를 그리지 않고 서버가 확인할 때까지 기다린다
+// 화면 상태는 결제 하나의 것이다. 이 화면에서 새 결제를 시작해 다른 결제로 돌아오면 처음부터 확인한다
 export function BillingReturnPage() {
+  const [params] = useSearchParams()
+  return <BillingReturn key={params.get('checkoutId') ?? ''} />
+}
+
+function BillingReturn() {
   const { user } = useSession()
   const [params] = useSearchParams()
   const navigate = useNavigate()
