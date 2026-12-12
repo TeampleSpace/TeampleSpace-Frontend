@@ -790,10 +790,9 @@ function ImageDetails({ projectId, element, disabled, onAlt, onDone }: {
 
   return (
     <>
-      <h3>이미지</h3>
       <label className={styles.alt}>
         대체 텍스트
-        <textarea value={alt} maxLength={200} rows={3} disabled={disabled} aria-describedby={hint}
+        <textarea value={alt} maxLength={200} rows={2} disabled={disabled} aria-describedby={hint}
           onChange={(event) => onAlt(event.target.value, composing.current)}
           onCompositionStart={() => { composing.current = true }}
           onCompositionEnd={(event) => { composing.current = false; onAlt(event.currentTarget.value, false) }}
