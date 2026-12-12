@@ -88,3 +88,22 @@ test('다시 확인 사이에 다른 계정으로 바뀌었으면 이전 계정�
   expect((screen.getByRole('checkbox', { name: '이용약관 동의 (필수)' }) as HTMLInputElement).checked).toBe(false)
   expect(screen.queryByRole('button', { name: '최신 정보 확인' })).toBeNull()
 })
+
+test('다시 확인이 실패하면 계정을 확인할 때까지 이전 입력을 보내지 않는다', async () => {
+  const config = vi.spyOn(authApi, 'capabilities').mockResolvedValue(capabilities(documents))
+  const me = mount()
+  fireEvent.change(await name(), { target: { value: '김팀플' } })
+  for (const label of ['이용약관 동의 (필수)', '개인정보 수집 및 이용 동의 (필수)']) fireEvent.click(screen.getByRole('checkbox', { name: label }))
+  const update = vi.spyOn(authApi, 'update').mockRejectedValue(new ApiError(409, { error: { code: 'VERSION_CONFLICT', message: '다른 곳에서 바뀌었어요', retryable: false }, requestId: 'request' }))
+  fireEvent.click(screen.getByRole('button', { name: '동의 후 시작하기' }))
+  const retry = await screen.findByRole('button', { name: '최신 정보 확인' })
+  config.mockRejectedValueOnce(new ApiError(503, { error: { code: 'SERVICE_UNAVAILABLE', message: '잠시 뒤 다시 시도해 주세요', retryable: true }, requestId: 'request' }))
+  fireEvent.click(retry)
+  const start = screen.getByRole('button', { name: '동의 후 시작하기' }) as HTMLButtonElement
+  await waitFor(() => expect(start.disabled).toBe(true))
+  fireEvent.submit(start.closest('form')!)
+  expect(update).toHaveBeenCalledTimes(1)
+  me.mockResolvedValue({ ...pending, id: 'other', email: 'other@example.test' })
+  fireEvent.click(screen.getByRole('button', { name: '최신 정보 확인' }))
+  await waitFor(() => expect((screen.getByRole('textbox', { name: '이름' }) as HTMLInputElement).value).toBe(''))
+})
