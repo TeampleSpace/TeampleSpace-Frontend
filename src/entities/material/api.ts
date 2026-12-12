@@ -45,8 +45,9 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
         method: 'POST', body: { expectedRevisionId }, idempotencyKey: key, timeoutMs: 15000,
       }),
     // 자료의 가장 최근 출처 대조 작업. 자료 응답에는 담기지 않는다
-    latestVerification: async (projectId: string, id: string, signal?: AbortSignal): Promise<Job | undefined> => {
-      const params = new URLSearchParams({ type: 'material_verification', targetType: 'material', targetId: id, limit: '1' })
+    // status를 주면 그 상태의 가장 최근 작업만 찾는다
+    latestVerification: async (projectId: string, id: string, signal?: AbortSignal, status?: Job['status']): Promise<Job | undefined> => {
+      const params = new URLSearchParams({ type: 'material_verification', targetType: 'material', targetId: id, limit: '1', ...status && { status } })
       return (await client.request(`/projects/${segment(projectId)}/jobs?${params}`, jobPageSchema, { timeoutMs: 10000, signal })).items[0]
     },
     note: (id: string, signal?: AbortSignal) => client.request(`/materials/${segment(id)}/note`, materialNoteSchema, { timeoutMs: 10000, signal }),
