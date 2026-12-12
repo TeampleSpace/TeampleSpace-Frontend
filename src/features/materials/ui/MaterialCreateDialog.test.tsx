@@ -242,6 +242,16 @@ test('파일 선택 창에서 여러 파일을 고를 수 있다', async () => {
   expect(calls('/materials/file')).toHaveLength(1)
 })
 
+test('파일 선택 창을 고르지 않고 닫아도 자료 추가 창은 열려 있다', async () => {
+  mount()
+  await openAdd()
+  fireEvent(dialog().getByLabelText('자료 파일'), new Event('cancel', { bubbles: true, cancelable: true }))
+  expect(screen.getByRole('dialog', { name: '자료 추가' })).toBeTruthy()
+  // 창 자신의 취소인 Esc는 그대로 닫는다
+  fireEvent(screen.getByRole('dialog', { name: '자료 추가' }), new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '자료 추가' })).toBeNull())
+})
+
 test('PDF가 아니거나 허용 크기를 넘는 파일은 올리기 전에 막는다', async () => {
   mount()
   await openAdd()

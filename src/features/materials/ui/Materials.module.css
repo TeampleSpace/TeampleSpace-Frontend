@@ -188,3 +188,13 @@
 .fileList li[data-state='current'] > span:last-child { color: var(--color-primary); font-weight: 600; }
 
 .sourceImage { display: block; max-width: 100%; max-height: 55dvh; margin: 1rem auto; object-fit: contain; }
+
+/* 메모 이미지. 단락 안에 혼자 두어 한 줄을 차지하고 비율을 지킨다. 공유 문서는 Memo.module.css에서 더 높게 둔다 */
+.memoImage { display: block; }
+.memoImage img, .markdown img { display: block; max-width: 100%; max-height: 320px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-subtle); }
+.memoImage:global(.ProseMirror-selectednode) img { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.imageFallback { display: flex; align-items: center; min-height: 56px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--color-subtle); color: var(--color-secondary); font: var(--text-meta); }
+/* 이미지 올리기 알림 줄. 도구 줄 안에서 한 줄을 다 쓴다 */
+.imageNotice { flex-basis: 100%; display: flex; align-items: flex-start; gap: var(--space-8); padding: 8px 12px; border-radius: var(--radius-sm); background: var(--color-subtle); color: var(--color-secondary); font: var(--text-meta); }
+.imageNotice[role='alert'] { background: var(--color-danger-soft); color: var(--color-danger); }
+.imageNotice p { flex: 1; align-self: center; margin: 0; }

@@ -16,6 +16,10 @@ const researchResultSchema = z.object({
   topic: limitedText(200),
   markdown: limitedText(8000),
   sources: z.array(z.object({ title: limitedText(200), url: z.string().regex(/^https?:\/\//).max(2000) })).min(1).max(10),
+  // 조사가 찾은 웹 이미지. 이 항목이 생기기 전의 결과에는 없다. 형식이 어긋나면 답변은 살리고 이미지만 뺀다
+  images: z.array(z.object({
+    url: z.string().regex(/^https:\/\//).max(2000), alt: z.string().max(200), sourceUrl: z.string().regex(/^https?:\/\//).max(2000),
+  })).max(6).default([]).catch([]),
 })
 const editedResultSchema = researchResultSchema.extend({ markdown: limitedText(100000) })
 
@@ -26,6 +30,7 @@ export function parseResearchResult(job: Job) {
 }
 
 export type ResearchResult = z.infer<typeof researchResultSchema>
+export type ResearchImage = ResearchResult['images'][number]
 export const topicMax = 200
 
 export type ResearchOperation = 'append' | 'revise' | 'organize'

@@ -298,7 +298,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
         <Field id={ids.memoTitle} label="메모 제목" maxLength={limits.title} value={memoTitle} disabled={busy} error={fieldErrors.title}
           onChange={(event) => setMemoTitle(event.target.value)} onBlur={remember} />
         <div onBlur={(event) => { if (event.target instanceof HTMLTextAreaElement) rememberField(event.target) }}>
-          <MarkdownEditor id={ids.markdown} value={markdown} disabled={busy} onChange={setMarkdown} />
+          <MarkdownEditor id={ids.markdown} value={markdown} disabled={busy} onChange={setMarkdown} projectId={project.id} />
         </div>
         {fieldErrors.markdown && <p className={styles.fieldError} role="alert">{fieldErrors.markdown}</p>}
         <p className={styles.hintText}>## 제목, **굵게**, - 목록처럼 마크다운으로 입력하면 바로 서식이 적용돼요</p>

@@ -3,7 +3,7 @@ import { ApiError } from '../../shared/api/client.ts'
 import type { MaterialsApi } from '../../entities/material/api.ts'
 import { isUncertain } from '../../entities/material/errors.ts'
 import { formatBytes } from '../../entities/material/model.ts'
-import type { Material, UploadTicket } from '../../entities/material/model.ts'
+import type { Material, ProjectImage, UploadTicket } from '../../entities/material/model.ts'
 
 export type UploadStep = 'hashing' | 'preparing' | 'sending' | 'registering'
 export const uploadSteps: { step: UploadStep; label: string }[] = [
@@ -48,16 +48,18 @@ export async function sha256Hex(file: Blob) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-// 업로드 준비, 파일 전송, 자료 등록을 차례로 한다. 실패한 단계부터 다시 이어 간다
-export async function addFile(
-  api: MaterialsApi, projectId: string, file: File, title: string, rule: UploadRule,
-  progress: UploadProgress, onStep: (step: UploadStep) => void, signal?: AbortSignal,
-): Promise<Material> {
+// 업로드 준비, 파일 전송, 등록을 차례로 한다. 실패한 단계부터 다시 이어 간다
+// 등록만 자료 파일과 프로젝트 이미지가 달라 함수로 받는다
+export async function upload<T>(
+  api: MaterialsApi, projectId: string, file: File, rule: UploadRule, progress: UploadProgress,
+  onStep: (step: UploadStep) => void, register: (body: { uploadId: string; title?: string }, key: string) => Promise<T>,
+  title = '', signal?: AbortSignal,
+): Promise<T> {
   try {
     // 응답을 잃은 등록은 티켓이 만료됐어도 먼저 같은 요청으로 확인한다
     if (progress.register) {
       onStep('registering')
-      return (await api.createFile(projectId, progress.register.body, progress.register.key)).material
+      return await register(progress.register.body, progress.register.key)
     }
     if (!progress.ticket || new Date(progress.ticket.expiresAt).getTime() <= Date.now()) {
       onStep('hashing')
@@ -72,10 +74,10 @@ export async function addFile(
       await api.sendFile(progress.ticket, file, signal)
       progress.sent = true
     }
+    signal?.throwIfAborted()
     onStep('registering')
     progress.register ??= { key: crypto.randomUUID(), body: { uploadId: progress.ticket.uploadId, ...(title ? { title } : {}) } }
-    const result = await api.createFile(projectId, progress.register.body, progress.register.key)
-    return result.material
+    return await register(progress.register.body, progress.register.key)
   } catch (reason) {
     // 결과를 모르는 등록만 같은 키로 다시 보낸다
     if (!isUncertain(reason)) progress.register = undefined
@@ -89,6 +91,21 @@ export async function addFile(
     throw reason
   }
 }
+
+export const addFile = (
+  api: MaterialsApi, projectId: string, file: File, title: string, rule: UploadRule,
+  progress: UploadProgress, onStep: (step: UploadStep) => void, signal?: AbortSignal,
+): Promise<Material> =>
+  upload(api, projectId, file, rule, progress, onStep, async (body, key) => (await api.createFile(projectId, body, key)).material, title, signal)
+
+// 메모와 슬라이드에 넣을 이미지를 올린다. 형식은 기능 지원 정보의 image 항목으로 고른다
+export const addImage = (api: MaterialsApi, projectId: string, file: File, rule: UploadRule, progress: UploadProgress, signal?: AbortSignal): Promise<ProjectImage> =>
+  upload(api, projectId, file, rule, progress, () => {}, (body, key) => api.createImage(projectId, body, key), '', signal)
+
+export const imageRule = (file: File, rules: UploadRule[]) => rules.find((rule) => rule.kind === 'image' && rule.mimeType === file.type)
+
+// 본문에는 같은 출처의 프로젝트 이미지만 그린다. 바깥 주소는 요청하지 않는다
+export const isProjectImage = (src: unknown): src is string => typeof src === 'string' && /^\/v1\/projects\/[^/?#]+\/images\/[^/?#]+$/.test(src)
 
 // 업로드 단계의 실패를 사용자 문구로 바꾼다
 export function uploadErrorMessage(reason: unknown, rule: UploadRule | undefined): string | null {

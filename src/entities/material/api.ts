@@ -4,7 +4,7 @@ import { errorBodySchema } from '../../shared/api/contract.ts'
 import { api } from '../session/api.ts'
 import {
   jobPageSchema, jobSchema, materialCreatedSchema, materialEnvelopeSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
-  materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema,
+  materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema, projectImageSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
 import type { Job, MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
@@ -82,6 +82,8 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
     },
     // 등록 요청은 응답을 받지 못하면 같은 키와 본문으로 다시 보낸다
     createFile: (projectId: string, body: { uploadId: string; title?: string }, key: string) => created(`/projects/${segment(projectId)}/materials/file`, body, key),
+    createImage: (projectId: string, body: { uploadId: string }, key: string) =>
+      client.request(`/projects/${segment(projectId)}/images`, projectImageSchema, { method: 'POST', body, idempotencyKey: key, timeoutMs: 20000 }),
     createLink: (projectId: string, body: { url: string; title?: string; description?: string }, key: string) => created(`/projects/${segment(projectId)}/materials/link`, body, key),
     createMemo: (projectId: string, body: { title: string; markdown: string; createdFrom?: 'research' }, key: string) => created(`/projects/${segment(projectId)}/materials/memo`, body, key),
     cancelJob: (id: string) => client.request(`/jobs/${segment(id)}/cancel`, jobSchema, { method: 'POST', timeoutMs: 15000 }),
