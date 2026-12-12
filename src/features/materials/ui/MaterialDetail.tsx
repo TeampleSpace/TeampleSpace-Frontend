@@ -14,11 +14,11 @@ import linkStyles from './Links.module.css'
 export type ManageAction = 'rename' | 'delete'
 
 // 선택한 자료의 상세. 처리 상태에 따라 본문 자리를 바꾼다
-export function MaterialDetail({ material, retrying, retryError, onRetry, onManage, onPasteMemo, actions, extraMenu, jobControls, summary, children }: {
+export function MaterialDetail({ material, retrying, retryError, onRetry, onManage, onPasteMemo, actions, jobControls, summary, children }: {
   material: Material; retrying: boolean; retryError: unknown
   onRetry: () => void; onManage: (action: ManageAction) => void; onPasteMemo?: () => void
   // 제목 옆에 두는 동작과 관리 메뉴에 더하는 항목
-  actions?: ReactNode; extraMenu?: (close: () => void) => ReactNode; jobControls?: ReactNode; summary?: ReactNode; children?: ReactNode
+  actions?: ReactNode; jobControls?: ReactNode; summary?: ReactNode; children?: ReactNode
 }) {
   const revision = material.currentRevision
   const source = material.source
@@ -32,7 +32,7 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
       <div className={styles.titleRow}>
         <h2 className="motion-feedback" key={material.id}>{material.title}</h2>
         {actions}
-        <ManageMenu material={material} onManage={onManage} extra={extraMenu} />
+        <ManageMenu material={material} onManage={onManage} />
       </div>
       <p className={styles.meta}>
         <span>{kindLine(material)} · {material.createdBy.name} 님이 추가{revision && revision.sourceVersion > 1 ? ` · 개정 ${revision.sourceVersion}` : ''}</span>
@@ -78,12 +78,11 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
 }
 
 // 자료 관리 메뉴
-function ManageMenu({ material, onManage, extra }: {
-  material: Material; onManage: (action: ManageAction) => void; extra?: (close: () => void) => ReactNode
+function ManageMenu({ material, onManage }: {
+  material: Material; onManage: (action: ManageAction) => void
 }) {
   const reasonId = useId()
   return <Menu label="자료 관리">{(close) => <>
-    {extra?.(close)}
     <Button variant="text" role="menuitem" onClick={() => { close(); onManage('rename') }}>이름 변경</Button>
     <Button variant="text" role="menuitem" className={styles.dangerText} aria-describedby={material.canDelete ? undefined : reasonId}
       disabled={!material.canDelete} onClick={() => { close(); onManage('delete') }}>삭제</Button>

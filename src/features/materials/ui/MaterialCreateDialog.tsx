@@ -22,9 +22,9 @@ const targetLabels: Record<InputType, string> = { file: '파일 추가', link: '
 // 고른 파일마다 확인 결과와 이어 쓸 업로드 진행 상태를 둔다
 type Picked = { file: File; error: string | null; progress: UploadProgress; added?: boolean; failure?: unknown }
 
-// 자료 추가와 마크다운 자료 수정. 입력 유형마다 초안을 따로 두고 버리기 전에는 지우지 않는다
-export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, onAdded, onDirtyChange, onError }: {
-  project: Project; initial: InputType; edit?: { material: Material; markdown: string }
+// 자료 추가. 입력 유형마다 초안을 따로 두고 버리기 전에는 지우지 않는다
+export function MaterialCreateDialog({ project, initial, onClose, onDone, onAdded, onDirtyChange, onError }: {
+  project: Project; initial: InputType
   onClose: () => void; onDone: (material: Material) => void
   // 여러 파일 중 일부만 올라가 모달이 열려 있을 때 목록을 다시 읽게 한다
   onAdded?: () => void
@@ -33,7 +33,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   const { capabilities } = useSession()
   const rules = capabilities?.uploadTypes.filter((entry) => ['material_pdf', 'material_file'].includes(entry.kind) && Object.hasOwn(fileExtensions, entry.mimeType)) ?? []
   const extensions = rules.flatMap((rule) => fileExtensions[rule.mimeType])
-  const [type, setType] = useState<InputType>(edit ? 'memo' : initial)
+  const [type, setType] = useState<InputType>(initial)
   // 바꾸려는 입력 유형이나 닫기. 확인을 받기 전에는 옮기지 않는다
   const [pending, setPending] = useState<InputType | 'close' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -62,11 +62,8 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   const [linkTitle, setLinkTitle] = useState('')
   const [description, setDescription] = useState('')
 
-  const [memoTitle, setMemoTitle] = useState(edit?.material.title ?? '')
-  const [markdown, setMarkdown] = useState(edit?.markdown ?? '')
-  // 수정 중에 다른 사람이 먼저 저장한 최신 자료
-  const [conflict, setConflict] = useState<{ material: Material; markdown: string } | null>(null)
-  const [base, setBase] = useState(edit)
+  const [memoTitle, setMemoTitle] = useState('')
+  const [markdown, setMarkdown] = useState('')
 
   // 결과를 모르는 등록 요청은 같은 키와 본문으로 다시 보낸다
   const retry = useRef<{ key: string; body: string } | null>(null)
@@ -74,7 +71,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   const lastField = useRef<{ id: string; start: number | null; end: number | null } | null>(null)
   const ids = { picker: useId(), url: useId(), memoTitle: useId(), markdown: useId() }
 
-  const memoDirty = base ? memoTitle !== base.material.title || markdown !== base.markdown : !!(memoTitle.trim() || markdown.trim())
+  const memoDirty = !!(memoTitle.trim() || markdown.trim())
   const dirty = memoDirty || files.length > 0 || !!(fileTitle.trim() || url.trim() || linkTitle.trim() || description.trim())
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange(false), [onDirtyChange])
@@ -206,30 +203,8 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
     const title = ((document.getElementById(ids.memoTitle) as HTMLInputElement | null)?.value ?? memoTitle).trim()
     const text = markdown
     if (!title || !text.trim()) return
-    if (!base) {
-      const body = { title, markdown: text }
-      void run(() => register(body, (key) => materialsApi.createMemo(project.id, body, key)), setError)
-      return
-    }
-    void run(() => save(base, title, text), setError)
-  }
-  // 수정은 버전을 비교한다. 충돌하거나 응답을 못 받으면 다시 읽어 내 입력과 비교한다
-  async function save(from: { material: Material; markdown: string }, title: string, text: string) {
-    const change = { ...(title !== from.material.title ? { title } : {}), ...(text !== from.markdown ? { markdown: text, expectedMemoEpoch: from.material.memoEpoch } : {}) }
-    if (Object.keys(change).length === 0) return from.material
-    try {
-      return await materialsApi.update(from.material.id, from.material.version, change)
-    } catch (reason) {
-      const conflicted = reason instanceof ApiError && reason.code === 'VERSION_CONFLICT'
-      if (!conflicted && !isUncertain(reason)) throw reason
-      const [material, source] = await Promise.all([materialsApi.get(from.material.id), materialsApi.source(from.material.id)]).catch(() => [null, null])
-      if (!material || !source) throw reason
-      const latest = { material, markdown: source.markdown ?? '' }
-      if (material.title === title && latest.markdown === text) return material
-      // 그사이 다른 사람이 바꿨으면 덮어쓰지 않고 고르게 한다
-      if (material.version !== from.material.version) setConflict(latest)
-      throw reason
-    }
+    const body = { title, markdown: text }
+    void run(() => register(body, (key) => materialsApi.createMemo(project.id, body, key)), setError)
   }
 
   const submit = type === 'file' ? submitFile : type === 'link' ? submitLink : submitMemo
@@ -237,15 +212,15 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
   const uploadMessage = uploadErrorMessage(failure, rule)
 
   return <>
-    <Modal open size="form" minHeight={type === 'memo' ? 760 : type === 'link' ? 584 : 640} title={edit ? '메모 수정' : '자료 추가'} description={`${project.name} · 팀원들과 함께 사용할 자료`} onClose={requestClose}
+    <Modal open size="form" minHeight={type === 'memo' ? 760 : type === 'link' ? 584 : 640} title="자료 추가" description={`${project.name} · 팀원들과 함께 사용할 자료`} onClose={requestClose}
       footer={<>
         <Button variant="secondary" onClick={requestClose}>취소</Button>
-        {!conflict && <Button loading={busy} disabled={!ready || !!retryDelay} onClick={submit}>{edit ? '저장' : type === 'memo' ? '메모 추가' : '자료 추가'}</Button>}
+        <Button loading={busy} disabled={!ready || !!retryDelay} onClick={submit}>{type === 'memo' ? '메모 추가' : '자료 추가'}</Button>
       </>}>
-      {!edit && <div className={styles.tabs} role="tablist" aria-label="자료 유형">
+      <div className={styles.tabs} role="tablist" aria-label="자료 유형">
         {(Object.keys(typeLabels) as InputType[]).map((value) => <Button key={value} variant="text" role="tab" aria-selected={type === value}
           disabled={busy && type !== value} onClick={() => switchTo(value)}>{typeLabels[value]}</Button>)}
-      </div>}
+      </div>
 
       {type === 'file' && <div className={styles.form}>
         <div className={styles.drop} data-over={over}
@@ -302,15 +277,7 @@ export function MaterialCreateDialog({ project, initial, edit, onClose, onDone, 
         </div>
         {fieldErrors.markdown && <p className={styles.fieldError} role="alert">{fieldErrors.markdown}</p>}
         <p className={styles.hintText}>## 제목, **굵게**, - 목록처럼 마크다운으로 입력하면 바로 서식이 적용돼요</p>
-        {conflict && <div className={styles.conflict} role="alert">
-          <p>{conflict.material.title} 자료를 다른 팀원이 먼저 수정했어요. 내 입력은 그대로 있어요</p>
-          <p className={styles.plain}>{conflict.markdown}</p>
-          <div className={styles.actions}>
-            <Button loading={busy} disabled={!!retryDelay} onClick={() => { const latest = conflict; setConflict(null); setBase(latest); void run(() => save(latest, memoTitle.trim(), markdown), setError) }}>내 내용으로 저장</Button>
-            <Button variant="secondary" disabled={busy} onClick={() => { setMemoTitle(conflict.material.title); setMarkdown(conflict.markdown); setBase(conflict); setConflict(null); setError(undefined) }}>최신 내용으로 바꾸기</Button>
-          </div>
-        </div>}
-        {!conflict && <RequestError error={error} />}
+        <RequestError error={error} />
       </div>}
     </Modal>
 

@@ -98,8 +98,8 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const [noteDirty, setNoteDirty] = useState(false)
   const [memoDirty, setMemoDirty] = useState(false)
   const [view, setView] = useState<ManageAction | null>(null)
-  // 열려 있는 자료 추가 모달. edit이 있으면 마크다운 자료 수정이다
-  const [create, setCreate] = useState<{ type: InputType; edit?: { material: Material; markdown: string } } | null>(null)
+  // 열려 있는 자료 추가 모달
+  const [create, setCreate] = useState<{ type: InputType } | null>(null)
   const [createDirty, setCreateDirty] = useState(false)
   // AI 자료 조사 창. 작성 중 보호는 자료 추가 창과 같은 값을 쓴다
   const [researching, setResearching] = useState<{ material?: Material; edit?: boolean; job?: Job } | null>(null)
@@ -288,15 +288,13 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
     }
   }
 
-  // 마크다운 자료는 현재 개정의 본문을 읽어 와서 고친다
   function created(material: Material) {
-    const edited = !!create?.edit
     setCreate(null); setCreateDirty(false)
-    setDetail((previous) => previous?.id === material.id || edited ? material : previous)
+    setDetail((previous) => previous?.id === material.id ? material : previous)
     setListRevision((value) => value + 1)
     setDetailRevision((value) => value + 1)
     // 팀 메모를 쓰는 중이면 새 자료로 옮기지 않는다
-    if (edited || noteDirty || memoDirty) return
+    if (noteDirty || memoDirty) return
     const next = new URLSearchParams(params)
     next.set('material', material.id)
     skipGuard.current = true
@@ -325,7 +323,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
     {researching && <ResearchDialog project={project} material={researching.material} initialJob={researching.job}
       initialOperation={researching.edit ? 'append' : 'new'} onClose={() => { setResearching(null); setCreateDirty(false) }}
       onDone={(material) => { setResearching(null); created(material) }} onDirtyChange={setCreateDirty} onError={onError} />}
-    {create && <MaterialCreateDialog key={create.edit?.material.id ?? 'new'} project={project} initial={create.type} edit={create.edit}
+    {create && <MaterialCreateDialog project={project} initial={create.type}
       onClose={() => { setCreate(null); setCreateDirty(false) }} onDone={created} onAdded={() => setListRevision((value) => value + 1)} onDirtyChange={setCreateDirty} onError={onError} />}
     <UnsavedGuard dirty={noteDirty || memoDirty || createDirty} when={blocks} />
   </>
