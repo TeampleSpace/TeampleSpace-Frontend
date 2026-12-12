@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { ApiError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
+import { errorMessage } from '../../../shared/ui/errorMessage.ts'
 import { JobProgress } from '../../../entities/material/JobProgress.tsx'
 import { formatWhen } from '../../../entities/material/model.ts'
 import type { Slide } from '../../../entities/presentation/schema.ts'
@@ -31,7 +32,7 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
   // 한도 초과는 앱 껍데기의 한도 안내가 알리므로 실패 칸을 띄우지 않는다
   const limited = createError instanceof ApiError && !!createError.usageLimit
   const failed = !running && (createError !== undefined && !limited || job?.status === 'failed')
-  const detail = createError instanceof ApiError ? createError.message
+  const detail = createError instanceof ApiError ? errorMessage(createError)
     : createError === undefined && job?.status === 'failed' ? job.error?.message : undefined
   const entry = script?.slides.find((item) => item.slideId === slide.id)
   const staleCount = generated ? script.slides.filter((item) => item.stale).length : 0
