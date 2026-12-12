@@ -16,6 +16,12 @@ import buttonStyles from '../../../shared/ui/Button.module.css'
 import authStyles from './Auth.module.css'
 import account from './Account.module.css'
 import { SubscriptionEntry } from '../../billing/ui/SubscriptionEntry.tsx'
+import { useLoad } from '../../billing/ui/useLoad.ts'
+import { billingApi } from '../../../entities/billing/api.ts'
+import type { Subscription } from '../../../entities/billing/model.ts'
+import { ApiError } from '../../../shared/api/client.ts'
+
+const noSubscription = async () => null
 
 export default function Account() {
   const { user, setUser, capabilities, refresh } = useSession()
@@ -35,6 +41,9 @@ export default function Account() {
   const [retryAt, setRetryAt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [theme, setTheme] = useState(readTheme)
+  // 결제 설정이 켜져 있으면 구독 줄과 탈퇴 안내에 쓸 내 구독을 읽는다
+  const billing = capabilities?.featureFlags.billing === true
+  const subscription = useLoad<Subscription | null>(billing ? billingApi.subscription : noSubscription)
   const dirty = !!user && name !== user.name
   useEffect(() => {
     if (new URLSearchParams(location.hash.slice(1)).has('reauthProof')) {
@@ -50,6 +59,9 @@ export default function Account() {
   const socialReauth = user.identities.filter((identity) => identity.provider !== 'email'
     && capabilities?.authProviders.some((item) => item.provider === identity.provider && item.enabled && item.reauthEnabled))
   const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000))
+  // 살아 있는 구독이 있으면 해지 예정이어도 탈퇴할 수 없다. 서버가 거절한 경우도 같다
+  const billingError = error instanceof ApiError && ['BILLING_SUBSCRIPTION_EXISTS', 'BILLING_CHECKOUT_IN_PROGRESS'].includes(error.code) ? error.code : undefined
+  const subscribed = billing && ((subscription.data && subscription.data.status !== 'free') || billingError === 'BILLING_SUBSCRIPTION_EXISTS')
 
   async function act(work: () => Promise<void>) {
     if (lock.current) return
@@ -72,7 +84,10 @@ export default function Account() {
       if (!currentProof && challenge) currentProof = (await authApi.reauthenticate(challenge.challengeId, code)).reauthProof
       if (!currentProof) return
       setProof(currentProof)
-      await authApi.deleteAccount(currentProof)
+      await authApi.deleteAccount(currentProof).catch((reason: unknown) => {
+        if (reason instanceof ApiError && reason.status === 409) subscription.retry()
+        throw reason
+      })
       setLeaving(true); setUser(null)
       const refreshing = refresh()
       navigate('/login', { replace: true })
@@ -103,7 +118,7 @@ export default function Account() {
           <option value="system">시스템 설정</option><option value="light">라이트</option><option value="dark">다크</option>
         </select></div>
       </section>
-      {capabilities?.featureFlags.billing === true ? <SubscriptionEntry /> : <section className={page.section} aria-labelledby="account-subscription">
+      {billing ? <SubscriptionEntry {...subscription} /> : <section className={page.section} aria-labelledby="account-subscription">
         <h2 id="account-subscription">구독 및 결제</h2>
         <p>개인 월 구독 요금제를 확인할 수 있어요. 결제 서비스는 준비 중이에요.</p>
         <div><Link className={`${buttonStyles.button} ${buttonStyles.secondary}`} to="/account/subscription">요금제 보기</Link></div>
@@ -126,7 +141,11 @@ export default function Account() {
     <Modal open={modal === 'delete'} title="회원 탈퇴" size="confirm" onClose={close}
       description="본인 확인 후 탈퇴할 수 있어요. 이 작업은 되돌릴 수 없어요">
       <div className={authStyles.form}>
-        {user.ownedProjectCount > 0 ? <p>소유 프로젝트를 먼저 이전하거나 삭제해 주세요</p> : <>
+        {user.ownedProjectCount > 0 ? <p>소유 프로젝트를 먼저 이전하거나 삭제해 주세요</p> : subscribed ? <>
+          <p role="alert" className={account.blocked}>구독을 먼저 해지해 주세요. 이용 기간이 끝난 뒤에 탈퇴할 수 있어요
+            <Link className={`${buttonStyles.button} ${buttonStyles.text}`} to="/account/subscription/manage">구독 관리</Link></p>
+          <div className={authStyles.actions}><Button variant="secondary" onClick={close}>취소</Button><Button variant="danger" disabled>회원 탈퇴</Button></div>
+        </> : <>
           {!proof && <>
           {canUseEmail && <>
             <p>{user.email}로 본인 확인 코드를 받아 주세요</p>
@@ -146,7 +165,8 @@ export default function Account() {
             disabled={confirmation !== '탈퇴' || (!proof && (!challenge || code.length !== 6 || Date.parse(challenge.expiresAt) <= now))}
             onClick={() => void removeAccount()}>회원 탈퇴</Button></div>
         </>}
-        <RequestError error={error} />
+        {billingError === 'BILLING_CHECKOUT_IN_PROGRESS' ? <p role="alert" className={account.blocked}>처리 중인 결제가 있어 탈퇴하지 못했어요. 결제가 끝난 뒤 다시 시도해 주세요</p>
+          : !billingError && <RequestError error={error} />}
       </div>
     </Modal>
     <UnsavedGuard dirty={dirty && !leaving} />
