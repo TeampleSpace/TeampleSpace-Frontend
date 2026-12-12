@@ -191,7 +191,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
         {awareness && <CoEditors awareness={awareness} me={me} />}
       </div>
       <div onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && saving === 'waiting') void save() }}>
-        <MarkdownEditor id={fieldId} value="" doc={doc} onChange={change} page cursors={awareness && me ? { awareness, user: me } : undefined} />
+        <MarkdownEditor id={fieldId} value="" doc={doc} onChange={change} page projectId={projectId} cursors={awareness && me ? { awareness, user: me } : undefined} />
       </div>
     </div>
     {recoveredDrafts.length > 0 && <div className={styles.form}>

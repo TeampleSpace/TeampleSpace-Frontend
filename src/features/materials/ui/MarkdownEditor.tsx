@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef } from 'react'
+import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import type { ChainedCommands, Editor } from '@tiptap/react'
 import { isInTable, selectedRect } from '@tiptap/pm/tables'
@@ -8,6 +8,10 @@ import type { Awareness } from 'y-protocols/awareness'
 import type * as Y from 'yjs'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { limits } from '../../../entities/material/model.ts'
+import { materialsApi } from '../../../entities/material/api.ts'
+import { SessionContext } from '../../../entities/session/sessionContext.ts'
+import { addImage, imageRule } from '../upload.ts'
+import type { UploadProgress, UploadRule } from '../upload.ts'
 import { Menu } from './Menu.tsx'
 import styles from './Materials.module.css'
 import memo from './Memo.module.css'
@@ -74,16 +78,98 @@ function TableMenu({ editor, table, close }: { editor: Editor; table: TableAt; c
   </>
 }
 
+type ImageNotice = { state: 'sending'; names: string[] } | { state: 'type' | 'size' | 'failed' | 'long' }
+const noticeText = {
+  type: 'PNG, JPG, WebP, GIF 이미지만 올릴 수 있어요',
+  size: '10MB보다 큰 이미지는 올릴 수 없어요',
+  failed: '이미지를 올리지 못했어요. 쓰던 내용은 그대로 있어요',
+  long: '메모가 길어 이미지를 넣을 수 없어요',
+}
+const altOf = (file: File) => file.name.replace(/\.[^.]+$/, '') || '이미지'
+const imageMarkdown = (alt: string, url: string) => `![${alt}](${url})\n\n`
+
+// 이미지를 올린 뒤 고른 때의 자리에 넣는다. 본문에는 올리기가 끝난 이미지만 들어간다
+// 올리는 동안 글을 더 써도 넣을 자리를 편집 내역으로 옮겨 따라간다
+function useImageUpload(editor: Editor | null, projectId: string | undefined, rules: UploadRule[]) {
+  const [notice, setNotice] = useState<ImageNotice>()
+  const [done, setDone] = useState(0)
+  const at = useRef<number | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  // 실패한 묶음은 단계별 진행을 남겨 다시 시도할 때 이어서 올린다
+  const failed = useRef<{ file: File; alt: string; progress: UploadProgress }[]>([])
+
+  useEffect(() => {
+    if (!editor) return
+    const follow = ({ transaction }: { transaction: { mapping: { map: (pos: number) => number } } }) => {
+      if (at.current !== null) at.current = transaction.mapping.map(at.current)
+    }
+    editor.on('transaction', follow)
+    return () => { editor.off('transaction', follow) }
+  }, [editor])
+  useEffect(() => () => abort.current?.abort(), [])
+
+  async function send(items: { file: File; alt: string; progress: UploadProgress }[]) {
+    if (!editor || !projectId) return
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    setNotice({ state: 'sending', names: items.map((item) => item.file.name) })
+    try {
+      const images = []
+      for (const item of items) {
+        const rule = imageRule(item.file, rules)!
+        images.push({ alt: item.alt, url: (await addImage(materialsApi, projectId, item.file, rule, item.progress, controller.signal)).url })
+      }
+      failed.current = []
+      if (editor.getMarkdown().length + images.reduce((sum, image) => sum + imageMarkdown(image.alt, image.url).length, 0) > limits.markdown) {
+        setNotice({ state: 'long' })
+        return
+      }
+      const pos = Math.min(at.current ?? editor.state.selection.to, editor.state.doc.content.size)
+      editor.chain().focus().insertContentAt(pos, images.map(({ alt, url }) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: url, alt } }] }))).run()
+      at.current = null
+      setNotice(undefined)
+      setDone((count) => count + 1)
+    } catch {
+      if (controller.signal.aborted) return
+      failed.current = items
+      setNotice({ state: 'failed' })
+    }
+  }
+
+  // 형식과 크기는 올리기 전에 확인한다. 최종 판단은 서버가 한다
+  function pick(files: File[], alt?: string) {
+    if (!editor || !files.length) return
+    const rulesOf = files.map((file) => imageRule(file, rules))
+    if (rulesOf.some((rule) => !rule)) { setNotice({ state: 'type' }); return }
+    if (files.some((file, index) => file.size > rulesOf[index]!.maxBytes)) { setNotice({ state: 'size' }); return }
+    at.current = editor.state.selection.to
+    void send(files.map((file) => ({ file, alt: alt ?? altOf(file), progress: {} })))
+  }
+
+  return {
+    notice, done, pick,
+    retry: () => void send(failed.current),
+    cancel: () => { abort.current?.abort(); at.current = null; setNotice(undefined) },
+    close: () => { at.current = null; failed.current = []; setNotice(undefined) },
+  }
+}
+
 // 쓰는 자리에서 서식이 바로 보이는 마크다운 편집기. 바깥에는 마크다운 문자열만 주고받는다
 // doc을 주면 여러 명이 함께 고치는 공유 문서를 보여 주고 value는 쓰지 않는다. page면 회색 바탕 위 종이 모양으로 그린다
-export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page }: {
+// projectId를 주면 도구 줄의 이미지와 붙여넣기로 프로젝트 이미지를 넣는다
+export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId }: {
   id: string; value: string; disabled?: boolean; onChange: (value: string) => void; doc?: Y.Doc
-  cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean
+  cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean; projectId?: string
 }) {
   // 편집기에서 마지막으로 내보낸 값. 같은 값이 다시 들어오면 내용을 덮어쓰지 않는다
   const emitted = useRef(value)
   const onChangeRef = useRef(onChange)
   useEffect(() => { onChangeRef.current = onChange })
+  const rules = useContext(SessionContext)?.capabilities?.uploadTypes.filter((entry) => entry.kind === 'image') ?? []
+  const picker = useRef<HTMLInputElement>(null)
+  // 붙여넣기 처리는 편집기를 만들 때 한 번 정해지므로 최신 함수를 참조로 부른다
+  const paste = useRef<(files: File[]) => void>(() => {})
 
   const editor = useEditor({
     extensions: memoExtensions(doc, cursors),
@@ -91,6 +177,12 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
     editable: !disabled,
     editorProps: {
       attributes: { id, class: page ? `${styles.editorInput} ${memo.paper}` : styles.editorInput, role: 'textbox', 'aria-multiline': 'true', 'aria-label': '메모 내용' },
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+        if (!files.length) return false
+        paste.current(files)
+        return true
+      },
     },
     onUpdate: ({ editor }) => {
       const next = editor.getMarkdown()
@@ -112,8 +204,13 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
 
   const state = useEditorState({ editor, selector: ({ editor }) => ({
     active: editor ? tools.map((tool) => tool.active(editor)) : [], table: editor ? tableAt(editor) : undefined,
+    image: editor?.isActive('image') ?? false,
   }) })
   const table = state?.table
+  const images = useImageUpload(editor, projectId, rules)
+  const notice = images.notice
+  // 표 칸에는 이미지를 넣지 않는다
+  useEffect(() => { paste.current = (files) => { if (!table && !disabled) images.pick(files, '붙여 넣은 이미지') } })
 
   return <div className={page ? undefined : styles.editor} data-disabled={disabled || undefined}>
     <div className={page ? memo.tools : styles.editorTools} role="toolbar" aria-label="마크다운 서식">
@@ -131,6 +228,26 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
         </Menu>
         : <Button variant="text" disabled={disabled || !editor} onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</Button>}
+      {projectId && (state?.image
+        ? <Button variant="text" aria-pressed disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => {
+          if (!editor) return
+          const alt = window.prompt('이미지 설명을 입력해 주세요', editor.getAttributes('image').alt ?? '')?.trim()
+          if (alt) editor.chain().focus().updateAttributes('image', { alt }).run()
+        }}>이미지 설명</Button>
+        : <Button variant="text" disabled={disabled || !editor || !!table} onMouseDown={(event) => event.preventDefault()}
+          onClick={() => picker.current?.click()}>이미지</Button>)}
+      {projectId && <input ref={picker} type="file" hidden multiple accept={rules.map((rule) => rule.mimeType).join(',') || 'image/*'}
+        onChange={(event) => { images.pick(Array.from(event.target.files ?? [])); event.target.value = '' }} />}
+      {notice && <div className={styles.imageNotice} role={notice.state === 'sending' ? 'status' : 'alert'}>
+        <p>{notice.state === 'sending'
+          ? notice.names.length > 1 ? `이미지 ${notice.names.length}장을 올리는 중이에요` : `이미지를 올리는 중이에요 ${notice.names[0]}`
+          : noticeText[notice.state]}</p>
+        {notice.state === 'sending' ? <Button variant="text" onClick={images.cancel}>취소</Button> : <>
+          {notice.state === 'failed' && <Button variant="text" onClick={images.retry}>다시 시도</Button>}
+          <Button variant="text" onClick={images.close}>닫기</Button>
+        </>}
+      </div>}
+      <p role="status" className={styles.visuallyHidden}>{images.done > 0 && !notice ? '이미지를 넣었어요' : ''}</p>
     </div>
     {page
       // 종이 바깥 여백을 눌러도 본문 끝에서 이어 쓴다
