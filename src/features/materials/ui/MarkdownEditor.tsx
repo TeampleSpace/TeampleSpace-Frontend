@@ -1,18 +1,18 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useId, useRef } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
-import type { Editor } from '@tiptap/react'
+import type { ChainedCommands, Editor } from '@tiptap/react'
 import { memoExtensions } from '../memoExtensions.ts'
 import type { CaretUser } from '../memoExtensions.ts'
 import type { Awareness } from 'y-protocols/awareness'
 import type * as Y from 'yjs'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { limits } from '../../../entities/material/model.ts'
+import { Menu } from './Menu.tsx'
 import styles from './Materials.module.css'
 import memo from './Memo.module.css'
 
-// group이 바뀌는 자리에 구분선을 둔다. table이면 커서가 표 안에 있을 때만 보인다
-type Tool = { label: string; group: number; active: (editor: Editor) => boolean; run: (editor: Editor) => void; table?: boolean }
-const off = () => false
+// group이 바뀌는 자리에 구분선을 둔다
+type Tool = { label: string; group: number; active: (editor: Editor) => boolean; run: (editor: Editor) => void }
 const tools: Tool[] = [
   { label: '제목', group: 0, active: (e) => e.isActive('heading', { level: 2 }), run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
   { label: '굵게', group: 1, active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
@@ -26,14 +26,40 @@ const tools: Tool[] = [
   } },
   { label: '인용', group: 3, active: (e) => e.isActive('blockquote'), run: (e) => e.chain().focus().toggleBlockquote().run() },
   { label: '코드', group: 3, active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
-  // 표 안에는 표를 넣지 않는다. 마크다운 표는 겹쳐 쓸 수 없다
-  { label: '표', group: 4, active: off, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-  { label: '행 추가', group: 5, table: true, active: off, run: (e) => e.chain().focus().addRowAfter().run() },
-  { label: '열 추가', group: 5, table: true, active: off, run: (e) => e.chain().focus().addColumnAfter().run() },
-  { label: '행 삭제', group: 5, table: true, active: off, run: (e) => e.chain().focus().deleteRow().run() },
-  { label: '열 삭제', group: 5, table: true, active: off, run: (e) => e.chain().focus().deleteColumn().run() },
-  { label: '표 삭제', group: 5, table: true, active: off, run: (e) => e.chain().focus().deleteTable().run() },
 ]
+
+type TableAt = { header: boolean; rows: number; columns: number }
+
+// 커서가 든 표의 크기와 머리글 행 여부. 표 밖이면 비어 있다
+function tableAt(editor: Editor): TableAt | undefined {
+  const { $from } = editor.state.selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const table = $from.node(depth)
+    if (table.type.name === 'table') return { header: $from.index(depth) === 0, rows: table.childCount, columns: table.firstChild?.childCount ?? 0 }
+  }
+}
+
+// 표 편집 메뉴. 고르면 메뉴를 닫고 편집 영역의 원래 칸으로 돌아가 실행한다
+// 첫 행은 마크다운 표의 머리글이라 지우거나 위에 행을 넣지 않는다
+function TableMenu({ editor, table, close }: { editor: Editor; table: TableAt; close: () => void }) {
+  const noteId = useId()
+  const item = (label: string, command: (chain: ChainedCommands) => ChainedCommands, blocked = false, header = false, className?: string) =>
+    <Button variant="text" role="menuitem" className={className} disabled={blocked} aria-describedby={header && table.header ? noteId : undefined}
+      onClick={() => { close(); command(editor.chain().focus()).run() }}>{label}</Button>
+  return <>
+    {item('위에 행 추가', (c) => c.addRowBefore(), table.header, true)}
+    {item('아래에 행 추가', (c) => c.addRowAfter())}
+    {item('왼쪽에 열 추가', (c) => c.addColumnBefore())}
+    {item('오른쪽에 열 추가', (c) => c.addColumnAfter())}
+    <hr />
+    {item('행 삭제', (c) => c.deleteRow(), table.header || table.rows <= 2, true)}
+    {item('열 삭제', (c) => c.deleteColumn(), table.columns <= 1)}
+    <hr />
+    {item('표 삭제', (c) => c.deleteTable(), false, false, styles.dangerText)}
+    {table.header && <p id={noteId}>첫 행은 표의 머리글이라 지우거나 위에 행을 넣을 수 없어요</p>}
+    <p>Tab으로 다음 칸으로 가고 마지막 칸에서 누르면 행이 추가돼요</p>
+  </>
+}
 
 // 쓰는 자리에서 서식이 바로 보이는 마크다운 편집기. 바깥에는 마크다운 문자열만 주고받는다
 // doc을 주면 여러 명이 함께 고치는 공유 문서를 보여 주고 value는 쓰지 않는다. page면 회색 바탕 위 종이 모양으로 그린다
@@ -72,18 +98,26 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
   useEffect(() => { editor?.setEditable(!disabled) }, [editor, disabled])
 
   const state = useEditorState({ editor, selector: ({ editor }) => ({
-    active: editor ? tools.map((tool) => tool.active(editor)) : [], inTable: !!editor?.isActive('table'),
+    active: editor ? tools.map((tool) => tool.active(editor)) : [], table: editor ? tableAt(editor) : undefined,
   }) })
-  const shown = tools.filter((tool) => !tool.table || state?.inTable)
+  const table = state?.table
 
   return <div className={page ? undefined : styles.editor} data-disabled={disabled || undefined}>
     <div className={page ? memo.tools : styles.editorTools} role="toolbar" aria-label="마크다운 서식">
-      {shown.map((tool, index) => <Fragment key={tool.label}>
-        {page && index > 0 && shown[index - 1].group !== tool.group && <span className={memo.divider} aria-hidden="true" />}
-        <Button variant="text" disabled={disabled || !editor || (tool.label === '표' && state?.inTable)}
-          aria-pressed={tool.active === off ? undefined : state?.active[tools.indexOf(tool)] ?? false} onMouseDown={(event) => event.preventDefault()}
+      {tools.map((tool, index) => <Fragment key={tool.label}>
+        {page && index > 0 && tools[index - 1].group !== tool.group && <span className={memo.divider} aria-hidden="true" />}
+        <Button variant="text" disabled={disabled || !editor}
+          aria-pressed={state?.active[index] ?? false} onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor && tool.run(editor)}>{tool.label}</Button>
       </Fragment>)}
+      {page && <span className={memo.divider} aria-hidden="true" />}
+      {/* 표 편집 도구는 도구 줄에 펼치지 않고 메뉴에 넣어 표 칸을 눌러도 본문이 밀리지 않게 한다 */}
+      {editor && table
+        ? <Menu label="표 편집" className={styles.tableMenu} button={{ 'aria-pressed': true, disabled }}>
+          {(close) => <TableMenu editor={editor} table={table} close={close} />}
+        </Menu>
+        : <Button variant="text" disabled={disabled || !editor} onMouseDown={(event) => event.preventDefault()}
+          onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</Button>}
     </div>
     {page
       // 종이 바깥 여백을 눌러도 본문 끝에서 이어 쓴다

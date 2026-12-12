@@ -17,8 +17,8 @@
 .avatar { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--color-surface); border-radius: 50%; color: #fff; font: var(--text-meta-strong); font-size: 12px; line-height: 1; }
 
 /* 도구 줄. 본문을 내려도 위에 붙어 있다 */
-.tools { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px var(--space-12); border-block: 1px solid var(--color-border); background: var(--color-surface); }
-.tools button { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-sm); font: var(--text-button-secondary); }
+.tools { --tools-inset: var(--space-12); position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px var(--space-12); border-block: 1px solid var(--color-border); background: var(--color-surface); }
+.tools button:not([role='menuitem']) { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-sm); font: var(--text-button-secondary); }
 .tools button[aria-pressed='true'] { background: var(--color-muted); color: var(--color-ink); font-weight: 600; }
 .divider { width: 1px; height: 20px; margin: 0 6px; background: var(--color-border); }
 

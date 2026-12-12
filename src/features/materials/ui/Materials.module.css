@@ -74,6 +74,9 @@
 .menuList { position: absolute; z-index: 1; top: calc(100% + 4px); right: 0; min-width: 200px; display: flex; flex-direction: column; padding: var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-popover); animation: var(--motion-page-enter); }
 .menuList button { justify-content: flex-start; }
 .menuList p { padding: 0 var(--space-16) var(--space-8); font: var(--text-meta); color: var(--color-secondary); }
+.menuList hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--color-border); }
+/* 표 편집 메뉴는 도구 줄 왼쪽 안쪽 여백에 맞춰 도구 줄 바로 아래에 띄운다 */
+.tableMenu .menuList { right: auto; left: var(--tools-inset, 6px); max-width: calc(100vw - 32px); }
 .dangerText { color: var(--color-danger); }
 
 /* 팀 메모 */
@@ -96,7 +99,7 @@
 .markdown pre, .markdown code { font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .markdown pre { margin: 0; padding: var(--space-12); border-radius: var(--radius-md); background: var(--color-muted); overflow-x: auto; }
 .markdown table, .editorInput table { border-collapse: collapse; font: var(--text-body); }
-.markdown th, .markdown td, .editorInput th, .editorInput td { min-width: 88px; padding: 6px 10px; border: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+.markdown th, .markdown td, .editorInput th, .editorInput td { min-width: 88px; padding: 6px 10px; border: 1px solid var(--color-border-strong); background: var(--color-surface); text-align: left; vertical-align: top; }
 .markdown th, .editorInput th { background: var(--color-subtle); font-weight: 600; }
 /* 넓은 표는 화면 대신 표 영역만 가로로 넘긴다 */
 .tableScroll, .editorInput :global(.tableWrapper) { max-width: 100%; overflow-x: auto; }
@@ -136,11 +139,12 @@
 .steps li[data-state='done'] { color: var(--color-ink); }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.editor { min-height: 292px; display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xs); overflow: hidden; transition: border-color var(--motion-fast) ease-out, box-shadow var(--motion-normal) ease-out; }
+.editor { min-height: 292px; display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-xs); transition: border-color var(--motion-fast) ease-out, box-shadow var(--motion-normal) ease-out; }
 .editor:focus-within { border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .editor[data-disabled] { background: var(--color-subtle); }
-.editorTools { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-bottom: 1px solid var(--color-border); background: var(--color-canvas); }
-.editorTools button { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-sm); font: var(--text-button-secondary); }
+/* 표 편집 메뉴가 편집기 밖으로 나올 수 있게 바깥을 자르지 않고 도구 줄 모서리만 둥글린다 */
+.editorTools { position: relative; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-bottom: 1px solid var(--color-border); border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; background: var(--color-canvas); }
+.editorTools button:not([role='menuitem']) { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-sm); font: var(--text-button-secondary); }
 .editorTools button[aria-pressed='true'] { background: var(--color-muted); color: var(--color-ink); font-weight: 600; }
 /* 편집 영역. 서식은 저장된 자료 보기와 같은 크기로 보여 준다 */
 .editorInput { flex: 1; min-height: 220px; width: 100%; padding: var(--space-16) var(--space-20); color: var(--color-ink); font: var(--text-lead); outline: none; overflow-wrap: anywhere; white-space: pre-wrap; }
