@@ -1,0 +1,30 @@
+/* 상태 배지 */
+.badge { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 2px 8px; border-radius: var(--radius-full); font: 500 12px/18px var(--font-body); white-space: nowrap; }
+.base { background: var(--color-surface); border: 1px solid var(--color-border-strong); color: var(--color-secondary); }
+.warn { background: var(--color-accent-soft); color: var(--color-accent); }
+.weak { background: var(--color-muted); color: var(--color-secondary); }
+
+/* 목록 행 첫 줄. 확인 전 배지를 오른쪽 끝에 둔다 */
+.rowHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.verifiedBy { color: var(--color-ink); }
+
+/* 내용 확인 영역. AI 분석 정리와 같은 틀이다 */
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-8) var(--space-16); }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.reverted { font: var(--text-meta); color: var(--color-accent); }
+.note { font: var(--text-meta); color: var(--color-secondary); }
+.line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.claims { display: flex; flex-direction: column; gap: var(--space-8); }
+.count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--color-ink); }
+.hint { font: var(--text-meta); color: var(--color-tertiary); }
+.list { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.claim { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); padding: var(--space-12) var(--space-16); border-radius: var(--radius-md); background: var(--color-surface); overflow-wrap: anywhere; }
+.text { color: var(--color-ink); }
+.claims[data-stale] .text { color: var(--color-secondary); }
+.source { font: var(--text-meta); color: var(--color-secondary); }
+.fold { align-self: flex-start; }
+
+@media (max-width: 540px) {
+  .head h3 { flex-basis: 100%; }
+  .claim { padding: var(--space-12); }
+}

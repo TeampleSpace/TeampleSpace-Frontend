@@ -32,3 +32,8 @@
   .question { max-width: 100%; }
   .log, .threads { max-height: none; }
 }
+/* 말로 자료에 추가한 턴. 추가 결과 줄과 확인 전 배지, 추가한 내용 접기 */
+.added { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.added p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--color-ink); }
+.badge { height: 22px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--color-accent-soft); color: var(--color-accent); font: 500 12px/18px var(--font-body); white-space: nowrap; }
+.fold { padding-top: var(--space-12); border-top: 1px solid var(--color-border); }

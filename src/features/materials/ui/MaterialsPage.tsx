@@ -24,6 +24,8 @@ import { TeamComments } from './TeamComments.tsx'
 import { MemoPad } from './MemoPad.tsx'
 import { MaterialJob } from './MaterialJob.tsx'
 import { MaterialAiSummary } from './MaterialAiSummary.tsx'
+import { Badge, MaterialVerification } from './MaterialVerification.tsx'
+import verifyStyles from './MaterialVerification.module.css'
 import { formatWhen, kindLine, materialTabSchema, statusLabel, tabLabels } from '../../../entities/material/model.ts'
 import type { Job, Material, MaterialList, MaterialSummary, MaterialTab } from '../../../entities/material/model.ts'
 import styles from './Materials.module.css'
@@ -70,8 +72,8 @@ export default function MaterialsPage() {
 }
 
 const kinds: (MaterialTab | '')[] = ['', 'file', 'link', 'memo', 'research']
-const summaryOf = ({ id, projectId, kind, createdFrom, title, status, version, pageCount, createdBy, createdAt, updatedAt }: Material): MaterialSummary =>
-  ({ id, projectId, kind, createdFrom, title, status, version, pageCount, createdBy, createdAt, updatedAt })
+const summaryOf = ({ id, projectId, kind, createdFrom, title, status, version, pageCount, createdBy, createdAt, updatedAt, verification }: Material): MaterialSummary =>
+  ({ id, projectId, kind, createdFrom, title, status, version, pageCount, createdBy, createdAt, updatedAt, verification })
 
 function Materials({ project, onError }: { project: Project; onError: (reason: unknown, scope?: 'project') => void }) {
   const [params, setParams] = useSearchParams()
@@ -371,7 +373,10 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
           ? <p className={styles.listNote} role="status">{!visibleList ? '자료를 불러오고 있어요' : q ? '검색 결과 0개' : '이 유형의 자료가 없어요'}</p>
           : <ul className={styles.rows} aria-busy={!visibleList || undefined}>{shown.items.map((item) => <li key={item.id}>
             <Link className={styles.row} aria-current={item.id === selectedId ? 'true' : undefined} to={searchWith((next) => next.set('material', item.id))}>
-              <span className={styles.rowMeta}>{kindLine(item)}{item.status !== 'ready' && <> · <span className={item.status === 'failed' ? styles.failed : undefined}>{statusLabel(item)}</span></>}</span>
+              <span className={`${styles.rowMeta} ${verifyStyles.rowHead}`}>
+                <span>{kindLine(item)}{item.verification?.status === 'verified' && ' · 확인 완료'}{item.status !== 'ready' && <> · <span className={item.status === 'failed' ? styles.failed : undefined}>{statusLabel(item)}</span></>}</span>
+                {item.verification?.status === 'unverified' && <Badge tone="warn">확인 전</Badge>}
+              </span>
               <span className={styles.rowTitle}>{item.title}</span>
               <span className={styles.rowMeta}>{item.createdBy.name} · {formatWhen(item.createdAt)}</span>
             </Link>
@@ -388,6 +393,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
           </>}
           jobControls={<MaterialJob key={visible.job?.id ?? visible.id} material={visible} onChanged={apply} onError={onError} />}
           summary={visible.status === 'ready' && visible.currentRevision && <>
+            {visible.verification && <MaterialVerification key={visible.id} material={visible} onChanged={apply} onError={onError} />}
             {/* 메모 자료는 본문을 바로 보여 주고 고친다. AI 요약은 그 아래에 둔다 */}
             {visible.kind === 'memo' && <MemoPad key={visible.id} material={visible} onSaved={apply} onDirtyChange={setMemoDirty} onError={onError} />}
             {/* 링크는 본문을 못 읽는 경우가 많아 AI 요약을 두지 않는다 */}
