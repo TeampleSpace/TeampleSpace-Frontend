@@ -19,7 +19,8 @@ const [first, second] = presentation.slides
 const userA = exampleSnapshot.members[0].userId
 const sessions: EditorSession[] = []
 
-type Outcome = 'succeeded' | 'failed' | 'running'
+// gone은 작업 조회를 한 번 다시 시도할 수 없는 오류로 거절한 뒤 성공시킨다
+type Outcome = 'succeeded' | 'failed' | 'running' | 'gone'
 
 const made = (stale = false): Script => ({
   generation: 1,
@@ -35,16 +36,18 @@ const none: Script = {
   slides: [first, second].map((slide) => ({ slideId: slide.id, keywords: [], transition: null, stale: true })),
 }
 
-function setup({ script, after = made(), outcomes = [], slideId = first.id, flag = true }: {
+function setup({ script, after = made(), outcomes = [], slideId = first.id, flag = true, failAfterJob = 0 }: {
   script: Script
   after?: Script
   outcomes?: Outcome[]
   slideId?: string
   flag?: boolean
+  // 작업이 끝난 뒤 대본 읽기를 이 횟수만큼 실패시킨다
+  failAfterJob?: number
 }) {
   const server = createMockServer(exampleSnapshot)
   const fetchA = server.fetchAs(userA)
-  const state = { current: script, gets: 0, keys: [] as string[], canceled: [] as string[] }
+  const state = { current: script, gets: 0, failGets: 0, keys: [] as string[], canceled: [] as string[], gone: [] as string[] }
   const reply = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'req_test' } })
   const job = (id: string, status: string, extra: object = {}) => ({
@@ -56,6 +59,10 @@ function setup({ script, after = made(), outcomes = [], slideId = first.id, flag
     const path = new URL(String(input), 'http://mock.local').pathname
     if (path === `/v1/presentations/${presentationId}/script`) {
       state.gets += 1
+      if (state.failGets > 0) {
+        state.failGets -= 1
+        return reply(500, { error: { code: 'INTERNAL_ERROR', message: '서버 오류', retryable: false }, requestId: 'req_test' })
+      }
       return reply(200, state.current)
     }
     if (path === `/v1/presentations/${presentationId}/script-jobs`) {
@@ -73,10 +80,15 @@ function setup({ script, after = made(), outcomes = [], slideId = first.id, flag
       if (state.canceled.includes(id)) return reply(200, job(id, 'canceled'))
       const outcome = outcomes[Number(read[1]) - 1]
       if (outcome === 'running') return reply(200, job(id, 'running'))
+      if (outcome === 'gone' && !state.gone.includes(id)) {
+        state.gone.push(id)
+        return reply(404, { error: { code: 'NOT_FOUND', message: '작업을 찾을 수 없어요.', retryable: false }, requestId: 'req_test' })
+      }
       if (outcome === 'failed') {
         return reply(200, job(id, 'failed', { error: { code: 'JOB_SCRIPT_PROVIDER_UNAVAILABLE', message: '대본 서비스를 사용할 수 없어요.' } }))
       }
       state.current = after
+      state.failGets = failAfterJob
       return reply(200, job(id, 'succeeded', { progress: 100, finishedAt: new Date().toISOString() }))
     }
     return fetchA(input, init)
@@ -156,6 +168,36 @@ test('응답을 못 받은 만들기 요청은 같은 키로 다시 보낸다', 
   fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }))
   expect(await panel().findByText('팀 과제', undefined, { timeout: 3000 })).toBeTruthy()
   expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
+})
+
+test('대본을 읽은 뒤 다시 읽기가 실패하면 이전 대본과 함께 알리고 다시 불러온다', async () => {
+  setup({ script: made(), after: made(true), outcomes: ['succeeded'], failAfterJob: 1 })
+  fireEvent.click(await (await ready()).findByRole('button', { name: '대본 다시 만들기' }))
+
+  const alert = await screen.findByRole('alert', undefined, { timeout: 3000 })
+  expect(alert.textContent).toContain('발표 대본을 다시 불러오지 못했어요. 보이는 대본은 이전 내용일 수 있어요')
+  expect(panel().getByText('팀 과제')).toBeTruthy()
+  expect(panel().queryByText('오래됨')).toBeNull()
+  fireEvent.click(within(alert).getByRole('button', { name: '다시 불러오기' }))
+
+  expect(await panel().findByText('오래됨')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  // 사라진 알림 대신 제목 줄의 버튼에 포커스가 남는다
+  expect(document.activeElement).toBe(panel().getAllByRole('button')[0])
+})
+
+test('작업 조회가 다시 시도할 수 없는 오류로 멈추면 다시 불러오기로 조회를 이어 간다', async () => {
+  setup({ script: none, outcomes: ['gone'] })
+  fireEvent.click(await (await ready()).findByRole('button', { name: '대본 만들기' }))
+
+  const alert = await screen.findByRole('alert', undefined, { timeout: 3000 })
+  expect(alert.textContent).toContain('발표 대본을 다시 불러오지 못했어요')
+  expect(panel().getByText('슬라이드 2장의 대본을 만들고 있어요')).toBeTruthy()
+  fireEvent.click(within(alert).getByRole('button', { name: '다시 불러오기' }))
+
+  expect(await panel().findByText('팀 과제', undefined, { timeout: 3000 })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(panel().getByRole('button', { name: '대본 다시 만들기' })).toBeTruthy()
 })
 
 test('오래된 슬라이드와 내용 없는 슬라이드를 구분해 보여 준다', async () => {
