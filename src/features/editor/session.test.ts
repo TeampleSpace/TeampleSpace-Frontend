@@ -343,6 +343,26 @@ test('서버 내부 오류는 자동으로 다시 보내지 않고 입력을 남
   expect(statusOf(a)).toBe('saved')
 })
 
+test('저장 실패 뒤 같은 요소를 다시 고치면 남은 요청을 같은 키로 다시 보내고 새 입력도 이어서 저장한다', async () => {
+  const { server, open, patches, serverText } = setup()
+  const a = open('user-a')
+  await tick()
+  server.faults.failNextCode = 'INTERNAL_ERROR'
+
+  a.edit(bodyId, text('첫 입력'))
+  await tick(600)
+  expect(statusOf(a)).toBe('failed')
+
+  a.edit(bodyId, text('다시 고친 입력'))
+  await tick(600)
+  expect(patches()[1].key).toBe(patches()[0].key)
+  expect(patches()[1].body).toBe(patches()[0].body)
+  expect(patches()[2].key).not.toBe(patches()[0].key)
+  expect(patchOf(patches()[2]).patch).toEqual(text('다시 고친 입력'))
+  expect(serverText()).toBe('다시 고친 입력')
+  expect(statusOf(a)).toBe('saved')
+})
+
 test('다른 사람이 먼저 저장했으면 덮어쓰지 않고 두 내용을 함께 남긴다', async () => {
   const { open, patches, saveDirectly, serverText } = setup()
   // 다른 사람의 변경 이벤트를 받기 전에 저장을 시도하는 상황
