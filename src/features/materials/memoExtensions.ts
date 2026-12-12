@@ -24,8 +24,8 @@ function caret(user: Record<string, string>) {
 // 본문 글자를 저장할 때 조사 인용 [숫자]는 이스케이프하지 않는다. 서버가 이 꼴로 문장의 출처를 찾는다
 // 뒤에 ( 나 : 가 오면 링크나 참조 정의로 읽히니 그대로 둔다. 코드 안의 글자는 원래 이스케이프하지 않는다
 const MemoMarkdown = Markdown.extend({
-  onBeforeCreate() {
-    this.parent?.()
+  onBeforeCreate(event) {
+    this.parent?.(event)
     // ponytail: 비공개 함수를 감싼다. tiptap이 인용을 그대로 두는 옵션을 주면 바꾼다
     const manager = this.editor.markdown as unknown as { escapeMarkdownSyntax: (text: string) => string } | undefined
     if (!manager) return
