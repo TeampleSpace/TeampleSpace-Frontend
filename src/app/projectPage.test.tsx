@@ -87,7 +87,7 @@ test('권한이 회수되면 일시적인 오류와 달리 프로젝트 입력�
   await editTopic()
   vi.mocked(projectsApi.get).mockRejectedValueOnce(failure(403))
   fireEvent(window, new Event('focus'))
-  await screen.findByText('이 프로젝트에 더 이상 접근할 수 없습니다')
+  await screen.findByText('이 프로젝트에 더 이상 접근할 수 없어요')
   expect(screen.queryByLabelText('발표 주제')).toBeNull()
   // 접근 안내가 먼저 그려지고 현재 프로젝트는 그 뒤의 효과에서 비운다
   await waitFor(() => expect(setCurrentProject).toHaveBeenLastCalledWith(null))

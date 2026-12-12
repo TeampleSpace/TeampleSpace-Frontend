@@ -39,9 +39,9 @@ async function choose(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: `${name} 선택` }))
 }
 
-function mount() {
+function mount(shared = false) {
   const router = createMemoryRouter([
-    { path: '/', element: <DesignPage projectId="project" projectName="팀 과제" /> },
+    { path: '/', element: <DesignPage projectId="project" projectName="팀 과제" shared={shared} /> },
     { path: '/projects/project', element: <p>프로젝트 개요</p> },
   ])
   return render(<RouterProvider router={router} />)
@@ -61,6 +61,14 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
+
+test('팀원이 둘 이상이면 템플릿을 누를 때 승인을 요청한다고 안내한다', async () => {
+  const view = mount()
+  expect(await screen.findByText('발표에 어울리는 디자인을 고르세요. 템플릿을 누르면 바로 적용돼요.')).toBeTruthy()
+  view.unmount()
+  mount(true)
+  expect(await screen.findByText('발표에 어울리는 디자인을 고르세요. 템플릿을 누르면 팀원에게 적용 승인을 요청해요.')).toBeTruthy()
+})
 
 test('서버에서 선택한 스타일을 카드와 슬라이드 미리보기에 적용한다', async () => {
   const editorial = { ...template, id: 'ec85bac3-878f-4b5f-b4bc-5f0bc8c00003', key: 'editorial', name: '에디토리얼' }
@@ -304,7 +312,7 @@ test('글꼴 업로드가 끝난 뒤 저장하고 기본 글꼴로 바꾸면 업
   fireEvent.click(save)
   await screen.findByText('디자인을 저장했어요')
   expect(vi.mocked(designApi.save).mock.calls[0][1]).toEqual({ expectedVersion: 1, mode: 'custom', custom: saved.custom })
-  const selection = screen.getByRole<HTMLSelectElement>('combobox', { name: '폰트' })
+  const selection = screen.getByRole<HTMLSelectElement>('combobox', { name: '글꼴' })
   fireEvent.change(selection, { target: { value: 'Pretendard' } })
   expect(selection.value).toBe('Pretendard')
   fireEvent.click(save)

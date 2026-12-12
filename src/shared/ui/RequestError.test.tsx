@@ -13,5 +13,5 @@ test('한도 안내가 뜨는 한도 초과는 그리지 않고 한도 값이 �
   const { container } = render(<RequestError error={limit({ metric: 'materialAi', limit: 30, used: 30, resetsAt: null, planKey: 'free' })} />)
   expect(container.textContent).toBe('')
   render(<RequestError error={limit({})} />)
-  expect(screen.getByText('요금제 한도를 넘어 처리하지 않았습니다')).toBeTruthy()
+  expect(screen.getByText('요금제 한도를 넘어 처리하지 않았어요')).toBeTruthy()
 })
