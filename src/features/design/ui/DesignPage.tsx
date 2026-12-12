@@ -33,7 +33,7 @@ type InputErrors = Partial<Record<InputField, string>>
 type SaveAttempt = { body: DesignInput; key: string; request?: boolean }
 type AccessError = (reason: unknown) => void
 
-const fields = { name: '템플릿 이름', font: '폰트', primaryColor: '대표 색상', guidelines: '디자인 지침', template: '템플릿' }
+const fields = { name: '템플릿 이름', font: '글꼴', primaryColor: '대표 색상', guidelines: '디자인 지침', template: '템플릿' }
 const layoutNames: Record<string, string> = {
   title: '제목', agenda: '목차', content: '본문', compare: '비교', chart: '차트', summary: '요약',
 }
@@ -84,8 +84,9 @@ function accessLost(reason: unknown): reason is ApiError {
   return reason instanceof ApiError && (reason.status === 401 || reason.status === 403 || reason.status === 404 || reason.status === 410)
 }
 
-export default function DesignPage({ projectId, projectName, fromOutline = false, onAccessError }: {
-  projectId: string; projectName?: string; fromOutline?: boolean; onAccessError?: AccessError
+// shared는 팀원이 둘 이상이라 디자인을 바꾸려면 승인이 필요한지다
+export default function DesignPage({ projectId, projectName, shared = false, fromOutline = false, onAccessError }: {
+  projectId: string; projectName?: string; shared?: boolean; fromOutline?: boolean; onAccessError?: AccessError
 }) {
   const back = {
     path: `/projects/${projectId}${fromOutline ? '/outline' : ''}`,
@@ -126,7 +127,7 @@ export default function DesignPage({ projectId, projectName, fromOutline = false
       <h1 id="design-title">디자인 설정</h1>
       <RequestError error={error} action={<Button onClick={retry}>다시 불러오기</Button>} />
       <Link to={back.path}>{back.label}</Link>
-    </> : data?.projectId === projectId ? <DesignSettingsForm key={projectId} {...data.value} projectId={projectId} projectName={projectName} back={back} onAccessError={(reason) => {
+    </> : data?.projectId === projectId ? <DesignSettingsForm key={projectId} {...data.value} projectId={projectId} projectName={projectName} shared={shared} back={back} onAccessError={(reason) => {
       setFailure({ projectId, reason })
       onAccessError?.(reason)
     }} /> : <>
@@ -136,8 +137,8 @@ export default function DesignPage({ projectId, projectName, fromOutline = false
   </section>
 }
 
-function DesignSettingsForm({ settings, catalog, projectId, projectName, back, onAccessError }: PageData & {
-  projectId: string; projectName?: string; back: { path: string; label: string }; onAccessError: AccessError
+function DesignSettingsForm({ settings, catalog, projectId, projectName, shared, back, onAccessError }: PageData & {
+  projectId: string; projectName?: string; shared: boolean; back: { path: string; label: string }; onAccessError: AccessError
 }) {
   const { items, allowedFonts, projectFontsEnabled = false } = catalog
   const [base, setBase] = useState(settings)
@@ -381,7 +382,7 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, back, o
   return <>
     <header className={styles.header}>
       <div><h1 id="design-title">디자인 설정</h1><p>{mode === 'template'
-        ? '발표에 어울리는 디자인을 고르세요. 템플릿을 누르면 바로 적용돼요.'
+        ? `발표에 어울리는 디자인을 고르세요. 템플릿을 누르면 ${shared ? '팀원에게 적용 승인을 요청해요' : '바로 적용돼요'}.`
         : '글꼴과 색상, 지침을 직접 입력해 발표 디자인을 정하세요.'}</p></div>
       {mode === 'custom' && saveButton}
     </header>

@@ -14,19 +14,12 @@ import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
 import { textStyle } from '../../../entities/presentation/textStyle.ts'
 import { SlideRenderer } from '../../../entities/presentation/SlideRenderer.tsx'
+import { colorOf } from '../../presence/viewers.ts'
 import styles from './SlideStage.module.css'
 
 // moved는 맞춤 전 포인터가 움직인 거리로, 클릭과 끌기를 가른다
 // 같은 슬라이드를 보는 다른 팀원의 커서. 좌표는 문서 좌표다
 export type StageCursor = { userId: string; name: string; x: number; y: number }
-
-// 팀원마다 고정된 색. 흰 글자가 읽히는 진한 색만 쓴다
-const cursorColors = ['#d9480f', '#2f6fdb', '#2b8a3e', '#ae3ec9', '#c2255c', '#0b7285']
-function colorOf(userId: string) {
-  let hash = 0
-  for (const char of userId) hash = (hash * 31 + char.charCodeAt(0)) | 0
-  return cursorColors[Math.abs(hash) % cursorColors.length]
-}
 
 type Drag = { id: string; startX: number; startY: number; dx: number; dy: number; moved: number; guides: Guide[] }
 
@@ -76,8 +69,9 @@ function TextEditor({
       }}
       onBlur={() => onDone(escaped.current)}
       onKeyDown={(event) => {
-        // 입력 중의 키는 요소 조작으로 넘기지 않는다
-        event.stopPropagation()
+        // 입력 중의 키는 요소 조작으로 넘기지 않는다. 저장 단축키만 편집 화면이 받게 둔다
+        const save = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code || `Key${event.key.toUpperCase()}`) === 'KeyS'
+        if (!save) event.stopPropagation()
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           escaped.current = true
           event.currentTarget.blur()

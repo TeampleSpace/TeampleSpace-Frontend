@@ -48,7 +48,7 @@ function mount(config = capabilities) {
 }
 const pdf = (name = '교내 일회용품 조사.pdf', text = '%PDF-1.4 테스트 본문') => new File([text], name, { type: 'application/pdf' })
 const calls = (match: string) => mock.calls.filter((call) => `${call.method} ${call.path}`.includes(match))
-const dialog = () => within(screen.getByRole('dialog', { name: /자료 추가|메모 수정/ }))
+const dialog = () => within(screen.getByRole('dialog', { name: '자료 추가' }))
 async function openAdd(tab?: string) {
   fireEvent.click(await screen.findByRole('button', { name: '자료 추가' }))
   if (tab) fireEvent.click(dialog().getByRole('tab', { name: tab }))

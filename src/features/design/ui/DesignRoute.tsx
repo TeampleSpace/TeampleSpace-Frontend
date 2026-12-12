@@ -50,5 +50,5 @@ function ProjectDesign({ projectId }: { projectId: string }) {
     <Link to="/">프로젝트 목록으로</Link>
   </>
   if (!project) return <StatusPanel kind="loading" title="프로젝트를 불러오고 있어요" />
-  return <DesignPage projectId={projectId} projectName={project.name} fromOutline={state?.fromOutline === true} onAccessError={deny} />
+  return <DesignPage projectId={projectId} projectName={project.name} shared={project.memberCount > 1} fromOutline={state?.fromOutline === true} onAccessError={deny} />
 }

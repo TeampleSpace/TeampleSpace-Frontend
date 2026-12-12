@@ -18,10 +18,6 @@ export const changeRequestSchema = z.object({
 export const changeRequestListSchema = z.object({ items: z.array(changeRequestSchema) })
 export type ChangeRequest = z.infer<typeof changeRequestSchema>
 
-export const changeRequestLabels: Record<ChangeRequestType, string> = {
-  outline_generation: 'AI 구성 만들기', presentation_generation: 'PPT 만들기', design_change: '디자인 변경',
-}
-
 const segment = encodeURIComponent
 // 요청을 만들면 승인 요청 표시가 바로 다시 읽는다
 export const createdEvent = 'teamplespace:request-created'

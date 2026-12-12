@@ -31,7 +31,7 @@ export function tabOf(pathname: string): Tab | undefined {
   return (tabs as readonly string[]).includes(segment) ? segment as Tab : undefined
 }
 
-// 팀원마다 같은 색을 쓴다. 메모 커서도 이 색을 쓴다
+// 팀원마다 같은 색을 쓴다. 접속자 표시와 메모 커서, 슬라이드 커서가 모두 이 색을 쓴다
 const palette = ['#d9480f', '#1971c2', '#2f9e44', '#9c36b5', '#e8590c', '#0c8599', '#c2255c', '#5f3dc4']
 export function colorOf(userId: string) {
   let hash = 0

@@ -162,7 +162,7 @@ test('분석 실패는 파일을 다시 올리지 않고 같은 키로 다시 �
   mock.faults.holdAnalysis = true
   mock.faults.dropNextResponse = '/reprocess'
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
-  expect(await screen.findByText(/서버에 연결할 수 없습니다/)).toBeTruthy()
+  expect(await screen.findByText(/서버에 연결할 수 없어요/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(await screen.findByText('분석 대기 중')).toBeTruthy()
   expect(screen.queryByText('PDF 본문을 추출하고 있어요.')).toBeNull()
@@ -243,7 +243,7 @@ test('이름 변경이 충돌하면 입력을 남기고 최신 정보를 확인�
   fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
   expect(mock.calls.some((call) => call.method === 'PATCH')).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: '저장' }))
-  expect(await screen.findByText(/다른 곳에서 내용이 변경되었습니다/)).toBeTruthy()
+  expect(await screen.findByText(/다른 곳에서 내용이 바뀌었어요/)).toBeTruthy()
   expect(input.value).toBe('3차 회의록')
   fireEvent.click(screen.getByRole('button', { name: '최신 정보 확인' }))
   await detailTitle('다른 팀원이 바꾼 이름')
@@ -386,7 +386,7 @@ test('주기적으로 메모를 읽다가 접근 권한을 잃으면 자료와 �
   expect(await screen.findByText('가려야 할 메모')).toBeTruthy()
   mock.faults.failNext = { match: `GET /v1/materials/${id}/comments`, code: 'ACCESS_DENIED' }
   await vi.advanceTimersByTimeAsync(5000)
-  expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없습니다')).toBeTruthy()
+  expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없어요')).toBeTruthy()
   expect(screen.queryByText('가려야 할 메모')).toBeNull()
   vi.useRealTimers()
 })
@@ -463,7 +463,7 @@ test('접근 권한이 사라지면 기존 내용을 가리고 안내한다', as
   await detailTitle('비공개 회의록')
   mock.removeMember(member)
   fireEvent(window, new Event('focus'))
-  expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없습니다')).toBeTruthy()
+  expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없어요')).toBeTruthy()
   expect(screen.queryByText('비공개 회의록')).toBeNull()
   expect(screen.queryByText('팀만 보는 내용')).toBeNull()
 })
@@ -530,8 +530,8 @@ test('추가 페이지의 처리 중 자료도 갱신하고 더 이상 불필요
   await vi.advanceTimersByTimeAsync(2100)
   await waitFor(() => expect(target.textContent).not.toContain('처리 중'))
   expect(screen.getAllByRole('link').filter((link) => link.textContent?.includes('새 메모'))).toHaveLength(31)
-  // 팀 메모의 새 댓글 확인은 따로 주기적으로 읽으니 자료 요청만 센다
-  const materialCalls = () => mock.calls.filter((call) => !call.path.includes('/comments'))
+  // 팀 메모의 새 댓글 확인과 메모 공동 편집 신호는 자기 시각에 따로 오가니 자료 요청만 센다
+  const materialCalls = () => mock.calls.filter((call) => !call.path.includes('/comments') && !call.path.includes('/memo-'))
   const requests = materialCalls().length
   await vi.advanceTimersByTimeAsync(4200)
   expect(materialCalls()).toHaveLength(requests)

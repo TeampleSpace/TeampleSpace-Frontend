@@ -3,7 +3,7 @@ import type { ApiClient } from '../../shared/api/client.ts'
 import { errorBodySchema } from '../../shared/api/contract.ts'
 import { api } from '../session/api.ts'
 import {
-  jobPageSchema, jobSchema, materialCreatedSchema, materialEnvelopeSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
+  jobPageSchema, jobSchema, materialCreatedSchema, materialEnvelopeSchema, materialDeletedSchema, materialListSchema,
   materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema, projectImageSchema, projectImageListSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
@@ -51,8 +51,6 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
       return (await client.request(`/projects/${segment(projectId)}/jobs?${params}`, jobPageSchema, { timeoutMs: 10000, signal })).items[0]
     },
     note: (id: string, signal?: AbortSignal) => client.request(`/materials/${segment(id)}/note`, materialNoteSchema, { timeoutMs: 10000, signal }),
-    saveNote: (id: string, expectedVersion: number, markdown: string) =>
-      client.request(`/materials/${segment(id)}/note`, materialNoteSavedSchema, { method: 'PUT', body: { expectedVersion, markdown }, timeoutMs: 15000 }),
     // 오래된 댓글부터 온다. cursor는 앞 페이지 마지막 댓글이다
     comments: (id: string, cursor?: string, signal?: AbortSignal) =>
       client.request(`/materials/${segment(id)}/comments${cursor ? `?${new URLSearchParams({ cursor })}` : ''}`, materialCommentListSchema, { timeoutMs: 10000, signal }),

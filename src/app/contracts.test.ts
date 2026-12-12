@@ -267,9 +267,6 @@ test('자료 모킹 서버의 응답이 계약 스키마를 통과한다', async
   await materials.update(fileId, file.version, { title: '조사 결과.pdf' })
   await materials.update(fileId, file.version, { title: '오래된 요청' }).catch(() => undefined)
   await materials.note(memoId)
-  await materials.saveNote(memoId, 0, '함께 확인할 내용')
-  await materials.saveNote(memoId, 0, '오래된 저장').catch(() => undefined)
-  await materials.note(memoId)
   const failed = (await materials.list(server.projectId, { kind: 'link' })).items[0]
   const retried = await materials.reprocess(failed.id, crypto.randomUUID())
   await materials.job(retried.job!.id)
@@ -279,7 +276,7 @@ test('자료 모킹 서버의 응답이 계약 스키마를 통과한다', async
   const schemaOf = ({ method, path, status }: (typeof bodies)[number]) => {
     if (status >= 400) return api('ErrorResponse')
     if (path.endsWith('/auth/bootstrap')) return api('AuthBootstrap')
-    if (path.endsWith('/note')) return method === 'GET' ? api('MaterialNote') : api('MaterialNoteSaveResponse')
+    if (path.endsWith('/note')) return api('MaterialNote')
     if (path.includes('/jobs/')) return api('Job')
     if (path.endsWith('/reprocess')) return stage2('MaterialCreated')
     if (path.endsWith('/materials')) return stage2('MaterialList')
@@ -294,6 +291,6 @@ test('자료 모킹 서버의 응답이 계약 스키마를 통과한다', async
     expect(listed, error.code).toMatchObject({ httpStatus: entry.status, retryable: error.retryable })
     seenCodes.push(error.code)
   }
-  expect(bodies.length).toBeGreaterThanOrEqual(12)
+  expect(bodies.length).toBeGreaterThanOrEqual(11)
   expect(seenCodes).toEqual(expect.arrayContaining(['VERSION_CONFLICT', 'MATERIAL_DELETED']))
 })
