@@ -548,3 +548,33 @@ test('열어 둔 자료가 외부에서 삭제되면 복귀 시 본문과 편집
   expect(screen.queryByLabelText('메모 남기기')).toBeNull()
   expect(screen.queryByRole('button', { name: '자료 관리' })).toBeNull()
 })
+
+test('조사로 만든 메모는 목록에서 확인 전만 배지로 띄우고 확인 완료는 글로 두며 상세 머리글에도 표시한다', async () => {
+  mock.seed('memo', '확인한 조사', { markdown: '조사 결과', createdFrom: 'research' })
+  mock.seed('memo', '확인 전 조사', { markdown: '조사 결과', createdFrom: 'research' })
+  mock.seed('memo', '직접 쓴 메모', { markdown: '메모' })
+  // 자료 모킹 서버에 확인 상태가 아직 없어 응답에 계약 초안의 값을 더한다
+  const mark = <T extends { title: string; createdFrom?: string }>(item: T) => ({ ...item, verification: item.createdFrom !== 'research' ? null
+    : item.title === '확인한 조사' ? { status: 'verified' as const, verifiedBy: { userId: 'member-2', name: '팀원 2' }, verifiedAt: '2026-11-20T05:20:00Z' }
+      : { status: 'unverified' as const, verifiedBy: null, verifiedAt: null } })
+  const { list, get } = materialsApi
+  vi.spyOn(materialsApi, 'list').mockImplementation(async (...args) => { const page = await list(...args); return { ...page, items: page.items.map(mark) } })
+  vi.spyOn(materialsApi, 'get').mockImplementation(async (...args) => mark(await get(...args)))
+  mount()
+  await detailTitle('직접 쓴 메모')
+  expect(within(await row('직접 쓴 메모')).queryByText(/확인/)).toBeNull()
+  expect(screen.queryByRole('heading', { name: '내용 확인' })).toBeNull()
+  expect(within(await row('확인 전 조사')).getByText('확인 전')).toBeTruthy()
+  const done = await row('확인한 조사')
+  expect(within(done).getByText('AI 조사 · 확인 완료')).toBeTruthy()
+  expect(within(done).queryByText('확인 전')).toBeNull()
+  fireEvent.click(await row('확인 전 조사'))
+  await detailTitle('확인 전 조사')
+  expect(screen.getAllByText('확인 전')).toHaveLength(2)
+  expect(screen.getByRole('heading', { name: '내용 확인' })).toBeTruthy()
+  fireEvent.click(done)
+  await detailTitle('확인한 조사')
+  expect(screen.getByText(/^팀원 2 님이 확인 · /)).toBeTruthy()
+  expect(screen.getByRole('button', { name: '확인 취소' })).toBeTruthy()
+  vi.restoreAllMocks()
+})

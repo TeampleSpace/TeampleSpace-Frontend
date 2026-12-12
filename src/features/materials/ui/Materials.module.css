@@ -31,7 +31,7 @@
 .detailHeader { display: flex; flex-direction: column; gap: var(--space-8); }
 .titleRow { display: flex; align-items: center; gap: var(--space-16); }
 .titleRow h2 { flex: 1; min-width: 0; font: var(--text-modal-title); letter-spacing: var(--tracking-heading); overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; gap: 4px var(--space-16); font: var(--text-meta); color: var(--color-secondary); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-16); font: var(--text-meta); color: var(--color-secondary); }
 .status { color: var(--color-primary); }
 .summary { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-16); border-radius: var(--radius-lg); background: var(--color-subtle); }
 .sectionTitle { font: var(--text-emphasis); }

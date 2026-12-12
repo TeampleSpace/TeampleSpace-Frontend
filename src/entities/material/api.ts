@@ -3,11 +3,11 @@ import type { ApiClient } from '../../shared/api/client.ts'
 import { errorBodySchema } from '../../shared/api/contract.ts'
 import { api } from '../session/api.ts'
 import {
-  jobSchema, materialCreatedSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
+  jobPageSchema, jobSchema, materialCreatedSchema, materialEnvelopeSchema, materialDeletedSchema, materialListSchema, materialNoteSavedSchema,
   materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
-import type { MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
+import type { Job, MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
 
 const segment = encodeURIComponent
 export type MaterialQuery = { q?: string; kind?: MaterialTab | ''; status?: MaterialSummary['status']; cursor?: string; limit?: number }
@@ -37,6 +37,18 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
       client.request(`/materials/${segment(id)}/summary-jobs`, jobSchema, {
         method: 'POST', body: { expectedRevisionId }, idempotencyKey: key, timeoutMs: 15000,
       }),
+    // 지금 개정에 팀원 확인 표시를 붙이거나 뗀다
+    verify: (id: string, expectedVersion: number, verified: boolean) =>
+      client.request(`/materials/${segment(id)}/verification`, materialEnvelopeSchema, { method: 'PUT', body: { expectedVersion, verified }, timeoutMs: 15000 }),
+    verifySources: (id: string, expectedRevisionId: string, key: string) =>
+      client.request(`/materials/${segment(id)}/verification-jobs`, jobSchema, {
+        method: 'POST', body: { expectedRevisionId }, idempotencyKey: key, timeoutMs: 15000,
+      }),
+    // 자료의 가장 최근 출처 대조 작업. 자료 응답에는 담기지 않는다
+    latestVerification: async (projectId: string, id: string, signal?: AbortSignal): Promise<Job | undefined> => {
+      const params = new URLSearchParams({ type: 'material_verification', targetType: 'material', targetId: id, limit: '1' })
+      return (await client.request(`/projects/${segment(projectId)}/jobs?${params}`, jobPageSchema, { timeoutMs: 10000, signal })).items[0]
+    },
     note: (id: string, signal?: AbortSignal) => client.request(`/materials/${segment(id)}/note`, materialNoteSchema, { timeoutMs: 10000, signal }),
     saveNote: (id: string, expectedVersion: number, markdown: string) =>
       client.request(`/materials/${segment(id)}/note`, materialNoteSavedSchema, { method: 'PUT', body: { expectedVersion, markdown }, timeoutMs: 15000 }),
