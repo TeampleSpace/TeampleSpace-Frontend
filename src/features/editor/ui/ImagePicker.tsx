@@ -37,7 +37,8 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
     .filter((rule) => rule.kind === 'image' && slideTypes.includes(rule.mimeType)) ?? []
   const [attempt, setAttempt] = useState(0)
   const [list, setList] = useState<List>()
-  const [listError, setListError] = useState<unknown>()
+  // first는 첫 쪽을 받지 못한 경우다. 다시 불러올 때 첫 쪽부터 받는다
+  const [listError, setListError] = useState<{ error: unknown; first: boolean }>()
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<ProjectImageItem>()
   const [uploading, setUploading] = useState(false)
@@ -45,16 +46,22 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
   const [inserting, setInserting] = useState(false)
   const [insertError, setInsertError] = useState<unknown>()
   const picker = useRef<HTMLInputElement>(null)
+  const grid = useRef<HTMLUListElement>(null)
   const abort = useRef(new AbortController())
   // 실패한 올리기는 단계별 진행을 남겨 다시 시도할 때 이어서 올린다
   const failed = useRef<{ file: File; progress: UploadProgress }>(undefined)
-  useEffect(() => () => abort.current.abort(), [])
+  // 효과를 다시 거치면 취소한 신호를 쓰지 않도록 새로 만든다
+  useEffect(() => {
+    const controller = new AbortController()
+    abort.current = controller
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     materialsApi.images(projectId, undefined, controller.signal).then(
       (page) => setList((current) => merge({ items: page.items, next: page.nextCursor }, current)),
-      (error) => { if (!controller.signal.aborted) setListError(error) })
+      (error) => { if (!controller.signal.aborted) setListError({ error, first: true }) })
     return () => controller.abort()
   }, [projectId, attempt])
 
@@ -69,17 +76,20 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
     setLoadingMore(true)
     setListError(undefined)
     try {
+      const shown = list.items.length
       const page = await materialsApi.images(projectId, list.next, abort.current.signal)
       setList((current) => merge({ items: page.items, next: page.nextCursor }, current))
+      // 마지막 쪽이면 더 보기 버튼이 사라지므로 받은 첫 이미지로 초점을 옮긴다
+      requestAnimationFrame(() => grid.current?.querySelectorAll('button')[shown]?.focus())
     } catch (error) {
-      if (!abort.current.signal.aborted) setListError(error)
+      if (!abort.current.signal.aborted) setListError({ error, first: false })
     } finally {
       setLoadingMore(false)
     }
   }
 
   function reload() {
-    if (list) return void more()
+    if (!listError?.first) return void more()
     setListError(undefined)
     setAttempt((value) => value + 1)
   }
@@ -147,7 +157,7 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
         </p>}
         {!list && !listError && <p role="status" className={styles.loading}>이미지를 불러오고 있어요</p>}
         {list && !empty && (
-          <ul className={styles.grid} aria-label="프로젝트 이미지">
+          <ul ref={grid} className={styles.grid} aria-label="프로젝트 이미지">
             {uploading && <li><div className={styles.pending} role="status">올리는 중</div></li>}
             {list.items.map((item) => (
               <li key={item.fileObjectId}>
@@ -159,7 +169,7 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
             ))}
           </ul>
         )}
-        {listError !== undefined && <RequestError error={listError} action={<Button variant="text" onClick={reload}>다시 불러오기</Button>} />}
+        {listError && <RequestError error={listError.error} action={<Button variant="text" onClick={reload}>다시 불러오기</Button>} />}
         {list?.next && !listError && <Button variant="text" loading={loadingMore} onClick={() => void more()}>더 보기</Button>}
         {insertError !== undefined && (insertProblem(insertError)
           ? <p role="alert" className={styles.problem}>{insertProblem(insertError)}</p>
