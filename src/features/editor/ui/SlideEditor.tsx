@@ -63,9 +63,9 @@ const shortcuts: [string, string][] = [
 // 붙여넣기에 쓰는 복사한 요소. 현재 탭에만 둔다
 let clipboard: Element | undefined
 
-// 입력창, 선택 상자, 모달 안에서는 단축키를 쓰지 않고 기본 입력을 따른다
 const unsavedText = '저장하지 못한 입력이 있어요'
 
+// 입력창, 선택 상자, 모달 안에서는 단축키를 쓰지 않고 기본 입력을 따른다
 function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"], dialog'))
 }
