@@ -115,6 +115,9 @@ test('슬라이드 목록과 주소의 슬라이드를 보여 주고 글을 고�
   expect(screen.getByRole('status').textContent).toBe('자동 저장됨')
 
   fireEvent.doubleClick(await body())
+  // 서버와 같은 상한으로 글은 2000자, 글자 크기는 400까지 넣는다
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '텍스트 편집' }).maxLength).toBe(2000)
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: /글자 크기/ }).max).toBe('400')
   fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '화면에서 고친 본문' } })
   expect(screen.getByText('수정됨')).toBeTruthy()
 

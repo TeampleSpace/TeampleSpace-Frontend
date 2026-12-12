@@ -3,7 +3,7 @@ import { elementSaveResultSchema } from '../../entities/presentation/schema.ts'
 import { exampleSnapshot } from '../../mocks/example.ts'
 import { createApiClient } from '../../shared/api/client.ts'
 import { createMockServer } from '../../mocks/server.ts'
-import { createEditorSession } from './session.ts'
+import { createEditorSession, elementLimit, tooManyElements } from './session.ts'
 import type { EditorSession } from './session.ts'
 
 // 저장, 재시도, 충돌, 이벤트 처리를 모킹 서버로 확인한다
@@ -54,6 +54,8 @@ function setup() {
     // 커서 위치 전송만 실패한다
     failPresence?: boolean
     postGate?: Promise<void>
+    // 요소 추가를 서버가 요소 수 상한으로 거절한다
+    limitPosts?: boolean
   } = {
     failNextPatch: false,
     failDeletes: 0,
@@ -98,6 +100,10 @@ function setup() {
         // 서버는 반영하고 응답만 잃는다
         control.dropPosts -= 1
         return inner(input, init).then(() => Promise.reject(new TypeError('응답 유실')))
+      }
+      if (method === 'POST' && path.endsWith('/elements') && control.limitPosts) {
+        return Promise.resolve(Response.json({ error: { code: 'VALIDATION_FAILED', message: '입력값을 확인해 주세요', retryable: false,
+          fieldErrors: [{ field: 'element', code: 'LIMIT_EXCEEDED', message: '요소가 많아요' }] }, requestId: 'limit' }, { status: 422 }))
       }
       if (method === 'POST' && path.endsWith('/elements') && control.postGate) {
         const gate = control.postGate
@@ -920,6 +926,27 @@ test('편집을 끝낸 단위로 되돌리고 다시 실행한다', async () => 
   expect(await a.redo()).toBe(true)
   await settle()
   expect(serverText()).toBe('가나')
+})
+
+test('요소가 200개인 슬라이드에는 요소를 더 보내지 않고 이유를 알린다', async () => {
+  const { open, calls, serverElement } = setup()
+  const a = open('user-a')
+  await tick()
+  const source = serverElement()
+  const count = exampleSnapshot.presentation!.slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt).length
+  for (let index = count; index < elementLimit; index += 1) await a.createElement(slideId, source)
+  const posts = () => calls.filter((call) => call.method === 'POST' && call.path.endsWith('/elements')).length
+  const sent = posts()
+  await expect(a.createElement(slideId, source)).rejects.toThrow(tooManyElements)
+  expect(posts()).toBe(sent)
+})
+
+test('서버가 요소 수 상한으로 거절하면 같은 이유로 알린다', async () => {
+  const { open, control, serverElement } = setup()
+  const a = open('user-a')
+  await tick()
+  control.limitPosts = true
+  await expect(a.createElement(slideId, serverElement())).rejects.toThrow(tooManyElements)
 })
 
 test('붙여넣은 요소를 되돌리면 지운다', async () => {
