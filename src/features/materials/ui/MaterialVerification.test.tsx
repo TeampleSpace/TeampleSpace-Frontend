@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiError } from '../../../shared/api/client.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import { authCapabilitiesSchema } from '../../../entities/session/model.ts'
@@ -17,7 +17,7 @@ const material: Material = { id: 'material', projectId: 'project', kind: 'memo',
   version: 3, createdBy: author, createdAt: date, updatedAt: date, pageCount: null, description: null,
   source: { url: null, fileName: null, mimeType: null, sizeBytes: null }, currentRevision: revision, job: null, canDelete: true,
   verification: { status: 'unverified', verifiedBy: null, verifiedAt: null } }
-const verified = { status: 'verified' as const, verifiedBy: { name: '김민지' }, verifiedAt: new Date().toISOString() }
+const verified = { status: 'verified' as const, verifiedBy: { userId: 'kim', name: '김민지' }, verifiedAt: new Date().toISOString() }
 const job: Job = { id: 'job', projectId: 'project', type: 'material_verification', targetType: 'material', targetId: 'material',
   status: 'queued', progress: 0, createdAt: date, updatedAt: date }
 const result: VerificationResult = { type: 'material_verification', revisionId: 'revision', claims: [
@@ -28,6 +28,8 @@ const result: VerificationResult = { type: 'material_verification', revisionId: 
 ] }
 const source = (markdown: string) => ({ markdown } as MaterialSource)
 
+// 기본은 아직 대조한 적 없는 자료다
+beforeEach(() => { vi.spyOn(materialsApi, 'latestVerification').mockResolvedValue(undefined) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 function mount(initial: Material, enabled = true) {
@@ -168,13 +170,57 @@ test('대조 취소 뒤 진행 표시를 내리고 포커스를 출처 대조 �
 test('보는 동안 본문이 바뀌면 확인 전으로 돌아간 것을 알리고 이전 결과를 오래됨으로 보여 준다', async () => {
   vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
   const done = { ...job, status: 'succeeded' as const, resultRef: { ...result, claims: result.claims.filter((claim) => claim.verdict === 'supported') } }
-  const { replace } = mount({ ...material, verification: verified, verificationJob: done })
-  expect(screen.getByText('모든 문장을 출처에서 확인했어요')).toBeTruthy()
+  vi.mocked(materialsApi.latestVerification).mockResolvedValue(done)
+  const { replace } = mount({ ...material, verification: verified })
+  expect(await screen.findByText('모든 문장을 출처에서 확인했어요')).toBeTruthy()
   expect(screen.queryByText('오래됨')).toBeNull()
-  replace({ ...material, version: 4, currentRevision: { ...revision, id: 'next' }, verificationJob: done })
+  replace({ ...material, version: 4, currentRevision: { ...revision, id: 'next' } })
   expect(await screen.findByText('본문이 바뀌어 확인 전으로 돌아갔어요')).toBeTruthy()
   expect(screen.getByText('오래됨')).toBeTruthy()
   expect(screen.getByText('대조한 뒤 본문이 바뀌었어요. 아래 결과는 이전 본문 기준이에요')).toBeTruthy()
   expect(screen.getByRole('button', { name: '다시 대조' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '확인 완료' })).toBeTruthy()
+})
+
+test('자료를 다시 읽을 때 다른 팀원이 만든 더 새 대조 작업만 받아 결과와 진행을 바꾼다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  const latest = vi.mocked(materialsApi.latestVerification)
+  const old = { ...job, status: 'succeeded' as const, resultRef: { ...result, claims: result.claims.slice(0, 1) } }
+  const newer = { ...job, id: 'newer', status: 'succeeded' as const, createdAt: '2026-11-21T00:00:00Z', resultRef: result }
+  latest.mockResolvedValue(old)
+  const { replace } = mount(material)
+  expect(await screen.findByText('모든 문장을 출처에서 확인했어요')).toBeTruthy()
+  expect(latest).toHaveBeenCalledWith('project', 'material', expect.anything())
+
+  latest.mockResolvedValue(newer)
+  replace({ ...material })
+  expect(await screen.findByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
+  // 늦게 온 이전 작업으로 되돌리지 않는다
+  latest.mockResolvedValue(old)
+  replace({ ...material })
+  await waitFor(() => expect(latest).toHaveBeenCalledTimes(3))
+  expect(screen.getByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
+
+  // 다른 팀원이 다시 대조하면 진행을 보여 주고 끝날 때까지 이전 결과를 남긴다
+  const running = { ...job, id: 'running', status: 'running' as const, createdAt: '2026-11-22T00:00:00Z' }
+  const poll = vi.spyOn(materialsApi, 'job').mockResolvedValue(running)
+  latest.mockResolvedValue(running)
+  replace({ ...material })
+  expect((await screen.findByRole('status')).textContent).toBe('출처와 내용을 대조하고 있어요')
+  await waitFor(() => expect(poll).toHaveBeenCalledWith('running', expect.anything()))
+  expect(screen.getByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
+})
+
+test('취소하기 전에 대조가 끝났으면 취소 응답의 결과를 보여 준다', async () => {
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  vi.spyOn(materialsApi, 'verifySources').mockResolvedValue(job)
+  vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...job, status: 'running' })
+  const cancel = vi.spyOn(materialsApi, 'cancelJob').mockResolvedValue({ ...job, status: 'succeeded', resultRef: result })
+  mount(material)
+  fireEvent.click(screen.getByRole('button', { name: '출처 대조' }))
+  fireEvent.click(await screen.findByRole('button', { name: '대조 취소' }))
+  expect(await screen.findByText('문장 4개 가운데 확인됨 2개, 확인 안 됨 1개, 출처를 열 수 없음 1개')).toBeTruthy()
+  expect(cancel).toHaveBeenCalledWith('job')
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
