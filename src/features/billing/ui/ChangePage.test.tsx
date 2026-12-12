@@ -78,7 +78,7 @@ test('상위 변경은 서버 견적을 보이고 한 번만 결제한 뒤 결�
   expect(pay.mock.calls[0][0]).toEqual({ kind: 'upgrade', planKey: 'pro', planVersion: quote.planVersion, expectedAmountMinor: 2580 })
 })
 
-test('차액 결제가 거절되면 플랜이 그대로라고 알리고 끊긴 요청은 같은 키로 다시 보낸다', async () => {
+test('끊긴 차액 결제는 결과를 모른다고 알리고 같은 키로 다시 보내며 거절되면 플랜이 그대로라고 알린다', async () => {
   mount(basic, '/account/subscription/change?plan=pro')
   vi.spyOn(billingApi, 'upgradeQuote').mockResolvedValue(quote)
   const pay = vi.spyOn(billingApi, 'upgrade')
@@ -87,7 +87,7 @@ test('차액 결제가 거절되면 플랜이 그대로라고 알리고 끊긴 �
     .mockResolvedValueOnce(failed)
   const summary = within(await screen.findByRole('region', { name: '변경 요약' }))
   fireEvent.click(await summary.findByRole('button', { name: '차액 결제하고 변경' }))
-  expect(await summary.findByText('차액 결제를 시작하지 못했어요. 일반 플랜은 그대로예요')).toBeTruthy()
+  expect(await summary.findByText('차액 결제 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요')).toBeTruthy()
   fireEvent.click(summary.getByRole('button', { name: '다시 시도' }))
   expect(await summary.findByText('차액 결제가 되지 않아 플랜을 바꾸지 못했어요. 일반 플랜은 그대로예요')).toBeTruthy()
   expect(pay.mock.calls[1][1]).toBe(pay.mock.calls[0][1])
