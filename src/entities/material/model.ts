@@ -49,8 +49,11 @@ export type Verification = z.infer<typeof verificationSchema>
 // 출처 대조 작업의 결과. AI 판정은 참고용이고 확인 표시를 바꾸지 않는다
 export const verificationResultSchema = z.object({
   type: z.literal('material_verification'), revisionId: z.string(),
+  // 인용 문장 전체 수. 앞의 일부만 대조하면 claims보다 크다. 이 값이 없던 때의 결과는 claims 수로 본다
+  totalClaims: z.number().int().nonnegative().optional(),
   claims: z.array(z.object({
-    text: z.string(), sourceUrl: z.string(), verdict: z.enum(['supported', 'unsupported', 'unreachable']), note: z.string().nullable().optional(),
+    text: z.string(), sourceUrl: z.string(), verdict: z.enum(['supported', 'unsupported', 'unreachable', 'inconclusive']),
+    note: z.string().nullable().optional(),
   })),
 })
 export type VerificationResult = z.infer<typeof verificationResultSchema>
