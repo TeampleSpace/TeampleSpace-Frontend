@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import capabilitiesExample from '../../../../contracts/examples/capabilities.json'
 import { materialsApi } from '../../../entities/material/api.ts'
@@ -13,15 +14,21 @@ const item = (id: string, fileName: string | null) => ({
   fileObjectId: id, url: `/v1/projects/p1/images/${id}`, fileName, mimeType: 'image/png', sizeBytes: 1000, createdAt: '2026-12-12T09:00:00Z', materialId: null,
 })
 
+// 앱처럼 StrictMode로 그려 효과를 두 번 거쳐도 요청이 취소되지 않는지 함께 본다
 function show(onPick = vi.fn(() => Promise.resolve()), onClose = vi.fn()) {
   const capabilities = { ...capabilitiesExample, uploadTypes: imageRules } as AuthCapabilities
-  render(<SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
+  render(<StrictMode><SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
     <ImagePicker projectId="p1" replace={false} onClose={onClose} onPick={onPick} />
-  </SessionContext>)
+  </SessionContext></StrictMode>)
   return { onPick, onClose }
 }
 const pick = (file: File) => fireEvent.change(screen.getByLabelText('이미지 파일'), { target: { files: [file] } })
 const file = (name: string, type: string, size = 10) => new File([new Uint8Array(size)], name, { type })
+function stubUpload() {
+  vi.spyOn(materialsApi, 'prepareUpload').mockResolvedValue({ uploadId: 'u1', uploadUrl: 'https://storage.test/u1', uploadMethod: 'PUT', uploadHeaders: {}, expiresAt: '2999-01-01T00:00:00Z' })
+  vi.spyOn(materialsApi, 'sendFile').mockResolvedValue()
+  return vi.spyOn(materialsApi, 'createImage')
+}
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
@@ -35,9 +42,7 @@ afterEach(() => {
 
 test('이미지가 없으면 안내하고 형식과 크기를 확인한 뒤 올린 이미지를 골라 넣는다', async () => {
   vi.spyOn(materialsApi, 'images').mockResolvedValue({ items: [], nextCursor: null })
-  vi.spyOn(materialsApi, 'prepareUpload').mockResolvedValue({ uploadId: 'u1', uploadUrl: 'https://storage.test/u1', uploadMethod: 'PUT', uploadHeaders: {}, expiresAt: '2999-01-01T00:00:00Z' })
-  vi.spyOn(materialsApi, 'sendFile').mockResolvedValue()
-  const register = vi.spyOn(materialsApi, 'createImage').mockRejectedValueOnce(new TypeError('끊김')).mockResolvedValue({ fileObjectId: 'f9', url: '/v1/projects/p1/images/f9' })
+  const register = stubUpload().mockRejectedValueOnce(new TypeError('끊김')).mockResolvedValue({ fileObjectId: 'f9', url: '/v1/projects/p1/images/f9' })
   const { onPick } = show()
   expect(await screen.findByText('아직 프로젝트에 이미지가 없어요')).toBeTruthy()
 
@@ -56,19 +61,41 @@ test('이미지가 없으면 안내하고 형식과 크기를 확인한 뒤 올�
   await waitFor(() => expect(onPick).toHaveBeenCalledWith({ fileObjectId: 'f9', url: '/v1/projects/p1/images/f9', alt: '발표 표지' }))
 })
 
-test('목록을 이어 받고 받지 못하면 다시 불러온다', async () => {
-  vi.spyOn(materialsApi, 'images')
-    .mockResolvedValueOnce({ items: [item('f2', '팀 사진.jpg')], nextCursor: 'f2' })
-    .mockRejectedValueOnce(new TypeError('끊김'))
-    .mockResolvedValueOnce({ items: [item('f1', null)], nextCursor: null })
+test('목록을 이어 받고 받지 못하면 다시 불러오며 받은 첫 이미지로 초점을 옮긴다', async () => {
+  let failMore = true
+  const images = vi.spyOn(materialsApi, 'images').mockImplementation(async (_projectId, cursor) => {
+    if (!cursor) return { items: [item('f2', '팀 사진.jpg')], nextCursor: 'f2' }
+    if (failMore) { failMore = false; throw new TypeError('끊김') }
+    return { items: [item('f1', null)], nextCursor: null }
+  })
   show()
   expect(await screen.findByRole('button', { name: '팀 사진.jpg' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '더 보기' }))
   fireEvent.click(await screen.findByRole('button', { name: '다시 불러오기' }))
-  expect(await screen.findByRole('button', { name: '이름 없는 이미지' })).toBeTruthy()
+  const last = await screen.findByRole('button', { name: '이름 없는 이미지' })
   expect(screen.getAllByRole('listitem')).toHaveLength(2)
   expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull()
-  expect(vi.mocked(materialsApi.images).mock.calls.map((call) => call[1])).toEqual([undefined, 'f2', 'f2'])
+  // 더 보기 버튼이 사라져도 초점이 본문으로 빠지지 않는다
+  await waitFor(() => expect(document.activeElement).toBe(last))
+  expect(images.mock.calls.map((call) => call[1]).filter(Boolean)).toEqual(['f2', 'f2'])
+})
+
+test('처음 목록을 받지 못한 채 이미지를 올려도 다시 불러오면 목록을 받는다', async () => {
+  let available = false
+  vi.spyOn(materialsApi, 'images').mockImplementation(async () => {
+    if (!available) throw new TypeError('끊김')
+    return { items: [item('f2', '팀 사진.jpg')], nextCursor: null }
+  })
+  stubUpload().mockResolvedValue({ fileObjectId: 'f9', url: '/v1/projects/p1/images/f9' })
+  show()
+  expect(await screen.findByRole('button', { name: '다시 불러오기' })).toBeTruthy()
+  pick(file('발표 표지.png', 'image/png'))
+  expect(await screen.findByRole('button', { name: '발표 표지.png', pressed: true })).toBeTruthy()
+  available = true
+  fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }))
+  expect(await screen.findByRole('button', { name: '팀 사진.jpg' })).toBeTruthy()
+  expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['발표 표지.png', '팀 사진.jpg'])
+  expect(screen.getByRole('button', { name: '발표 표지.png', pressed: true })).toBeTruthy()
 })
 
 test('넣지 못하면 창을 닫지 않고 이유를 알린다', async () => {
