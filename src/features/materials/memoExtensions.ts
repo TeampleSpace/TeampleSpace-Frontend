@@ -1,6 +1,7 @@
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from '@tiptap/markdown'
 import { Placeholder } from '@tiptap/extensions'
+import { TableKit } from '@tiptap/extension-table'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type * as Y from 'yjs'
@@ -23,6 +24,8 @@ function caret(user: Record<string, string>) {
 // 메모 편집기의 확장. 공유 문서가 있으면 내용과 되돌리기를 공유 문서가 맡고, 커서 상태가 있으면 팀원 커서를 그린다
 export function memoExtensions(doc?: Y.Doc, cursors?: { awareness: Awareness; user: CaretUser }) {
   return [StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: true }, ...(doc ? { undoRedo: false } : {}) }), Markdown,
+    // 표는 마크다운 GFM 표로 저장한다. 칸 너비 조절은 마크다운에 남지 않아 끈다
+    TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder: '쓰는 대로 서식이 바로 적용돼요. 샵과 공백을 입력하면 제목이 돼요', emptyNodeClass: 'isEmpty' }),
     ...(doc ? [Collaboration.configure({ document: doc })] : []),
     ...(doc && cursors ? [CollaborationCaret.configure({

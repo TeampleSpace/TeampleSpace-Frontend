@@ -10,8 +10,9 @@ import { limits } from '../../../entities/material/model.ts'
 import styles from './Materials.module.css'
 import memo from './Memo.module.css'
 
-// group이 바뀌는 자리에 구분선을 둔다
-type Tool = { label: string; group: number; active: (editor: Editor) => boolean; run: (editor: Editor) => void }
+// group이 바뀌는 자리에 구분선을 둔다. table이면 커서가 표 안에 있을 때만 보인다
+type Tool = { label: string; group: number; active: (editor: Editor) => boolean; run: (editor: Editor) => void; table?: boolean }
+const off = () => false
 const tools: Tool[] = [
   { label: '제목', group: 0, active: (e) => e.isActive('heading', { level: 2 }), run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
   { label: '굵게', group: 1, active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
@@ -25,6 +26,13 @@ const tools: Tool[] = [
   } },
   { label: '인용', group: 3, active: (e) => e.isActive('blockquote'), run: (e) => e.chain().focus().toggleBlockquote().run() },
   { label: '코드', group: 3, active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
+  // 표 안에는 표를 넣지 않는다. 마크다운 표는 겹쳐 쓸 수 없다
+  { label: '표', group: 4, active: off, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { label: '행 추가', group: 5, table: true, active: off, run: (e) => e.chain().focus().addRowAfter().run() },
+  { label: '열 추가', group: 5, table: true, active: off, run: (e) => e.chain().focus().addColumnAfter().run() },
+  { label: '행 삭제', group: 5, table: true, active: off, run: (e) => e.chain().focus().deleteRow().run() },
+  { label: '열 삭제', group: 5, table: true, active: off, run: (e) => e.chain().focus().deleteColumn().run() },
+  { label: '표 삭제', group: 5, table: true, active: off, run: (e) => e.chain().focus().deleteTable().run() },
 ]
 
 // 쓰는 자리에서 서식이 바로 보이는 마크다운 편집기. 바깥에는 마크다운 문자열만 주고받는다
@@ -63,14 +71,17 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
 
   useEffect(() => { editor?.setEditable(!disabled) }, [editor, disabled])
 
-  const active = useEditorState({ editor, selector: ({ editor }) => editor ? tools.map((tool) => tool.active(editor)) : [] })
+  const state = useEditorState({ editor, selector: ({ editor }) => ({
+    active: editor ? tools.map((tool) => tool.active(editor)) : [], inTable: !!editor?.isActive('table'),
+  }) })
+  const shown = tools.filter((tool) => !tool.table || state?.inTable)
 
   return <div className={page ? undefined : styles.editor} data-disabled={disabled || undefined}>
     <div className={page ? memo.tools : styles.editorTools} role="toolbar" aria-label="마크다운 서식">
-      {tools.map((tool, index) => <Fragment key={tool.label}>
-        {page && index > 0 && tools[index - 1].group !== tool.group && <span className={memo.divider} aria-hidden="true" />}
-        <Button variant="text" disabled={disabled || !editor}
-          aria-pressed={active?.[index] ?? false} onMouseDown={(event) => event.preventDefault()}
+      {shown.map((tool, index) => <Fragment key={tool.label}>
+        {page && index > 0 && shown[index - 1].group !== tool.group && <span className={memo.divider} aria-hidden="true" />}
+        <Button variant="text" disabled={disabled || !editor || (tool.label === '표' && state?.inTable)}
+          aria-pressed={tool.active === off ? undefined : state?.active[tools.indexOf(tool)] ?? false} onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor && tool.run(editor)}>{tool.label}</Button>
       </Fragment>)}
     </div>
