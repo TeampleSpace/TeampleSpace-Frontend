@@ -20,6 +20,9 @@ import type { ApiClient } from '../../shared/api/client.ts'
 import { eventEnvelopeSchema } from '../../shared/api/contract.ts'
 import { emptySchema } from '../../entities/session/model.ts'
 import { StreamRejectedError, openEventStream } from './sse.ts'
+
+export const elementLimit = 200
+export const tooManyElements = '슬라이드에 요소가 너무 많아요. 요소를 지운 뒤 다시 시도해 주세요'
 import type { SseMessage } from './sse.ts'
 
 // 편집 세션. 서버 확인본과 아직 보내지 못한 로컬 입력을 따로 들고
@@ -518,6 +521,7 @@ export function createEditorSession(options: {
   }
 
   // source가 함수면 차례가 왔을 때의 슬라이드를 보고 놓을 자리를 정한다. 연달아 추가해도 겹치지 않는다
+  // 요소 수는 서버와 같이 슬라이드마다 200개까지다. 넘으면 보내지 않고, 서버가 거절해도 같은 이유로 알린다
   function createElement(slideId: string, source: InsertElement | ((slide: Slide) => InsertElement)): Promise<Element> {
     return serial(async () => {
       recordAll()
@@ -525,7 +529,10 @@ export function createEditorSession(options: {
       const slide = doc?.slides.find((candidate) => candidate.id === slideId)
       if (!slide) throw new Error('슬라이드를 찾을 수 없어요')
       const shown = { ...slide, elements: slide.elements.map((element) => viewOf(element.id)) }
-      const created = await add(slideId, typeof source === 'function' ? source(shown) : source)
+      if (shown.elements.filter((element) => !element.deletedAt).length >= elementLimit) throw new Error(tooManyElements)
+      const created = await add(slideId, typeof source === 'function' ? source(shown) : source).catch((reason: unknown) => {
+        throw reason instanceof ApiError && reason.fieldErrors.some((item) => item.code === 'LIMIT_EXCEEDED') ? new Error(tooManyElements) : reason
+      })
       push({ kind: 'create', element: created }, at)
       return created
     })
