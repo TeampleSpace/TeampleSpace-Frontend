@@ -128,6 +128,8 @@ export function createMaterialsMock(options: {
     return {
       id: item.id, projectId, kind: item.kind, createdFrom: item.createdFrom ?? ('direct' as const), title: item.title, status: item.status, version: item.version,
       pageCount: item.revisions.at(-1)?.pageCount ?? null, createdBy: person(item.createdBy),
+      // 조사로 만든 메모만 확인 표시가 있다
+      verification: item.createdFrom === 'research' ? { status: 'unverified' as const, verifiedBy: null, verifiedAt: null } : null,
       createdAt: item.createdAt, updatedAt: item.updatedAt,
     }
   }

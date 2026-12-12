@@ -45,7 +45,7 @@ import {
 
 const ajv = new Ajv2020({ schemas: [
   documentSchema, apiSchema, stageSchema, materialStageSchema, outlineStageSchema, designStageSchema, generationStageSchema, billingStageSchema,
-] })
+], formats: { 'date-time': (value: string) => !Number.isNaN(Date.parse(value)) } })
 const examples = import.meta.glob<unknown>('../../contracts/examples/**/*.json', {
   eager: true,
   import: 'default',
