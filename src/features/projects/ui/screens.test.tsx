@@ -46,12 +46,28 @@ test.each([
   fireEvent.change(screen.getByLabelText('프로젝트 이름'), { target: { value: '팀 과제' } })
   fireEvent.click(screen.getByRole('button', { name: '프로젝트 만들기' }))
   await screen.findByRole('button', { name: '같은 요청 다시 확인' })
-  expect((screen.getByLabelText('프로젝트 이름') as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByLabelText('프로젝트 이름') as HTMLInputElement).readOnly).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: '같은 요청 다시 확인' }))
   await screen.findByText('프로젝트 이동 완료')
   expect(projectsApi.create).toHaveBeenCalledTimes(2)
   expect(vi.mocked(projectsApi.create).mock.calls[1]).toEqual(vi.mocked(projectsApi.create).mock.calls[0])
   expect(close).toHaveBeenCalledTimes(1)
+})
+
+test('이름 칸에서 Enter로 보내면 기다리는 동안 칸을 끄지 않고 읽기 전용으로 두어 포커스를 지킨다', async () => {
+  let fail: (reason: unknown) => void = () => undefined
+  vi.mocked(projectsApi.create).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+  mount(<CreateProject open onClose={() => {}} />)
+  const field = screen.getByLabelText('프로젝트 이름') as HTMLInputElement
+  fireEvent.change(field, { target: { value: '팀 과제' } })
+  field.focus()
+  fireEvent.submit(field.form!)
+  await waitFor(() => expect(field.readOnly).toBe(true))
+  expect(field.disabled).toBe(false)
+  expect(document.activeElement).toBe(field)
+  fail(new ApiError(403, { error: { code: 'USAGE_LIMIT_EXCEEDED', message: '한도를 넘었어요', retryable: false }, requestId: 'request-1' }))
+  await waitFor(() => expect(field.readOnly).toBe(false))
+  expect(document.activeElement).toBe(field)
 })
 
 test('초대를 연 것만으로 참여하지 않고 사용자 확인 뒤 참여한다', async () => {
