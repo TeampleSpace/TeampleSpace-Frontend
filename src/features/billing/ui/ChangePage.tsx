@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { billingApi, unsettled } from '../../../entities/billing/api.ts'
-import { formatDate, formatDay, formatWon, planName } from '../../../entities/billing/model.ts'
+import { changeBlocked, formatDate, formatDay, formatWon, planName } from '../../../entities/billing/model.ts'
 import type { Subscription, UpgradeQuote } from '../../../entities/billing/model.ts'
 import { useSession } from '../../../entities/session/sessionContext.ts'
 import { ApiError } from '../../../shared/api/client.ts'
@@ -77,6 +77,14 @@ function Change() {
     alive.current = true
     return () => { alive.current = false }
   }, [])
+  // 금액을 다시 읽느라 결제 버튼이 잠시 사라지면 다시 그려진 버튼으로 포커스를 돌려놓는다
+  const focusPurchase = useRef(false)
+  useEffect(() => {
+    const button = focusPurchase.current && document.getElementById('change-purchase')
+    if (!button) return
+    focusPurchase.current = false
+    button.focus()
+  })
 
   const header = <header className={base.header}>
     <h1>플랜 변경</h1>
@@ -93,10 +101,9 @@ function Change() {
   if (mine.status === 'free') return <Navigate to={plansPath} replace />
   const current = mine
   const currentName = planTitle(current.planKey)
-  const blocked = current.cancelAtPeriodEnd ? `${formatDay(current.currentPeriod.end)}에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요`
-    : current.status === 'past_due' ? '결제가 되지 않아 다시 시도하고 있어요. 결제 수단을 바꾼 뒤 플랜을 변경할 수 있어요'
-      : current.refund?.status === 'processing' ? '환불을 처리하고 있어 플랜을 바꿀 수 없어요' : undefined
+  const blocked = changeBlocked(current)
   const ends = formatDay(current.currentPeriod.end)
+  const pending = current.pendingPlan
 
   async function run(work: () => Promise<string | undefined>) {
     if (lock.current) return
@@ -112,7 +119,7 @@ function Change() {
       // 서버가 판단해 거절했으면 다음에는 새 요청으로 보내고 바뀐 값을 다시 읽는다
       if (error instanceof ApiError && !unsettled(error)) {
         key.current = undefined
-        if (error.code === 'VERSION_CONFLICT') { plans.retry(); quote.retry() }
+        if (error.code === 'VERSION_CONFLICT') { plans.retry(); quote.retry(); focusPurchase.current = true }
       }
       if (alive.current) setProblem({ kind: 'error', error })
     } finally {
@@ -152,7 +159,8 @@ function Change() {
   const problemLine = problem && <div role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>
     <p>{problemText(problem, upgrade, currentName)}</p>
     {retryable(problem) && <Button variant="text" disabled={busy}
-      onClick={() => void (upgrade ? quote.data && payDifference(quote.data) : target && schedule(target.planKey))}>{problem.kind === 'unknown' ? '다시 확인' : '다시 시도'}</Button>}
+      // 이 안내는 다시 보내는 동안 사라지니 같은 일을 하는 결제 버튼으로 포커스를 먼저 옮긴다
+      onClick={() => { document.getElementById('change-purchase')?.focus(); void (upgrade ? quote.data && payDifference(quote.data) : target && schedule(target.planKey)) }}>{problem.kind === 'unknown' ? '다시 확인' : '다시 시도'}</Button>}
   </div>
 
   return <div className={base.page}>
@@ -165,7 +173,7 @@ function Change() {
     </section> : <div className={base.columns}>
       <section className={base.plan} aria-labelledby="change-choice">
         <h2 id="change-choice">바꿀 플랜</h2>
-        <p className={base.note}>지금은 {currentName}이에요</p>
+        <p className={base.note}>지금은 {currentName}이에요{pending && `. ${formatDay(pending.effectiveAt)}부터 ${planTitle(pending.planKey)}으로 바뀌도록 예약했어요`}</p>
         <fieldset className={base.choices} disabled={busy} aria-labelledby="change-choice">
           {plans.data.plans.filter((plan) => plan.planKey !== current.planKey).map((plan) => <label key={plan.planKey}>
             <input type="radio" name="plan" checked={target?.planKey === plan.planKey}
@@ -199,14 +207,16 @@ function Change() {
                   })}
                   <li>다음 결제일은 {formatDate(current.nextChargeAt ?? current.currentPeriod.end)} 그대로예요</li>
                 </ul>
-                <Button className={base.purchase} loading={busy} onClick={() => void payDifference(quote.data!)}>{busy ? '결제하고 있어요' : '차액 결제하고 변경'}</Button>
+                <Button className={base.purchase} id="change-purchase" loading={busy} onClick={() => void payDifference(quote.data!)}>{busy ? '결제하고 있어요' : '차액 결제하고 변경'}</Button>
               </>
             : <>
               {over && <p className={plansStyles.notice}>지금 프로젝트 {owned.used}개를 소유하고 있어요. {planTitle(target.planKey)}은 {ownedLimit}개까지라 바뀐 뒤에는 새 프로젝트를 만들 수 없어요. 기존 프로젝트는 그대로 쓸 수 있어요</p>}
               {problemLine}
-              <p>오늘 결제되는 금액은 없어요</p>
-              <p className={base.note}>{ends}까지는 {currentName}을 그대로 쓰고 그날부터 {planTitle(target.planKey)}으로 바뀌어요</p>
-              <Button className={base.purchase} loading={busy} onClick={() => void schedule(target.planKey)}>변경 예약</Button>
+              {pending?.planKey === target.planKey ? <p className={plansStyles.notice}>{formatDay(pending.effectiveAt)}부터 {planTitle(target.planKey)}으로 바뀌도록 이미 예약했어요. 예약 취소는 구독 관리에서 할 수 있어요</p> : <>
+                <p>오늘 결제되는 금액은 없어요</p>
+                <p className={base.note}>{ends}까지는 {currentName}을 그대로 쓰고 그날부터 {planTitle(target.planKey)}으로 바뀌어요</p>
+                <Button className={base.purchase} id="change-purchase" loading={busy} onClick={() => void schedule(target.planKey)}>변경 예약</Button>
+              </>}
             </>}
       </section>
     </div>}

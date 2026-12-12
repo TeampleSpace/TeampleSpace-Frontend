@@ -97,6 +97,14 @@ function Manage() {
   // 끊긴 요청은 같은 키로 다시 보내 서버가 한 번만 처리하게 한다
   const keys = useRef<Partial<Record<Action, string>>>({})
   const card = useRef<HTMLElement>(null)
+  // 창을 닫으면 창이 연 버튼으로 포커스를 돌려놓는데 그 버튼이 사라졌을 수 있다. 창이 닫힌 뒤에 구독 카드로 옮긴다
+  // 다른 화면에서 결과를 들고 돌아왔을 때도 구독 카드에서 시작한다
+  const focusCard = useRef(Boolean(said))
+  useEffect(() => {
+    if (!focusCard.current || modal || !card.current) return
+    focusCard.current = false
+    card.current.focus()
+  })
   // 서버가 구독 상태 때문에 거절하면 바뀐 상태를 다시 읽는다
   const cardChange = useCardChange(() => void billingApi.subscription().then(setLatest, () => undefined))
 
@@ -143,7 +151,7 @@ function Manage() {
       setLatest(subscription)
       setModal(undefined)
       setSaid(doneText(action, subscription))
-      card.current?.focus()
+      focusCard.current = true
     } catch (error) {
       // 서버가 거절했으면 다음에는 새 요청으로 보낸다. 결과를 모르면 키를 남겨 다시 시도가 한 번만 처리되게 한다
       if (!unsettled(error)) delete keys.current[action]
@@ -203,7 +211,7 @@ function Manage() {
       }
         : pastDue ? {
           title: '이번 달 결제에 실패했어요',
-          action: <Button loading={cardChange.opening} onClick={() => void cardChange.start()}>결제 수단 변경</Button>,
+          // 결제 수단 변경은 구독 카드의 결제 수단 줄에 하나만 둔다
           text: current.retry
             ? `${formatDay(current.retry.nextAttemptAt)}에 다시 시도해요. ${current.retry.maxAttempts}번 중 ${current.retry.attempt}번째 시도예요. 끝까지 결제되지 않으면 무료 플랜으로 바뀌고 그때까지는 ${name}을 그대로 쓸 수 있어요`
             : '결제가 되지 않아 다시 시도하고 있어요',

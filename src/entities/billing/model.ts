@@ -95,5 +95,13 @@ export const formatAmount = (metric: Metric, value: number) => metric.unit === '
 const day = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
 const date = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' })
 export const formatDay = (value: string) => day.format(new Date(value))
+
+// 플랜을 바꾸지 못하는 이유. 해지 예정, 결제 재시도, 환불 처리 중에는 바꾸지 않는다
+export function changeBlocked(subscription?: Subscription | null) {
+  if (subscription?.cancelAtPeriodEnd) return `${formatDay(subscription.currentPeriod.end)}에 구독이 끝날 예정이에요. 플랜을 바꾸려면 먼저 해지를 취소해 주세요`
+  if (subscription?.status === 'past_due') return '결제가 되지 않아 다시 시도하고 있어요. 결제 수단을 바꾼 뒤 플랜을 변경할 수 있어요'
+  if (subscription?.refund?.status === 'processing') return '환불을 처리하고 있어 플랜을 바꿀 수 없어요'
+  return undefined
+}
 export const formatDate = (value: string) => date.format(new Date(value))
 export const formatLastDay = (end: string) => day.format(new Date(new Date(end).getTime() - 1))
