@@ -24,6 +24,7 @@ const secondaryLink = `${buttons.button} ${buttons.secondary}`
 // 닫은 무료 전환 알림. 끝난 시각을 적어 두고 같은 알림은 다시 보이지 않는다
 const seenKey = 'teamplespace.billing.endedSeen'
 const pollMs = 2000
+const giveUpMs = 30000
 const sayMs = 5000
 
 // 무료 플랜은 이름 뒤에 플랜을 붙여 부른다
@@ -94,12 +95,19 @@ function Manage() {
   const card = useRef<HTMLElement>(null)
 
   const refreshing = mine?.refund?.status === 'processing'
-  // 환불을 처리하는 동안 2초마다 다시 읽어 끝나면 무료 플랜으로 바꿔 그린다
+  // 환불을 처리하는 동안 2초마다 다시 읽어 끝나면 무료 플랜으로 바꿔 그린다. 30초가 지나면 멈추고 다시 확인을 둔다
+  const pollFrom = useRef<number | undefined>(undefined)
+  const [stalled, setStalled] = useState(false)
   useEffect(() => {
-    if (!refreshing) return
-    const timer = setTimeout(() => billingApi.subscription().then(setLatest, () => setPoll((value) => value + 1)), pollMs)
+    if (!refreshing) pollFrom.current = undefined
+    if (!refreshing || stalled) return
+    const from = pollFrom.current ??= Date.now()
+    const timer = setTimeout(() => {
+      if (Date.now() - from >= giveUpMs) return setStalled(true)
+      billingApi.subscription().then(setLatest, () => undefined).finally(() => setPoll((value) => value + 1))
+    }, pollMs)
     return () => clearTimeout(timer)
-  }, [refreshing, mine, poll])
+  }, [refreshing, stalled, poll])
   useEffect(() => {
     if (!said) return
     const timer = setTimeout(() => setSaid(undefined), sayMs)
@@ -124,7 +132,8 @@ function Manage() {
     const key = keys.current[action] ??= crypto.randomUUID()
     try {
       const { subscription } = await billingApi[action](key)
-      delete keys.current[action]
+      // 구독이 바뀌었으니 끊긴 다른 요청의 키도 버린다. 옛 키로 저장된 응답이 새 요청을 대신하지 않게 한다
+      keys.current = {}
       setLatest(subscription)
       setModal(undefined)
       setSaid(doneText(action, subscription))
@@ -176,7 +185,10 @@ function Manage() {
 
   // 머리말 아래 알림은 한 번에 하나만 보인다
   const notice: { title: string; text?: string; action?: ReactNode } | undefined = refreshing
-    ? { title: '환불을 처리하고 있어요', text: '끝나면 무료 플랜으로 바뀌어요. 처리하는 동안에는 무료 플랜의 한도로 쓸 수 있어요' }
+    ? stalled ? {
+      title: '환불을 처리하고 있어요', text: '아직 처리 결과를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요',
+      action: <Button variant="secondary" onClick={() => { pollFrom.current = undefined; setStalled(false) }}>다시 확인</Button>,
+    } : { title: '환불을 처리하고 있어요', text: '끝나면 무료 플랜으로 바뀌어요. 처리하는 동안에는 무료 플랜의 한도로 쓸 수 있어요' }
     : current.refund?.status === 'failed' ? { title: '환불을 처리하지 못했어요', text: `${name}은 그대로예요. 환불은 다시 요청할 수 없어 문의로 처리해요` }
       : ending ? {
         title: `${formatDate(current.currentPeriod.end)}에 구독이 끝나요`,
