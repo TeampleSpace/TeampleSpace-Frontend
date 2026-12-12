@@ -63,9 +63,9 @@ Vercel에서의 경로 처리는 `vercel.json`이 정한다.
 - 그 밖의 경로는 `index.html`로 보내 화면 경로로 바로 들어오거나 새로고침해도 열린다
 - `/v1` 요청을 넘길 때 `x-origin-secret` 요청 헤더에 Vercel 환경 변수 `ORIGIN_SECRET` 값을 붙인다. 백엔드는 이 값으로 Vercel을 거쳐 온 요청인지 확인하고 방문자 주소를 구분한다
 
-요청 헤더는 `rewrites`로 붙일 수 없어 `vercel.json`은 `routes`를 쓴다. `routes`는 `rewrites`, `redirects`, `headers`와 함께 쓸 수 없어 `www.teamplespace.com`을 `teamplespace.com`으로 영구 이동하는 규칙까지 모두 `routes`에 둔다.
+요청 헤더는 `rewrites`로 붙일 수 없어 `/v1` 규칙은 `routes`에 둔다. 규칙이 적용되는 순서를 한곳에서 볼 수 있게 www 이동과 화면 경로 규칙도 모두 `routes`에 둔다.
 
-`ORIGIN_SECRET`은 Vercel 프로젝트 설정의 환경 변수에 운영 환경으로 넣고 서버의 `AUTH_PROXY_SECRET`과 같은 값을 쓴다. `VITE_` 접두어가 없어 화면 코드에는 들어가지 않는다. 저장소에는 변수 이름만 둔다. 적용 순서는 이 설정을 배포하고, Vercel에 값을 넣고, 헤더가 서버에 도착하는지 본 뒤 서버의 `AUTH_PROXY_SECRET`을 넣는 것이다. 서버 값을 먼저 넣으면 모든 요청이 한 방문자로 묶여 요청 제한을 함께 받는다.
+`ORIGIN_SECRET`은 Vercel 프로젝트 설정의 환경 변수에 운영 환경으로 넣고 서버의 `AUTH_PROXY_SECRET`과 같은 값을 쓴다. `VITE_` 접두어가 없어 화면 코드에는 들어가지 않는다. 저장소에는 변수 이름만 둔다. Vercel에 변수를 넣기 전에는 헤더에 `$ORIGIN_SECRET` 글자가 그대로 전달된다. 적용 순서는 이 설정을 배포하고, Vercel에 값을 넣고, 헤더가 서버에 도착하는지 본 뒤 서버의 `AUTH_PROXY_SECRET`을 넣는 것이다. 서버 값을 먼저 넣으면 모든 요청이 한 방문자로 묶여 요청 제한을 함께 받는다.
 
 API 주소가 바뀌면 `vercel.json`의 `/v1` 규칙에 있는 `dest`를 고친다. 백엔드의 `FRONTEND_ORIGIN`과 `BACKEND_ORIGIN`에는 둘 다 운영 주소 `https://teamplespace.com`을 넣는다. 미리보기 배포와 `vercel.app` 주소는 출처가 달라 로그인과 저장이 되지 않는다.
 
