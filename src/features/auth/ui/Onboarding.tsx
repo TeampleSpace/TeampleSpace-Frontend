@@ -9,7 +9,13 @@ import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import styles from './Auth.module.css'
 
+// 다시 읽는 동안 다른 계정으로 바뀌면 이전 계정의 이름과 동의를 버린다
 export default function Onboarding() {
+  const { user } = useSession()
+  return <OnboardingForm key={user?.id} />
+}
+
+function OnboardingForm() {
   const { user, capabilities, setUser, refresh } = useSession()
   const [params] = useSearchParams()
   const navigate = useNavigate()
