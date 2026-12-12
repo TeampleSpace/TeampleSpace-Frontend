@@ -571,3 +571,39 @@ test('근거 자료에서 넣은 이미지는 자료를 잇고 지운 자료와 
   fireEvent.keyDown(await screen.findByRole('button', { name: /^이미지 협업 단계별/ }), { key: ' ' })
   expect(await screen.findByText('삭제된 자료')).toBeTruthy()
 })
+
+test('저장 단축키는 서버가 저장을 확인한 뒤에 저장했어요를 알린다', async () => {
+  const { server, serverText } = setup()
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const inner = server.fetchAs(userA)
+  // 요소 저장 응답만 늦춘다
+  const slow: typeof fetch = (input, init) => init?.method === 'PATCH' ? gate.then(() => inner(input, init)) : inner(input, init)
+  mount(open(slow))
+  fireEvent.doubleClick(await body())
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '바로 저장한 본문' } })
+  fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true })
+  expect(await screen.findByText('저장하고 있어요')).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(screen.queryByText('저장했어요')).toBeNull()
+  release()
+  expect(await screen.findByText('저장했어요')).toBeTruthy()
+  expect(serverText()).toBe('바로 저장한 본문')
+})
+
+test.each([
+  [403, 'FORBIDDEN', '이 프로젝트에 더 이상 접근할 수 없습니다'],
+  [401, 'UNAUTHENTICATED', '로그인이 만료되었습니다. 다시 로그인해 주세요'],
+])('저장이 %i로 거절되면 다시 시도를 권하지 않고 이유를 알린다', async (status, code, title) => {
+  const { server } = setup()
+  const inner = server.fetchAs(userA)
+  const denied: typeof fetch = (input, init) => init?.method === 'PATCH'
+    ? Promise.resolve(Response.json({ error: { code, message: code, retryable: false }, requestId: 'r' }, { status }))
+    : inner(input, init)
+  mount(open(denied))
+  fireEvent.doubleClick(await body())
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '거절될 본문' } })
+  expect(await screen.findByText(title)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
+  expect(screen.queryByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeNull()
+})
