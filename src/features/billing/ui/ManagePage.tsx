@@ -42,8 +42,12 @@ function doneText(action: Action, after: Subscription) {
   return undefined
 }
 
+// 응답이 끊기거나 서버 오류면 처리됐는지 모른다. 그대로라고 단정하지 않는다
+const unknownResult = (error: unknown) => !(error instanceof ApiError && error.status < 500)
+
 // 서버가 보낸 문장은 쓰지 않고 무엇이 안 됐는지와 무엇이 그대로인지 적는다
-function failureText(action: Action, error: unknown) {
+function failureText(action: Action, error: unknown, pastDue: boolean) {
+  if (unknownResult(error)) return `${{ cancel: '해지', resume: '해지 취소', refund: '환불', clearDowngrade: '플랜 변경 취소' }[action]} 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요`
   const code = error instanceof ApiError ? error.code : undefined
   if (code === 'RATE_LIMITED') return errorMessage(error)
   if (action === 'refund' && code === 'BILLING_REFUND_NOT_ALLOWED') return '환불 조건이 바뀌어 환불하지 못했어요. 구독은 그대로예요'
@@ -52,7 +56,7 @@ function failureText(action: Action, error: unknown) {
     ? '이용 기간이 끝나 해지를 취소할 수 없어요. 플랜을 다시 골라 주세요'
     : '구독 상태가 바뀌어 처리하지 못했어요. 최신 상태를 다시 불러왔어요'
   return {
-    cancel: '해지를 예약하지 못했어요. 구독은 그대로예요',
+    cancel: pastDue ? '해지하지 못했어요. 구독은 그대로예요' : '해지를 예약하지 못했어요. 구독은 그대로예요',
     resume: '해지를 취소하지 못했어요. 해지 예정은 그대로예요',
     refund: '환불을 처리하지 못했어요. 구독은 그대로예요',
     clearDowngrade: '플랜 변경을 취소하지 못했어요. 변경 예정은 그대로예요',
@@ -139,11 +143,9 @@ function Manage() {
       setSaid(doneText(action, subscription))
       card.current?.focus()
     } catch (error) {
-      // 서버가 판단해 거절했으면 다음에는 새 요청으로 보내고 바뀐 상태를 다시 읽는다
-      if (error instanceof ApiError && error.status < 500) {
-        delete keys.current[action]
-        billingApi.subscription().then(setLatest, () => undefined)
-      }
+      // 서버가 거절했으면 다음에는 새 요청으로 보낸다. 결과를 모르면 키를 남겨 다시 시도가 한 번만 처리되게 한다
+      if (!unknownResult(error)) delete keys.current[action]
+      billingApi.subscription().then(setLatest, () => undefined)
       setFailure({ action, error })
     } finally {
       lock.current = false
@@ -170,7 +172,7 @@ function Manage() {
   const openRefund = () => { setFailure(undefined); setModal('refund') }
 
   const failureLine = failure && <div role="alert" className={`${plansStyles.notice} ${plansStyles.failed}`}>
-    <p>{failureText(failure.action, failure.error)}</p>
+    <p>{failureText(failure.action, failure.error, pastDue)}</p>
     {failure.action === 'refund' && failure.error instanceof ApiError && failure.error.code === 'BILLING_REFUND_NOT_ALLOWED'
       ? refundText(current) && <p>{refundText(current)}</p>
       : !(failure.error instanceof ApiError && ['BILLING_SUBSCRIPTION_NOT_ACTIVE', 'BILLING_REFUND_NOT_ALLOWED'].includes(failure.error.code))
@@ -181,13 +183,15 @@ function Manage() {
     if (!ended) return
     localStorage.setItem(seenKey, ended.at)
     setSeen(ended.at)
+    // 누른 버튼이 사라지니 포커스를 구독 카드로 옮긴다
+    card.current?.focus()
   }
 
   // 머리말 아래 알림은 한 번에 하나만 보인다
   const notice: { title: string; text?: string; action?: ReactNode } | undefined = refreshing
     ? stalled ? {
       title: '환불을 처리하고 있어요', text: '아직 처리 결과를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요',
-      action: <Button variant="secondary" onClick={() => { pollFrom.current = undefined; setStalled(false) }}>다시 확인</Button>,
+      action: <Button variant="secondary" onClick={() => { pollFrom.current = undefined; setStalled(false); card.current?.focus() }}>다시 확인</Button>,
     } : { title: '환불을 처리하고 있어요', text: '끝나면 무료 플랜으로 바뀌어요. 처리하는 동안에는 무료 플랜의 한도로 쓸 수 있어요' }
     : current.refund?.status === 'failed' ? { title: '환불을 처리하지 못했어요', text: `${name}은 그대로예요. 환불은 다시 요청할 수 없어 문의로 처리해요` }
       : ending ? {
@@ -249,7 +253,8 @@ function Manage() {
             </>
               : settled && <>
                 {!pastDue && <Link className={secondaryLink} to={plansPath}>플랜 변경</Link>}
-                <Button variant="text" onClick={() => { setFailure(undefined); setModal('confirm') }}>해지 예약</Button>
+                {/* 결제 재시도 중에는 누르면 바로 해지되니 창과 같은 이름을 쓴다 */}
+                <Button variant="text" onClick={() => { setFailure(undefined); setModal('confirm') }}>{pastDue ? '해지' : '해지 예약'}</Button>
               </>}
         </div>
       </section>

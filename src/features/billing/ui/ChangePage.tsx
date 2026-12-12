@@ -33,12 +33,15 @@ function problemText(problem: Problem, upgrade: boolean, current: string) {
     BILLING_PAYMENT_METHOD_REQUIRED: '저장한 카드가 없어 결제하지 못했어요. 결제 수단을 다시 등록해 주세요',
     BILLING_CHECKOUT_IN_PROGRESS: '처리 중인 결제가 있어 지금은 바꿀 수 없어요. 결제가 끝난 뒤 다시 시도해 주세요',
     BILLING_SUBSCRIPTION_NOT_ACTIVE: '구독 상태가 바뀌어 플랜을 바꾸지 못했어요. 구독 관리에서 확인해 주세요',
-  } as Record<string, string>)[code ?? ''] ?? (upgrade ? `차액 결제를 시작하지 못했어요. ${current}은 그대로예요` : `플랜 변경을 예약하지 못했어요. ${current}은 그대로예요`)
+  } as Record<string, string>)[code ?? ''] ?? (unknownResult(problem.error)
+    // 응답이 끊기거나 서버 오류면 처리됐는지 모른다. 같은 키로 다시 보내면 한 번만 처리된다
+    ? `${upgrade ? '차액 결제' : '변경 예약'} 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요`
+    : upgrade ? `차액 결제를 시작하지 못했어요. ${current}은 그대로예요` : `플랜 변경을 예약하지 못했어요. ${current}은 그대로예요`)
 }
 
+const unknownResult = (error: unknown) => !(error instanceof ApiError && error.status < 500)
 // 다시 보내도 같은 결과만 받는 경우에만 다시 시도를 둔다
-const retryable = (problem: Problem) => problem.kind === 'unknown'
-  || (problem.kind === 'error' && !(problem.error instanceof ApiError && problem.error.status < 500))
+const retryable = (problem: Problem) => problem.kind === 'unknown' || (problem.kind === 'error' && unknownResult(problem.error))
 
 function upgradedText(subscription: Subscription | null, key: string) {
   const usage = subscription?.usage.presentationGeneration
