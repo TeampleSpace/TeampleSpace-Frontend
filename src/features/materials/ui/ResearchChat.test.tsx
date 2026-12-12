@@ -161,3 +161,40 @@ test('답변이 없는 대화에는 말로 추가하는 안내를 두지 않는�
   expect(screen.queryByText(/자료에 추가해 달라고 말하면/)).toBeNull()
   expect(screen.getByRole('button', { name: '조사 시작' })).toBeTruthy()
 })
+
+test('말로 추가를 보낸 뒤 대화를 떠났다가 끝난 뒤 다시 열면 자료 목록을 다시 읽게 한다', async () => {
+  const root = job('root', '스택')
+  const saving = follow('save', '자료에 추가해 줘', 'root', { status: 'running', resultRef: null })
+  vi.spyOn(materialsApi, 'job').mockResolvedValueOnce(root)
+    .mockResolvedValue({ ...root, research: { ...root.research!, appliedMaterialId: 'memo' } })
+  vi.spyOn(researchApi, 'thread').mockResolvedValueOnce({ items: [saving], nextCursor: null })
+    .mockResolvedValue({ items: [follow('save', '자료에 추가해 줘', 'root', { resultRef: { ...root.resultRef, action: 'save' }, research: { topic: '자료에 추가해 줘', operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
+  const before = mount('root')
+  expect(await screen.findByText('요청을 확인하고 있어요')).toBeTruthy()
+  cleanup()
+  expect(before.onAdded).not.toHaveBeenCalled()
+
+  // 대화별로 다시 마운트되어 지켜보던 요청이 비어 있어도 처음 읽은 대화에 추가된 자료가 있으면 목록을 다시 읽는다
+  const after = mount('root')
+  await vi.waitFor(() => expect(after.onAdded).toHaveBeenCalledWith())
+  expect(await screen.findByText('자료로 추가했어요.')).toBeTruthy()
+})
+
+test('두 조회가 추가 완료를 다르게 보면 대화를 한 번 더 읽어 앞선 답변의 추가 버튼을 거둔다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const root = job('root', '스택')
+  // 앞선 답변은 추가가 끝나기 전에 읽고 이어 묻기 목록은 끝난 뒤에 읽은 경우
+  const read = vi.spyOn(materialsApi, 'job').mockResolvedValueOnce(root).mockResolvedValueOnce(root)
+    .mockResolvedValue({ ...root, research: { ...root.research!, appliedMaterialId: 'memo' } })
+  vi.spyOn(researchApi, 'thread').mockResolvedValueOnce({ items: [follow('save', '자료에 추가해 줘', 'root', { status: 'running', resultRef: null })], nextCursor: null })
+    .mockResolvedValue({ items: [follow('save', '자료에 추가해 줘', 'root', { resultRef: { ...root.resultRef, action: 'save' }, research: { topic: '자료에 추가해 줘', operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
+  const props = mount('root')
+  expect(await screen.findByRole('button', { name: '자료로 추가' })).toBeTruthy()
+  await act(() => vi.advanceTimersByTimeAsync(2000))
+  await vi.waitFor(() => expect(props.onAdded).toHaveBeenCalledWith())
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: '자료로 추가' })).toBeNull())
+  expect(read).toHaveBeenCalledTimes(3)
+  // 다시 읽은 뒤에는 지켜볼 요청이 없어 조회를 멈춘다
+  await act(() => vi.advanceTimersByTimeAsync(6000))
+  expect(read).toHaveBeenCalledTimes(3)
+})
