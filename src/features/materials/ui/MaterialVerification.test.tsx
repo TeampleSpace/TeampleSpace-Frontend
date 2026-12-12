@@ -167,6 +167,25 @@ test('대조 취소 뒤 진행 표시를 내리고 포커스를 출처 대조 �
   expect(screen.getByText(/아직 출처 대조를 하지 않았어요/)).toBeTruthy()
 })
 
+test('취소를 요청하면 작업이 멈출 때까지 취소 중으로 보이고 취소를 다시 보내지 않는다', async () => {
+  let requested: string | null = null
+  vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
+  vi.spyOn(materialsApi, 'verifySources').mockResolvedValue(job)
+  vi.spyOn(materialsApi, 'job').mockImplementation(async () => ({ ...job, status: 'running', cancelRequestedAt: requested }))
+  const cancel = vi.spyOn(materialsApi, 'cancelJob').mockImplementation(async () => {
+    requested = date
+    return { ...job, status: 'running', cancelRequestedAt: date }
+  })
+  mount(material)
+  fireEvent.click(screen.getByRole('button', { name: '출처 대조' }))
+  fireEvent.click(await screen.findByRole('button', { name: '대조 취소' }))
+  expect(await screen.findByText('출처 대조를 취소하고 있어요')).toBeTruthy()
+  const again = screen.getByRole('button', { name: '대조 취소' }) as HTMLButtonElement
+  expect(again.disabled).toBe(true)
+  fireEvent.click(again)
+  expect(cancel).toHaveBeenCalledTimes(1)
+})
+
 test('보는 동안 본문이 바뀌면 확인 전으로 돌아간 것을 알리고 이전 결과를 오래됨으로 보여 준다', async () => {
   vi.spyOn(materialsApi, 'source').mockResolvedValue(source('https://a.example'))
   const done = { ...job, status: 'succeeded' as const, resultRef: { ...result, claims: result.claims.filter((claim) => claim.verdict === 'supported') } }

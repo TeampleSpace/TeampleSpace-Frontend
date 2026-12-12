@@ -48,6 +48,20 @@ test('도구로 넣은 빈 표도 저장하고 다시 열면 같은 크기의 �
   expect(reopened.getJSON()).toEqual(editor.getJSON())
 })
 
+test('조사 인용 [숫자]는 이스케이프하지 않고 저장하고 이미 이스케이프된 메모도 다시 저장하면 되돌린다', () => {
+  const first = reopen('결과입니다 \\[1\\] 그리고 [2]\n\n| 항목 | 값 |\n| --- | --- |\n| 속도 | 120 \\[3\\] |\n\n글자 \\[4\\](괄호) 와 \\[5\\]: 뜻\n\n`코드 \\[6\\]`')
+  const saved = first.getMarkdown()
+  expect(saved).toContain('결과입니다 [1] 그리고 [2]')
+  expect(saved).toContain('120 [3]')
+  // 링크나 참조 정의로 읽히는 꼴과 코드 안의 글자는 그대로 둔다
+  expect(saved).toContain('\\[4\\](괄호)')
+  expect(saved).toContain('\\[5\\]: 뜻')
+  expect(saved).toContain('`코드 \\[6\\]`')
+  const reopened = reopen(saved)
+  expect(reopened.getJSON()).toEqual(first.getJSON())
+  expect(reopened.getMarkdown()).toBe(saved)
+})
+
 test('공유 메모에서 두 팀원이 같은 표를 따로 고쳐도 둘의 변경이 모두 남는다', () => {
   // 연결이 끊긴 동안 쌓은 변경을 나중에 서로 주고받는다
   const docs = [new Y.Doc(), new Y.Doc()]
