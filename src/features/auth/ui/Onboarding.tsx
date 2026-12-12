@@ -12,10 +12,12 @@ import styles from './Auth.module.css'
 // 다시 읽는 동안 다른 계정으로 바뀌면 이전 계정의 이름과 동의를 버린다
 export default function Onboarding() {
   const { user } = useSession()
-  return <OnboardingForm key={user?.id} />
+  const [first] = useState(user?.id)
+  // 처음 연 계정이 아니면 새로 그린 폼의 이름 칸으로 포커스를 옮긴다
+  return <OnboardingForm key={user?.id} replaced={user?.id !== first} />
 }
 
-function OnboardingForm() {
+function OnboardingForm({ replaced }: { replaced: boolean }) {
   const { user, capabilities, setUser, refresh } = useSession()
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -55,7 +57,7 @@ function OnboardingForm() {
   return <AuthLayout>
     <h2>어떻게 불러드릴까요?</h2><p>팀원에게 표시할 이름을 정해주세요</p>
     <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      <Field label="이름" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} autoComplete="name" required />
+      <Field label="이름" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} autoComplete="name" required autoFocus={replaced} />
       {documents.length === 0 ? <div className={styles.notice}>
         <p>가입에 필요한 약관을 준비하고 있어요. 문서가 준비되면 가입을 마칠 수 있어요</p>
         <Button variant="text" onClick={recheck}>다시 확인</Button>
