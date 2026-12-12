@@ -4,7 +4,7 @@ import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { TransportError } from '../../../shared/api/client.ts'
 import { useSession } from '../../../entities/session/sessionContext.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
-import { isAccessLoss, isUncertain } from '../../../entities/material/errors.ts'
+import { isAccessLoss, isGone, isUncertain } from '../../../entities/material/errors.ts'
 import { formatWhen, limits } from '../../../entities/material/model.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
 import { parseResearchResult, researchApi, researchTopic, topicMax } from '../../../entities/material/research.ts'
@@ -69,7 +69,8 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
       } catch (reason) {
         if (controller.signal.aborted) return
         setLoadError(reason); onError(reason)
-        if (!isAccessLoss(reason)) timer = setTimeout(() => void read(), 5000)
+        // 대화가 없으면 다시 읽어도 찾을 수 없으니 다시 불러오기를 기다린다
+        if (!isAccessLoss(reason) && !isGone(reason)) timer = setTimeout(() => void read(), 5000)
       }
     }
     void read()

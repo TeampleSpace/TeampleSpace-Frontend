@@ -68,9 +68,9 @@ test('내 계정에서 구독 요금 안내와 관리로 이동하고 구매는 
 
 test('결제 복귀 주소의 성공 값으로 구독 완료를 표시하지 않는다', async () => {
   const { preview } = open('/billing/return?status=succeeded&sessionId=example')
-  await screen.findByRole('heading', { name: '결제 결과를 확인할 수 없어요' })
-  expect(screen.queryByText('개인 구독이 시작됐어요')).toBeNull()
-  fireEvent.click(screen.getByRole('link', { name: '결제 페이지로 돌아가기' }))
+  await screen.findByRole('heading', { name: '확인할 결제가 없어요' })
+  expect(screen.queryByText(/구독이 시작됐어요/)).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: '플랜 선택' }))
   await screen.findByRole('heading', { name: '개인 월 구독', level: 1 })
   expect(preview.state.location.pathname).toBe('/account/subscription')
 })

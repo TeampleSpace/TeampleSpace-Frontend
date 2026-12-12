@@ -155,6 +155,46 @@ test('다시 들어오면 진행 중인 작업을 이어 보고 확인을 거쳐
   expect(cancel).toHaveBeenCalledWith('job-1')
 })
 
+test('요청 제한을 받으면 서버가 알려 준 시간 동안 다시 생성할 수 없다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const create = vi.spyOn(presentationGenerationApi, 'create').mockRejectedValueOnce(new ApiError(429,
+    { error: { code: 'RATE_LIMITED', message: '요청이 많아요', retryable: true }, requestId: 'request' }, 600)).mockResolvedValue(queued)
+  vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'running' })
+  mount()
+  fireEvent.click(screen.getByRole('button', { name: 'PPT 만들기' }))
+  const confirm = await screen.findByRole('dialog', { name: 'PPT 초안 만들기' })
+  await within(confirm).findByText('클린 리포트')
+  fireEvent.click(within(confirm).getByRole('button', { name: '초안 생성' }))
+  expect(await within(confirm).findByText('요청이 많습니다. 약 10분 뒤 다시 시도해 주세요')).toBeTruthy()
+  const again = within(confirm).getByRole<HTMLButtonElement>('button', { name: '초안 생성' })
+  expect(again.disabled).toBe(true)
+  fireEvent.click(again)
+  await vi.advanceTimersByTimeAsync(599_000)
+  expect(again.disabled).toBe(true)
+  await vi.advanceTimersByTimeAsync(1000)
+  await waitFor(() => expect(again.disabled).toBe(false))
+  fireEvent.click(again)
+  await screen.findByRole('dialog', { name: '발표자료를 만들고 있어요' })
+  expect(create).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
+})
+
+test('취소를 확인하는 사이 작업이 끝나면 확인 창을 닫고 결과 안내를 보인다', async () => {
+  vi.mocked(presentationGenerationApi.latest).mockResolvedValue({ ...queued, status: 'running' })
+  const job = vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'running' })
+  const cancel = vi.spyOn(materialsApi, 'cancelJob')
+  const { onCompleted } = mount()
+  fireEvent.click(await screen.findByRole('button', { name: '생성 진행 보기' }))
+  const progress = await screen.findByRole('dialog', { name: '발표자료를 만들고 있어요' })
+  fireEvent.click(within(progress).getByRole('button', { name: '생성 취소' }))
+  await screen.findByRole('dialog', { name: '생성을 취소할까요?' })
+  job.mockResolvedValue(succeeded)
+  expect(await screen.findByRole('dialog', { name: '발표자료가 완성됐어요' }, { timeout: 5000 })).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: '생성을 취소할까요?' })).toBeNull()
+  await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1))
+  expect(cancel).not.toHaveBeenCalled()
+})
+
 test('실패하면 서버 사유를 보여 주고 다시 생성으로 확인 화면을 연다', async () => {
   vi.spyOn(presentationGenerationApi, 'create').mockResolvedValue(queued)
   vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'failed',

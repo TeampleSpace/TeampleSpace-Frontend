@@ -98,11 +98,21 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
   const [pending, setPending] = useState<{ body: GenerationRequest; key: string; request?: boolean }>()
   const [write, setWrite] = useState<'create' | 'cancel' | null>(null)
   const [readAttempt, setReadAttempt] = useState(0)
+  // 요청 제한을 받으면 서버가 알려 준 시간까지 생성 요청을 막는다
+  const [retryUntil, setRetryUntil] = useState<number>()
   const writeLock = useRef(false)
   const finished = useRef<string>(undefined)
 
   const active = isActive(job)
   const activeJobId = active ? job?.id : undefined
+  // 취소를 확인하는 사이 작업이 끝나면 확인 창 대신 결과 안내를 보인다
+  const shown = view === 'cancel' && !active ? 'job' : view
+
+  useEffect(() => {
+    if (!retryUntil) return
+    const timer = setTimeout(() => setRetryUntil(undefined), Math.max(0, retryUntil - Date.now()))
+    return () => clearTimeout(timer)
+  }, [retryUntil])
   const succeeded = job?.status === 'succeeded'
   const failed = job?.status === 'failed'
 
@@ -213,7 +223,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
   }
 
   async function start() {
-    if (writeLock.current || !summary || summary.blocker || !enabled) return
+    if (writeLock.current || !summary || summary.blocker || !enabled || retryUntil) return
     let command = pending ?? { body: summary.request, key: crypto.randomUUID() }
     setPending(command)
     writeLock.current = true
@@ -249,6 +259,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
         // 구성이나 디자인이 바뀌었으면 최신 내용으로 다시 보여 준다
         if (reason instanceof ApiError && (reason.code === 'VERSION_CONFLICT' || reason.status === 422)) void loadSummary()
       }
+      if (reason instanceof ApiError && reason.status === 429) setRetryUntil(Date.now() + (reason.retryAfterSeconds ?? 1) * 1000)
       setWriteError(reason)
     } finally { writeLock.current = false; setWrite(null) }
   }
@@ -288,7 +299,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
       description="검토한 발표 구성과 근거 자료로 초안을 만들어요." onClose={() => setView(null)}
       footer={<>
         <Button variant="secondary" onClick={() => goTo('design')}>디자인 다시 보기</Button>
-        <Button disabled={!summary || Boolean(summary.blocker) || !enabled} loading={write === 'create'}
+        <Button disabled={!summary || Boolean(summary.blocker) || !enabled || Boolean(retryUntil)} loading={write === 'create'}
           onClick={() => void start()}>{pending ? '생성 요청 다시 확인' : '초안 생성'}</Button>
       </>}>
       {loading && <StatusPanel kind="loading" title="발표 구성과 디자인을 확인하고 있어요" />}
@@ -311,7 +322,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
         ? <Button variant="secondary" onClick={() => goTo('slides')}>만든 PPT 보기</Button> : undefined} />
     </Modal>
     <div className={`${styles.slot} ${succeeded ? styles.done : ''}`}>
-      <Modal open={view === 'job' && Boolean(job)} size={showJob ? 'form' : 'dialog'}
+      <Modal open={shown === 'job' && Boolean(job)} size={showJob ? 'form' : 'dialog'}
         title={active ? '발표자료를 만들고 있어요' : succeeded ? '발표자료가 완성됐어요' : failed ? '발표자료를 완성하지 못했어요' : '생성을 취소했어요'}
         description={active ? undefined : succeeded ? '초안과 연결된 출처를 준비했어요.'
           : failed ? '자료와 설정은 그대로 남아 있어요.' : '취소한 초안은 저장되지 않았어요.'}
@@ -336,7 +347,7 @@ function Generation({ projectId, projectName, onCompleted, children }: Props) {
           : succeeded && job ? <Button variant="secondary" onClick={() => void complete(job)}>결과 다시 불러오기</Button> : undefined} />
       </Modal>
     </div>
-    <Modal open={view === 'cancel'} size="confirm" title="생성을 취소할까요?" description="취소한 초안은 저장되지 않아요."
+    <Modal open={shown === 'cancel'} size="confirm" title="생성을 취소할까요?" description="취소한 초안은 저장되지 않아요."
       onClose={() => setView('job')} footer={<>
         <Button onClick={() => setView('job')}>생성 계속</Button>
         <Button variant="secondary" loading={write === 'cancel'} onClick={() => void cancel()}>취소하기</Button>

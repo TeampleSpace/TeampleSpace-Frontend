@@ -90,24 +90,6 @@ export function BillingManagePage() {
   )
 }
 
-export function BillingReturnPage() {
-  return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>결제 확인</h1>
-        <Link className={secondaryLink} to={accountPath}>내 계정</Link>
-      </header>
-      <section className={styles.narrow} aria-labelledby="billing-result">
-        <h2 className={styles.resultTitle} id="billing-result">결제 결과를 확인할 수 없어요</h2>
-        <p className={styles.note}>결제 서비스가 열리면 여기에서 결과를 확인할 수 있어요.</p>
-        <div className={styles.actions}>
-          <Link className={primaryLink} to={subscriptionPath}>결제 페이지로 돌아가기</Link>
-        </div>
-      </section>
-    </div>
-  )
-}
-
 const outcomePreviews = {
   complete: {
     pageTitle: '구독 완료',

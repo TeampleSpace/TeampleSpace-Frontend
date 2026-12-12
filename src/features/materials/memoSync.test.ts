@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { ApiError } from '../../shared/api/client.ts'
@@ -47,10 +47,13 @@ beforeEach(() => {
   })
 })
 
+// 실패한 테스트가 가짜 시계를 남기지 않게 한다
+afterEach(() => { vi.useRealTimers() })
+
 function client(seedText: string, awareness?: (doc: Y.Doc) => Awareness) {
   const doc = new Y.Doc()
   const cursors = awareness?.(doc)
-  const states: { ready: boolean }[] = []
+  const states: { ready: boolean; offline?: boolean }[] = []
   const onReset = vi.fn()
   const sync = startMemoSync({
     onReset,
@@ -62,7 +65,7 @@ function client(seedText: string, awareness?: (doc: Y.Doc) => Awareness) {
     },
     onState: (state) => states.push(state),
   })
-  return { doc, cursors, onReset, text: () => doc.getText('body').toString(), ready: () => states.at(-1)?.ready === true, sync }
+  return { doc, cursors, onReset, text: () => doc.getText('body').toString(), ready: () => states.at(-1)?.ready === true, offline: () => states.at(-1)?.offline === true, sync }
 }
 
 test('처음 연 두 사람 중 한 사람의 초기 내용만 남고 입력이 서로에게 바로 간다', async () => {
@@ -145,6 +148,44 @@ test('목록을 다시 읽는 중에 받은 조각은 읽기가 실패해도 잠
   await vi.waitFor(() => expect(second.text()).toBe('읽는 중 본문'), { timeout: 5000 })
   first.sync.stop()
   second.sync.stop()
+})
+
+test('놓친 조각 읽기가 계속 실패하면 간격을 늘리다가 멈추고 다시 보내기를 기다린다', async () => {
+  const memo = client('본문')
+  await vi.waitFor(() => expect(memo.ready()).toBe(true))
+  const request = vi.mocked(api.request).getMockImplementation()!
+  let reads = 0
+  let failing = true
+  vi.mocked(api.request).mockImplementation(async (path, schema, options) => {
+    if (!options?.method) {
+      reads += 1
+      if (failing) throw new ApiError(503, { error: { code: 'SERVICE_UNAVAILABLE', message: '점검 중', retryable: true }, requestId: 'request' })
+    }
+    return request(path, schema, options)
+  })
+  vi.useFakeTimers()
+  listeners[0].onOpen?.()
+  await vi.advanceTimersByTimeAsync(1000 + 3000 + 10000)
+  expect(reads).toBe(4)
+  expect(memo.offline()).toBe(true)
+  // 멈춘 뒤에는 더 읽지 않는다
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(reads).toBe(4)
+  failing = false
+  memo.sync.retry()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reads).toBe(5)
+  expect(memo.offline()).toBe(false)
+  // 다시 멈춘 뒤 연결이 돌아와 읽기에 성공해도 연결 안내를 거둔다
+  failing = true
+  listeners[0].onOpen?.()
+  await vi.advanceTimersByTimeAsync(1000 + 3000 + 10000)
+  expect(memo.offline()).toBe(true)
+  failing = false
+  listeners[0].onOpen?.()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(memo.offline()).toBe(false)
+  memo.sync.stop()
 })
 
 test('커서 상태는 팀원에게 바로 가고 나중에 들어온 사람도 받으며 떠나면 지워진다', async () => {
