@@ -61,8 +61,17 @@ test('표를 넣고 표 편집 메뉴로 행과 열을 고친 뒤 표를 지운�
   expect([above, removeRow].map((item) => [item.hasAttribute('disabled'), document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent]))
     .toEqual(Array(2).fill([true, '첫 행은 표의 머리글이라 지우거나 위에 행을 넣을 수 없어요']))
 
-  // Esc는 메뉴만 닫고 표 편집 버튼으로 돌아간다. 바깥을 눌러도 닫힌다
-  fireEvent.keyDown(screen.getByRole('menuitem', { name: '아래에 행 추가' }), { key: 'Escape' })
+  // 열면 쓸 수 있는 첫 항목으로 가고 위아래 방향키로 쓸 수 있는 항목만 돌아가며 옮긴다
+  const focused = () => document.activeElement?.textContent
+  expect(focused()).toBe('아래에 행 추가')
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  expect(focused()).toBe('왼쪽에 열 추가')
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+  expect(focused()).toBe('표 삭제')
+
+  // Esc는 메뉴만 닫고 표 편집 버튼으로 돌아간다. 기본 동작을 막아 창 안이어도 창 닫기로 가지 않는다. 바깥을 눌러도 닫힌다
+  expect(fireEvent.keyDown(document.activeElement!, { key: 'Escape' })).toBe(false)
   expect([menu(), document.activeElement]).toEqual([null, edit])
   fireEvent.click(edit)
   fireEvent.pointerDown(document.body)
@@ -76,7 +85,7 @@ test('표를 넣고 표 편집 메뉴로 행과 열을 고친 뒤 표를 지운�
     fireEvent.click(screen.getByRole('button', { name: '표 편집' }))
     fireEvent.click(screen.getByRole('menuitem', { name }))
     await waitFor(() => expect(size()).toEqual(expected))
-    expect([menu(), document.activeElement]).toEqual([null, body])
+    await waitFor(() => expect([menu(), document.activeElement]).toEqual([null, body]))
   }
   await pick('위에 행 추가', [4, 3])
   await pick('아래에 행 추가', [5, 3])
@@ -101,5 +110,18 @@ test('표 편집 메뉴가 도구 줄 오른쪽을 넘으면 메뉴를 열 때 �
   fireEvent.focus(await screen.findByRole('textbox', { name: '메모 내용' }))
   fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
   expect(screen.getByRole('menu').style.left).toBe('-25px')
+  rect.mockRestore()
+})
+
+test('표 편집 메뉴가 자르는 상자의 아래를 넘으면 메뉴를 열 때 높이를 줄인다', async () => {
+  // 창 본문처럼 스크롤하는 상자의 아래 끝이 300px이고 메뉴는 200px에서 시작해 500px까지 내려간다
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.getAttribute('role') === 'menu') return new DOMRect(0, 200, 200, 300)
+    return new DOMRect(0, 0, 375, this.style.overflowY === 'auto' ? 300 : 32)
+  })
+  render(<div style={{ overflowY: 'auto' }}><MarkdownEditor id="memo" value={'| 항목 | 비고 |\n| --- | --- |\n| 설문 | 민지 |'} onChange={vi.fn()} /></div>)
+  fireEvent.focus(await screen.findByRole('textbox', { name: '메모 내용' }))
+  fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
+  expect(screen.getByRole('menu').style.maxHeight).toBe('92px')
   rect.mockRestore()
 })
