@@ -210,6 +210,17 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
   const [unfolded, setUnfolded] = useState<boolean>()
   const shown = unfolded ?? resultOf(prior)?.markdown !== result?.markdown
   const bodyId = useId()
+  // 말로 추가한 자료의 지금 확인 상태. 읽지 못하거나 검증 대상이 아니면 아무것도 그리지 않는다
+  const savedId = action === 'save' ? research?.appliedMaterialId : undefined
+  const [checked, setChecked] = useState<boolean>()
+  useEffect(() => {
+    if (!savedId) return
+    const controller = new AbortController()
+    materialsApi.get(savedId, controller.signal)
+      .then((material) => setChecked(material.verification ? material.verification.status === 'verified' : undefined))
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [savedId])
   const sources = result && <>
     <p className={styles.sourcesTitle}>출처 {result.sources.length}개</p>
     <ol className={styles.sources}>{result.sources.map(source => <li key={source.url}>
@@ -236,7 +247,8 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
       {parsed && !parsed.success && <p role="alert">조사 결과의 형식을 읽을 수 없어요.</p>}
       {result && action === 'save' && <>
         <div className={styles.added}>
-          <p>자료로 추가했어요<span className={styles.badge}>확인 전</span></p>
+          <p>자료로 추가했어요{checked === false && <span className={styles.badge}>확인 전</span>}
+            {checked && <span className={styles.checked}>확인 완료</span>}</p>
           {research?.appliedMaterialId && <Button variant="secondary" onClick={() => onOpen(research.appliedMaterialId!)}>자료 열기</Button>}
         </div>
         <p className={styles.note}>AI가 추가한 자료예요. 자료에서 내용을 확인해 주세요</p>
