@@ -34,7 +34,7 @@ test('결제 설정이 꺼져 있으면 준비 중 안내만 보여 주고 요�
 })
 
 test('요금제와 이번 달 사용량을 서버 값으로 그리고 결제를 열기 전에는 시작 버튼을 막는다', async () => {
-  vi.spyOn(billingApi, 'plans').mockResolvedValue(plans)
+  vi.spyOn(billingApi, 'plans').mockResolvedValue({ ...plans, checkoutEnabled: false })
   vi.spyOn(billingApi, 'subscription').mockResolvedValue(subscription)
   mount(true)
   expect(screen.getAllByRole('status').map((item) => item.textContent)).toEqual(['사용량을 불러오고 있어요', '요금제를 불러오고 있어요'])

@@ -3,7 +3,88 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `9066469`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `a8340f4`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-12 요소 입력과 프로젝트 글꼴 상한
+
+기준 커밋은 `a8340f4`다.
+
+- 글상자 글 2000자, 글꼴 이름 100자, 글자 크기 400, 이미지 설명 255자를 넘는 요소 추가와 수정은 `VALIDATION_FAILED`다. `document.schema.json`의 `TextContent`, `TextStyle`, `ImageContent`에 같은 상한을 적었다
+- 슬라이드 하나에 요소는 200개까지다. 넘는 추가는 `VALIDATION_FAILED`와 `fieldErrors`의 `element`, `LIMIT_EXCEEDED`다
+- 프로젝트 글꼴은 20개까지다. 넘는 등록은 `VALIDATION_FAILED`와 `fieldErrors`의 `file`, `LIMIT_EXCEEDED`다. 이미 올린 파일은 그대로 돌려준다
+- 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 결제 웹훅 수신
+
+기준 커밋은 `19c4233`다.
+
+- `POST /v1/billing/webhooks/toss`를 추가했다. 토스페이먼츠가 서버로 보내는 웹훅이고 화면은 부르지 않는다. 설명은 `billing.md`의 토스 웹훅에 있다
+- 카드사 앱 등에서 자동결제를 해지해 토스가 빌링키를 지우면 구독 중이어도 내 구독 조회의 `paymentMethod`가 null이다
+- 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 첫 결제 승인과 구독 시작
+
+기준 커밋은 `68c17a0`다.
+
+- 카드 등록을 확인하면 서버가 빌링키 발급 뒤 첫 결제를 승인하고 구독을 시작한다. 결제는 승인까지 끝나야 `succeeded`이고 그때 `CheckoutStatus.subscription`에 내 구독 조회와 같은 값이 담긴다
+- `checkoutEnabled`는 구독이 켜져 있으면 true다
+- 내 구독 조회에 `nextChargeAt`과 `paymentMethod: { cardCompany, last4 }`를 더했다. free면 둘 다 null이다. 구독 중이면 `status`가 `active`이고 한도와 사용량 기간이 그 요금제와 구독 기간을 따른다
+- 오류 코드 `BILLING_SUBSCRIPTION_EXISTS`(409, 구독 중 새 결제 시작)와 결제 실패 코드 `BILLING_PAYMENT_FAILED`를 추가했다
+- 승인 응답을 받지 못하면 결제는 `processing`으로 남고 서버가 같은 주문 번호로 확인해 이어 간다. 화면은 계속 상태를 조회한다
+
+## 2026-12-12 이스케이프된 인용 표시
+
+- 출처 대조가 대괄호를 이스케이프한 `\[n\]`과 `\[n\](<URL>)`도 `[n]`과 같은 인용으로 읽는다. 이런 메모도 이제 대조를 거절하지 않는다
+- 응답 형식과 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 근거 이미지 칸
+
+- 근거 자료에 이미지 파일이 있는 내용 슬라이드는 글과 도형의 가로 폭을 줄여 오른쪽에 4:3 이미지 칸을 비운다. 이미지는 x 896, y 240, 320x240 칸 가운데에 비율을 지켜 놓인다
+- 글이 길어 줄인 폭에 들어가지 않으면 원래 폭으로 만들고 전처럼 빈 자리를 찾는다. 자리가 없으면 이미지 없이 만든다
+- 스키마와 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 발표 대본 키워드
+
+기준 커밋은 `4196973`다.
+
+- `POST /v1/presentations/{presentationId}/script-jobs`(본문 없음, 202 `Job`)와 `GET /v1/presentations/{presentationId}/script`(`PresentationScript`)를 추가했다. 설명은 `stage-3-generation.md`의 발표 대본 키워드에 있다
+- 작업 유형은 `presentation_script`이고 대상은 발표 자료다. 진행 중인 대본 작업이 있으면 그 작업을 돌려준다. 새 작업은 사용자마다 한 시간에 10번까지다
+- 슬라이드마다 키워드 3개에서 6개와 전환 멘트 한 줄을 만든다. 글이 없는 슬라이드는 빈 키워드와 null 전환 멘트다. 대본이 없거나 만든 뒤 글이 바뀐 슬라이드는 `stale: true`다. 실패하면 이전 대본이 남는다
+- 플래그 `featureFlags.presentationScript`를 추가했다. 꺼져 있으면 생성은 `SERVICE_UNAVAILABLE`이고 조회는 된다
+- 작업 실패 코드 `JOB_SCRIPT_PROVIDER_UNAVAILABLE`, `JOB_SCRIPT_INVALID_RESULT`, `JOB_SCRIPT_ACCESS_REVOKED`를 추가했다. 결과 참조는 `PresentationScriptResult`다
+
+## 2026-12-12 출처 대조의 일부 확인 표시
+
+기준 커밋은 `b659e6b`다.
+
+- `MaterialVerificationResult`에 필수 값 `totalClaims`를 더한다. 본문의 인용 문장과 출처 쌍 전체 수이고 `claims` 길이보다 크면 나머지는 대조하지 않은 것이다. 대조는 본문 순서로 앞의 20개까지다
+- `verdict`에 `inconclusive`를 더한다. 출처가 4000자를 넘으면 문장과 겹치는 구간만 골라 판정하고, 그 안에서 근거를 찾지 못한 문장은 `unsupported` 대신 `inconclusive`와 안내 `note`를 담는다
+- 판정 프롬프트 버전이 `material-verification-v2`로 바뀐다. 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 슬라이드 AI 수정 요청 제한
+
+- 같은 슬라이드에 진행 중인 AI 수정 작업이 있으면 새 요청은 `REQUEST_IN_PROGRESS`(409)와 `Retry-After`다. 다른 팀원의 요청도 같다
+- 새 작업은 사용자마다 한 시간에 20번까지 만든다. 넘으면 `RATE_LIMITED`(429)와 `Retry-After`다
+- 스키마와 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 슬라이드 이미지
+
+기준 커밋은 `e9adb3a`다.
+
+- 요소 추가가 `type: "image"`를 받는다. 이 프로젝트에 올린 PNG, JPEG, WebP 파일만 놓을 수 있고 올리기와 받기는 메모 이미지 주소를 쓴다
+- 이미지 요소 `content`에 서버가 정한 `url`과 `materialId`가 담긴다. 직접 넣은 이미지의 `materialId`는 null이다. 쓰지 않던 `assetUrl`은 없앤다
+- 발표 생성은 슬라이드 근거 자료가 이미지 파일이면 그 슬라이드의 빈 자리에 이미지 요소를 놓는다. 다른 요소와 겹치지 않는 자리가 없으면 놓지 않는다
+- 이미지 받기는 지운 이미지 파일 자료의 원본이면 `MATERIAL_DELETED` 410이다. 지운 자료의 원본은 이미지 요소로 놓을 수 없어 `VALIDATION_FAILED`다. 메모 이미지와 조사 이미지는 그대로다
+
+## 2026-12-12 결제 시작과 카드 등록
+
+기준 커밋은 `d5204fa`다.
+
+- `POST /v1/billing/checkouts`, `POST /v1/billing/checkouts/{checkoutId}/confirm`, `GET /v1/billing/checkouts/{checkoutId}`를 추가했다. 형식은 `billing.schema.json`의 `CheckoutStart`, `CheckoutStatus`이고 설명은 `billing.md`의 결제와 카드 등록에 있다
+- 요금제 조회에 `termsVersion`이 추가됐다. 결제를 시작할 때 이 값과 `planVersion`을 함께 보낸다
+- 오류 코드 `BILLING_CHECKOUT_IN_PROGRESS`, `BILLING_CHECKOUT_EXPIRED`(409)와 결제 실패 코드 `BILLING_CARD_DECLINED`, `BILLING_CARD_REGISTRATION_FAILED`, `BILLING_PROVIDER_UNAVAILABLE`을 추가했다
+- 새 결제는 사용자마다 시간당 10번까지 연다. 넘으면 `RATE_LIMITED`(429)다
+- 승인 전이라 결제는 `processing`에서 멈추고 `checkoutEnabled`는 계속 false다. 로컬 대역의 카드 등록 화면을 쓰면 `toss.authUrl`에 주소가 온다
 
 ## 2026-12-12 동시 요청의 사용량 한도 판정
 
