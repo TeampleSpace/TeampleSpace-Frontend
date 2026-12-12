@@ -1,0 +1,57 @@
+import { z } from 'zod'
+
+// 백엔드 계약 billing.schema.json을 옮긴 것이다
+// 한도 이름은 서버 설정이라 이름을 키로 하는 객체로 받고 모르는 이름은 화면에서 무시한다
+const limit = z.number().int().min(0).nullable()
+const dateText = z.string().refine((value) => !Number.isNaN(Date.parse(value)))
+export const billingPlansSchema = z.object({
+  planVersion: z.string().min(1), currency: z.literal('KRW'), checkoutEnabled: z.boolean(), testMode: z.boolean(),
+  plans: z.array(z.object({
+    planKey: z.string().min(1), amountMinor: z.number().int().min(0), interval: z.literal('month'), limits: z.record(z.string(), limit),
+  })).min(1),
+})
+export type BillingPlans = z.infer<typeof billingPlansSchema>
+export type BillingPlan = BillingPlans['plans'][number]
+export const subscriptionSchema = z.object({
+  planKey: z.string().min(1), status: z.string().min(1),
+  // 날짜로 읽을 수 없는 값은 받지 않는다. 그리는 중에 날짜 포맷이 오류를 던지기 때문이다
+  currentPeriod: z.object({ start: dateText, end: dateText }),
+  cancelAtPeriodEnd: z.boolean(), testMode: z.boolean(),
+  usage: z.record(z.string(), z.object({ used: z.number().int().min(0), limit })),
+})
+export type Subscription = z.infer<typeof subscriptionSchema>
+
+// 화면에 그리는 한도와 순서. 여기에 없는 이름은 그리지 않는다
+export const metrics = [
+  { key: 'presentationGeneration', label: 'PPT 생성', planLabel: 'PPT 생성', unit: '회' },
+  { key: 'materialAi', label: '자료 요약과 조사', planLabel: '자료 요약과 조사', unit: '회' },
+  { key: 'ownedProjects', label: '직접 만든 프로젝트', planLabel: '직접 만드는 프로젝트', unit: '개' },
+  { key: 'uploadBytes', label: '자료 업로드', planLabel: '자료 업로드', unit: 'bytes' },
+] as const
+export type Metric = (typeof metrics)[number]
+
+export const planNames: Record<string, { name: string; lead: string }> = {
+  free: { name: '무료', lead: '팀원이 만든 PPT를 함께 수정할 때' },
+  basic: { name: '일반', lead: '한 학기 팀플을 직접 이끌 때' },
+  pro: { name: '프로', lead: '발표 자료를 자주 만들 때' },
+}
+export const planName = (key: string) => planNames[key]?.name ?? key
+
+export const formatWon = (amount: number) => `${amount.toLocaleString('ko-KR')}원`
+
+// 100MB, 2GB처럼 쓴다. 10MB보다 작으면 소수 한 자리까지 둔다
+export function formatSize(bytes: number) {
+  const gb = bytes / 1024 ** 3
+  if (gb >= 1) return `${Number(gb.toFixed(1))}GB`
+  const mb = bytes / 1024 ** 2
+  return `${mb >= 10 ? Math.round(mb) : Number(mb.toFixed(1))}MB`
+}
+
+export const formatAmount = (metric: Metric, value: number) => metric.unit === 'bytes' ? formatSize(value) : `${value}${metric.unit}`
+
+// 기간은 한국 시간 달력 월이고 end는 다음 기간의 시작이다
+const day = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
+const date = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' })
+export const formatDay = (value: string) => day.format(new Date(value))
+export const formatDate = (value: string) => date.format(new Date(value))
+export const formatLastDay = (end: string) => day.format(new Date(new Date(end).getTime() - 1))

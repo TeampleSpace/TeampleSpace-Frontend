@@ -51,10 +51,8 @@ test('내 계정에서 구독 요금 안내와 관리로 이동하고 구매는 
   await screen.findByRole('heading', { name: '개인 월 구독', level: 1 })
   expect(preview.state.location.pathname).toBe('/account/subscription')
   expect(screen.getByText(user.email)).toBeTruthy()
-  expect(screen.getByText('0원, AI 호출 월 1회, 프로젝트 1개')).toBeTruthy()
-  expect(screen.getByText('월 3,500원, AI 호출 월 10회, 프로젝트 3개까지')).toBeTruthy()
-  expect(screen.getByText('월 7,500원, AI 호출 월 30회, 프로젝트 무제한, 추가 템플릿')).toBeTruthy()
-  expect(screen.getByText('월 3,500원부터')).toBeTruthy()
+  // 결제 설정이 꺼져 있으면 서버 값이 없으므로 요금과 한도를 그리지 않는다
+  expect(screen.queryByText(/AI 호출|원부터|3,500원/)).toBeNull()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '결제 서비스 준비 중' }).disabled).toBe(true)
 
   fireEvent.click(screen.getByRole('link', { name: '구독 및 결제 관리' }))
