@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
-import { billingApi } from '../../../entities/billing/api.ts'
+import { billingApi, unsettled } from '../../../entities/billing/api.ts'
 import { formatDate, formatDay, formatWon, planName } from '../../../entities/billing/model.ts'
 import type { Subscription } from '../../../entities/billing/model.ts'
 import { useSession } from '../../../entities/session/sessionContext.ts'
@@ -44,12 +44,10 @@ function doneText(action: Action, after: Subscription) {
   return undefined
 }
 
-// 응답이 끊기거나 서버 오류면 처리됐는지 모른다. 그대로라고 단정하지 않는다
-const unknownResult = (error: unknown) => !(error instanceof ApiError && error.status < 500)
-
 // 서버가 보낸 문장은 쓰지 않고 무엇이 안 됐는지와 무엇이 그대로인지 적는다
 function failureText(action: Action, error: unknown, pastDue: boolean) {
-  if (unknownResult(error)) return `${{ cancel: '해지', resume: '해지 취소', refund: '환불', clearDowngrade: '플랜 변경 취소' }[action]} 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요`
+  // 처리됐는지 모르면 그대로라고 단정하지 않는다
+  if (unsettled(error)) return `${{ cancel: '해지', resume: '해지 취소', refund: '환불', clearDowngrade: '플랜 변경 취소' }[action]} 결과를 확인하지 못했어요. 다시 시도해도 한 번만 처리돼요`
   const code = error instanceof ApiError ? error.code : undefined
   if (code === 'RATE_LIMITED') return errorMessage(error)
   if (action === 'refund' && code === 'BILLING_REFUND_NOT_ALLOWED') return '환불 조건이 바뀌어 환불하지 못했어요. 구독은 그대로예요'
@@ -148,7 +146,7 @@ function Manage() {
       card.current?.focus()
     } catch (error) {
       // 서버가 거절했으면 다음에는 새 요청으로 보낸다. 결과를 모르면 키를 남겨 다시 시도가 한 번만 처리되게 한다
-      if (!unknownResult(error)) delete keys.current[action]
+      if (!unsettled(error)) delete keys.current[action]
       billingApi.subscription().then(setLatest, () => undefined)
       setFailure({ action, error })
     } finally {

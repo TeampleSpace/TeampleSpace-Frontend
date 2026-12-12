@@ -1,5 +1,9 @@
+import { ApiError } from '../../shared/api/client.ts'
 import { api } from '../session/api.ts'
 import { billingPlansSchema, checkoutStartSchema, checkoutStatusSchema, subscriptionReplySchema, subscriptionSchema, transactionListSchema, upgradeQuoteSchema } from './model.ts'
+
+// 응답이 끊겼거나 서버 오류, 같은 키의 요청을 아직 처리하는 중이면 결과를 모른다. 키를 남겨 같은 요청으로 다시 보낸다
+export const unsettled = (error: unknown) => !(error instanceof ApiError && error.status < 500 && error.code !== 'REQUEST_IN_PROGRESS')
 
 export type CheckoutRequest = { kind: 'subscribe'; planKey: string; planVersion: string; termsVersion: string; termsAccepted: true }
 
