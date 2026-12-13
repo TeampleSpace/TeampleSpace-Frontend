@@ -112,3 +112,67 @@ test('1000자를 넘게 고르면 앞 1000자만 쓰고 이모지를 반으로 �
   // 공유 문서가 아니면 글로만 찾는다
   expect(anchor.start).toBeUndefined()
 })
+
+test('내가 지운 글을 다시 쓰면 표시가 돌아오고 같은 낱말의 다른 자리에는 붙지 않는다', async () => {
+  const [mine, theirs] = pair()
+  mine.editor.commands.setContent('가게 앞 사과는 비싸다. 시장 끝 골목 가게의 사과는 싸다.', { contentType: 'markdown' })
+  const second = mine.editor.state.doc.textContent.lastIndexOf('사과') + 1
+  mine.editor.commands.setTextSelection({ from: second, to: second + 2 })
+  const anchor = anchorOf(mine.editor.state)!
+  mine.link.set({ items: [note('n1', anchor)] })
+  theirs.link.set({ items: [note('n1', anchor)] })
+  const where = (editor: Editor) => editor.view.dom.querySelector('[data-comment]')?.parentElement?.textContent
+
+  // 노트가 달린 쪽을 지우면 남은 사과로 옮겨 가지 않는다
+  mine.editor.commands.deleteRange({ from: second, to: second + 2 })
+  await settle()
+  expect(marked(mine.editor)).toBe('')
+  expect(marked(theirs.editor)).toBe('')
+  expect(mine.link.get().missing).toEqual(['n1'])
+  expect(theirs.link.get().missing).toEqual(['n1'])
+  // 다른 곳을 고쳐도 그대로 찾지 못한 노트다
+  mine.editor.commands.insertContentAt(1, '오늘 ')
+  expect(marked(mine.editor)).toBe('')
+
+  // 같은 자리에 다시 쓰면 내 창과 팀원 창 모두 표시가 돌아온다
+  mine.editor.commands.insertContentAt(at(mine.editor, '는 싸다'), '사과')
+  await settle()
+  expect(marked(mine.editor)).toBe('사과')
+  expect(marked(theirs.editor)).toBe('사과')
+  expect(where(mine.editor)).toContain('골목 가게의 사과는 싸다')
+  expect(mine.link.get().missing).toEqual([])
+})
+
+test('잘라서 다른 곳에 붙인 긴 글은 따라가고 짧은 낱말은 원문이 바뀐 것으로 둔다', async () => {
+  const [mine, theirs] = pair()
+  mine.editor.commands.setContent('첫 문단에서 다회용 컵 대여 제도를 설명한다.\n\n둘째 문단은 비용을 다룬다.', { contentType: 'markdown' })
+  const pick = (text: string) => {
+    const from = at(mine.editor, text)
+    mine.editor.commands.setTextSelection({ from, to: from + text.length })
+    return anchorOf(mine.editor.state)!
+  }
+  const items = [note('long', pick('다회용 컵 대여 제도')), note('short', pick('비용'))]
+  mine.link.set({ items })
+  theirs.link.set({ items })
+
+  // 팀원이 두 글을 잘라 다른 문단에 붙인다
+  for (const text of ['다회용 컵 대여 제도', '비용']) {
+    const from = at(theirs.editor, text)
+    theirs.editor.commands.deleteRange({ from, to: from + text.length })
+  }
+  theirs.editor.commands.insertContentAt(theirs.editor.state.doc.content.size - 1, ' 다회용 컵 대여 제도와 비용')
+  await settle()
+  for (const side of [mine, theirs]) {
+    expect(marked(side.editor)).toBe('다회용 컵 대여 제도')
+    expect(side.link.get().missing).toEqual(['short'])
+  }
+})
+
+test('1000자에서 자른 글이 문단 사이에서 끝나면 끝 공백을 빼서 앞 문단 끝에 붙인다', () => {
+  const editor = new Editor({ extensions: memoExtensions(), content: `${'가'.repeat(999)}\n\n나다`, contentType: 'markdown' })
+  editors.push(editor)
+  editor.commands.selectAll()
+  const anchor = anchorOf(editor.state)!
+  expect(anchor.exact).toBe('가'.repeat(999))
+  expect(anchor.suffix).toBe('\n나다')
+})
