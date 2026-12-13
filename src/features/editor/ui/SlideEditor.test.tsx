@@ -884,6 +884,33 @@ test('배율을 버튼, 단축키, Ctrl 휠로 바꾸고 맞춤으로 돌아온�
   expect(shown()).toBe(before)
 })
 
+test('작은 Ctrl 휠을 이어 굴려도 가리킨 자리가 밀리지 않고 버튼으로 바꾸면 기다리던 휠 알림을 버린다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const area = target.closest('section')!.querySelector<HTMLElement>('[class*=stageArea]')!
+  const frame = area.firstElementChild as HTMLElement
+  // jsdom에는 배치가 없어 스크롤을 정수 픽셀로 반올림하는 브라우저처럼 흉내 낸다
+  let scroll = 0
+  frame.getBoundingClientRect = () => ({ left: -scroll, top: 0, width: 0, height: 0 }) as DOMRect
+  area.scrollBy = ((x: number) => { scroll = Math.round(scroll + x) }) as typeof area.scrollBy
+  const scale = () => parseFloat(area.querySelector<HTMLElement>('div[style*="width"]')!.style.width) / exampleSnapshot.presentation!.canvas.width
+  // 배율 100%에서 시작한다
+  while (scale() < 1) fireEvent.click(screen.getByRole('button', { name: '확대' }))
+  const start = (500 + scroll) / scale()
+  for (let step = 0; step < 40; step++) fireEvent.wheel(area, { deltaY: -6, ctrlKey: true, clientX: 500, clientY: 10 })
+  expect(scale()).toBeGreaterThan(1.4)
+  // 가리킨 문서 좌표가 화면에서 1px 안쪽으로 남는다
+  expect(Math.abs((500 + scroll) - start * scale())).toBeLessThanOrEqual(1)
+
+  // 휠 알림을 기다리는 동안 맞춤을 누르면 맞춤 알림만 남는다
+  fireEvent.click(screen.getByRole('button', { name: '맞춤' }))
+  expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
+  expect(screen.queryByText(/^배율 \d+%$/)).toBeNull()
+})
+
 // 고른 요소 버튼. 배율 맞춤 버튼도 눌린 상태라 요소 버튼만 센다
 const chosen = () => screen.queryAllByRole('button', { pressed: true }).filter((button) => button.dataset.element)
 

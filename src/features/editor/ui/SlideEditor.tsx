@@ -387,6 +387,10 @@ function Workspace({
   const selectedRef = useRef<string[]>([])
   // 배율을 바꿀 때 기준이 된 화면 위치와 그 자리의 문서 좌표. 다시 그린 뒤 같은 점이 그 자리에 오게 스크롤한다
   const anchor = useRef<{ x: number; y: number; docX: number; docY: number }>(undefined)
+  // 휠은 잇달아 오므로 멈춘 뒤 마지막 배율만 알린다. 그동안은 처음 기준점을 지킨다
+  const wheelTimer = useRef<number>(undefined)
+  const wheelAnchor = useRef<{ x: number; y: number; docX: number; docY: number }>(undefined)
+  useEffect(() => () => window.clearTimeout(wheelTimer.current), [])
   const [help, setHelp] = useState(false)
   // 단축키 결과 안내. 화면 읽기 도구에도 읽힌다
   const [message, setMessage] = useState('')
@@ -437,13 +441,21 @@ function Workspace({
   const scale = zoom > 0 ? zoom : fit
 
   // next가 0이면 화면 맞춤이다. at이 없으면 보이는 영역의 가운데를 기준으로 한다
+  // at은 휠에서만 온다. 버튼이나 단축키로 바꾸면 기다리던 휠 알림과 휠 기준점을 버린다
   function zoomTo(next: number, at?: { clientX: number; clientY: number }) {
+    if (!at) {
+      window.clearTimeout(wheelTimer.current)
+      wheelAnchor.current = undefined
+    }
     const frame = area?.firstElementChild?.getBoundingClientRect()
     if (area && frame) {
       const box = area.getBoundingClientRect()
       const x = at?.clientX ?? box.left + box.width / 2
       const y = at?.clientY ?? box.top + box.height / 2
-      anchor.current = { x, y, docX: (x - frame.left) / scale, docY: (y - frame.top) / scale }
+      // 이어지는 휠은 처음 가리킨 문서 좌표를 그대로 기준으로 삼아 스크롤 반올림이 쌓이지 않게 한다
+      const held = wheelAnchor.current
+      anchor.current = at && held && held.x === x && held.y === y ? held
+        : { x, y, docX: (x - frame.left) / scale, docY: (y - frame.top) / scale }
     }
     const value = next > 0 ? clampZoom(next) : 0
     setZoom(value)
@@ -459,14 +471,15 @@ function Workspace({
   }, [area, scale])
 
   // Ctrl이나 Cmd를 누른 휠과 트랙패드 오므리기로 가리킨 곳을 기준으로 확대한다
-  // 휠은 잇달아 오므로 멈춘 뒤 마지막 배율만 알린다
-  const wheelTimer = useRef<number>(undefined)
-  useEffect(() => () => window.clearTimeout(wheelTimer.current), [])
   const onZoomWheel = useEffectEvent((event: WheelEvent) => {
     const step = event.deltaMode === 1 ? 16 : 1
     const text = zoomTo(scale * Math.exp(-event.deltaY * step * 0.002), event)
+    wheelAnchor.current = anchor.current
     window.clearTimeout(wheelTimer.current)
-    wheelTimer.current = window.setTimeout(() => setMessage(text), 300)
+    wheelTimer.current = window.setTimeout(() => {
+      wheelAnchor.current = undefined
+      setMessage(text)
+    }, 300)
   })
   useEffect(() => {
     if (!area) return
