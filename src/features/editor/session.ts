@@ -640,6 +640,12 @@ export function createEditorSession(options: {
         throw new Error('저장이 끝난 뒤 다시 시도해 주세요')
       }
       recordAll()
+      // 앞 요소의 삭제 응답을 기다리는 동안 뒤 요소의 자동 저장이 나가 삭제가 막히지 않게 모두 멈춘다
+      for (const id of targets) {
+        const entry = entries.get(id)
+        clearTimeout(entry?.saveTimer)
+        if (entry) entry.saveTimer = undefined
+      }
       const at = undoStack.length
       const removed: Single[] = []
       try {
@@ -651,6 +657,11 @@ export function createEditorSession(options: {
         }
       } finally {
         if (removed.length > 0) push(bundle(removed), at)
+        // 지우지 못한 요소는 남은 입력 저장을 이어 간다
+        for (const id of targets) {
+          const entry = entries.get(id)
+          if (entry?.draft && !entry.flight && !entry.saveTimer && !find(id)?.element.deletedAt) send(id)
+        }
       }
     })
   }
