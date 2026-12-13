@@ -407,7 +407,7 @@ export function createEditorSession(options: {
     const items = flat(op)
     const done = new Set<Single>()
     const gone = new Set<Single>()
-    let failure: { error: unknown } | undefined
+    let failure: { error: unknown; item: Single } | undefined
     try {
       // 되돌릴 때는 한 순서의 반대로 처리한다
       for (const item of forward ? items : [...items].reverse()) {
@@ -416,15 +416,20 @@ export function createEditorSession(options: {
           if (result === 'done') done.add(item)
           if (result === 'gone') gone.add(item)
         } catch (error) {
-          failure = { error }
+          failure = { error, item }
           break
         }
       }
+      // 기다리는 사이 다른 팀원이 슬라이드를 지웠으면 그 슬라이드의 기록은 어느 쪽에도 남기지 않는다
+      const live = (item: Single) => item.kind === 'edit'
+        ? find(item.id) !== undefined
+        : doc?.slides.some((slide) => slide.id === item.element.slideId) === true
       // 적용하지 못한 것은 남겨 다시 시도할 수 있게 하고 적용한 것만 반대쪽 기록으로 옮긴다
-      const left = items.filter((item) => !done.has(item) && !gone.has(item))
+      const left = items.filter((item) => !done.has(item) && !gone.has(item) && live(item))
+      const moved = items.filter((item) => done.has(item) && live(item))
       if (left.length > 0) place(from, fromAt, bundle(left), cleared)
-      if (done.size > 0) place(to, toAt, bundle(items.filter((item) => done.has(item))), cleared)
-      if (failure) throw failure.error
+      if (moved.length > 0) place(to, toAt, bundle(moved), cleared)
+      if (failure && live(failure.item)) throw failure.error
       return done.size > 0
     } finally {
       stepping = false
@@ -550,11 +555,14 @@ export function createEditorSession(options: {
         if (error instanceof TransportError) return request()
         throw error
       })
+      // 기다리는 사이 슬라이드째 지워졌으면 더 맞출 것이 없다
+      if (!find(elementId)) return
       bumpVersions(elementId, result)
       markDeleted(elementId, result.tombstone.version, result.tombstone.deletedAt)
     } catch (error) {
-      // 삭제 이벤트로 이미 지워진 것을 확인했으면 성공으로 본다
-      if (find(elementId)?.element.deletedAt) return
+      // 삭제 이벤트로 이미 지워진 것을 확인했거나 슬라이드째 지워졌으면 성공으로 본다
+      const found = find(elementId)
+      if (!found || found.element.deletedAt) return
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') resync()
       if (entry?.draft) send(elementId)
       throw error
