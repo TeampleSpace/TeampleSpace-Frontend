@@ -343,6 +343,23 @@ test('작게 보이는 변의 가운데 손잡이는 모서리 손잡이를 덮�
   expect(names).toEqual(['왼쪽 위 크기 조절', '오른쪽 위 크기 조절', '오른쪽 크기 조절', '오른쪽 아래 크기 조절', '왼쪽 아래 크기 조절', '왼쪽 크기 조절'])
 })
 
+test('가운데 손잡이로 줄이다 작게 보이는 변이 되어도 끄는 손잡이는 남아 놓을 때 저장한다', () => {
+  const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' }, geometry: { ...target.geometry, width: 600, height: 120 } }
+  const onChangeMany = vi.fn()
+  const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}
+    locked={() => false} onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany} onCommit={vi.fn()} />)
+  const edge = view.getByRole('button', { name: '오른쪽 크기 조절' })
+  const pointer = { pointerId: 1, isPrimary: true, button: 0 }
+  fireEvent.pointerDown(edge, { ...pointer, clientX: 0, clientY: 0 })
+  // 비율을 지켜 높이가 12로 줄면 위와 아래 가운데 손잡이는 빠지고 끄는 손잡이만 남는다
+  fireEvent.pointerMove(edge, { ...pointer, clientX: -540, clientY: 0 })
+  expect(edge.isConnected).toBe(true)
+  expect(view.queryByRole('button', { name: '위 크기 조절' })).toBeNull()
+  fireEvent.pointerUp(edge, { ...pointer, clientX: -540, clientY: 0 })
+  expect(onChangeMany).toHaveBeenCalledOnce()
+  expect(onChangeMany.mock.lastCall![0][0].patch.geometry).toMatchObject({ width: 60, height: 12 })
+})
+
 test('이미지 손잡이는 Shift가 비율을 푼다고 안내한다', () => {
   const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' } }
   const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}

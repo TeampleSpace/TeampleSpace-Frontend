@@ -137,7 +137,9 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
   }
 
   // 화면에서 작게 보이는 변의 가운데 손잡이는 모서리 손잡이를 덮으니 빼고 모서리로 조절한다
-  const visible = (handle: Handle) => (handle.x !== 0 || box.width * scale >= 16) && (handle.y !== 0 || box.height * scale >= 16)
+  // 끄는 중인 손잡이는 놓을 때까지 남겨 둬야 놓기를 받아 저장한다
+  const visible = (handle: Handle) => (active && 'handle' in active && active.handle.x === handle.x && active.handle.y === handle.y)
+    || ((handle.x !== 0 || box.width * scale >= 16) && (handle.y !== 0 || box.height * scale >= 16))
 
   const handleStyle = (left: string, top: string, cursor?: string, handle?: Handle): CSSProperties =>
     ({ left, top, cursor, transform: `translate(-50%, -50%) scale(${1 / scale})`, '--hx': handle?.x ?? 0, '--hy': handle?.y ?? 0 } as CSSProperties)
