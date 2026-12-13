@@ -30,7 +30,8 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
   origin: () => { left: number; top: number } | undefined
   onPreview: (next?: Next) => void
   // commit이면 한 번의 조작이 끝났다. 키보드 조절은 방향키 이동처럼 이어서 쌓는다
-  onApply: (next: Next, commit: boolean) => void
+  // 끌기는 시작 때 좌표 base를 함께 보내 바꾼 만큼만 최신 좌표에 더하게 한다
+  onApply: (next: Next, commit: boolean, base?: Next) => void
   onExit: () => void
 }) {
   const [active, setActive] = useState<Active>()
@@ -96,7 +97,7 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
       if (active?.pointerId !== event.pointerId) return
       const next = compute(event, active)
       stop()
-      onApply(next, true)
+      onApply(next, true, mapped(active.base))
     },
     onPointerCancel: stop,
     onLostPointerCapture: () => { if (active) stop() },
@@ -135,7 +136,13 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
     onApply(mapped([{ ...single.geometry, rotation: normalAngle(values[event.key]) }]), false)
   }
 
-  const handleStyle = (left: string, top: string, cursor?: string): CSSProperties => ({ left, top, cursor, transform: `translate(-50%, -50%) scale(${1 / scale})` })
+  // 화면에서 작게 보이는 변의 가운데 손잡이는 모서리 손잡이를 덮으니 빼고 모서리로 조절한다
+  // 끄는 중인 손잡이는 놓을 때까지 남겨 둬야 놓기를 받아 저장한다
+  const visible = (handle: Handle) => (active && 'handle' in active && active.handle.x === handle.x && active.handle.y === handle.y)
+    || ((handle.x !== 0 || box.width * scale >= 16) && (handle.y !== 0 || box.height * scale >= 16))
+
+  const handleStyle = (left: string, top: string, cursor?: string, handle?: Handle): CSSProperties =>
+    ({ left, top, cursor, transform: `translate(-50%, -50%) scale(${1 / scale})`, '--hx': handle?.x ?? 0, '--hy': handle?.y ?? 0 } as CSSProperties)
 
   return (
     <div className={styles.transform} data-transform={single ? 'one' : 'group'}
@@ -156,10 +163,10 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
               center: { x: at.left + (x + width / 2) * scale, y: at.top + (y + height / 2) * scale } }
           })} />
       </>}
-      {handles.map((handle) => (
+      {handles.filter(visible).map((handle) => (
         <button key={handle.name} type="button" className={styles.resizeHandle} data-handle={handle.name}
           aria-label={`${handle.label} 크기 조절`} title={image ? '끌어서 크기 조절, Shift를 누르면 비율을 풀어요' : '끌어서 크기 조절, Shift를 누르면 비율 유지'}
-          style={handleStyle(`${(handle.x + 1) * 50}%`, `${(handle.y + 1) * 50}%`, cursorOf(handle, rotation))}
+          style={handleStyle(`${(handle.x + 1) * 50}%`, `${(handle.y + 1) * 50}%`, cursorOf(handle, rotation), handle)}
           onKeyDown={(event) => resizeKey(event, handle)}
           {...pointer((event) => ({ pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY }, base: geometries, handle }))} />
       ))}

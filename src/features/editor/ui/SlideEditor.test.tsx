@@ -496,7 +496,8 @@ test('박스 그라디언트와 반경을 저장하고 다시 열어 단색과 �
   expect(Number(gradient.getAttribute('x2'))).toBeGreaterThan(Number(gradient.getAttribute('x1')))
   expect(Number(gradient.getAttribute('y2'))).toBeLessThan(Number(gradient.getAttribute('y1')))
   const rectangle = document.querySelector(`rect[fill="url(#${gradient.id})"]`)
-  expect(rectangle?.getAttribute('rx')).toBe('26')
+  // 저장한 반경은 바깥 가장자리 기준이라 외곽선은 굵기 2의 절반만큼 작은 반경으로 긋는다
+  expect(rectangle?.getAttribute('rx')).toBe('25')
 
   fireEvent.change(screen.getByLabelText('채우기 방식'), { target: { value: 'solid' } })
   await waitFor(() => expect(saved()).not.toHaveProperty('gradient'))
@@ -883,6 +884,33 @@ test('배율을 버튼, 단축키, Ctrl 휠로 바꾸고 맞춤으로 돌아온�
   expect(shown()).toBe(before)
 })
 
+test('작은 Ctrl 휠을 이어 굴려도 가리킨 자리가 밀리지 않고 버튼으로 바꾸면 기다리던 휠 알림을 버린다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const area = target.closest('section')!.querySelector<HTMLElement>('[class*=stageArea]')!
+  const frame = area.firstElementChild as HTMLElement
+  // jsdom에는 배치가 없어 스크롤을 정수 픽셀로 반올림하는 브라우저처럼 흉내 낸다
+  let scroll = 0
+  frame.getBoundingClientRect = () => ({ left: -scroll, top: 0, width: 0, height: 0 }) as DOMRect
+  area.scrollBy = ((x: number) => { scroll = Math.round(scroll + x) }) as typeof area.scrollBy
+  const scale = () => parseFloat(area.querySelector<HTMLElement>('div[style*="width"]')!.style.width) / exampleSnapshot.presentation!.canvas.width
+  // 배율 100%에서 시작한다
+  while (scale() < 1) fireEvent.click(screen.getByRole('button', { name: '확대' }))
+  const start = (500 + scroll) / scale()
+  for (let step = 0; step < 40; step++) fireEvent.wheel(area, { deltaY: -6, ctrlKey: true, clientX: 500, clientY: 10 })
+  expect(scale()).toBeGreaterThan(1.4)
+  // 가리킨 문서 좌표가 화면에서 1px 안쪽으로 남는다
+  expect(Math.abs((500 + scroll) - start * scale())).toBeLessThanOrEqual(1)
+
+  // 휠 알림을 기다리는 동안 맞춤을 누르면 맞춤 알림만 남는다
+  fireEvent.click(screen.getByRole('button', { name: '맞춤' }))
+  expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
+  expect(screen.queryByText(/^배율 \d+%$/)).toBeNull()
+})
+
 // 고른 요소 버튼. 배율 맞춤 버튼도 눌린 상태라 요소 버튼만 센다
 const chosen = () => screen.queryAllByRole('button', { pressed: true }).filter((button) => button.dataset.element)
 
@@ -1047,7 +1075,7 @@ test('슬라이드를 추가하고 복제하면 바로 뒤에 넣어 그 슬라�
   await waitFor(() => expect(slideLinks()).toHaveLength(3))
   const added = server.getDocument().slideIds[2]
   await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(added)))
-  expect(slideLinks()[2].getAttribute('aria-current')).toBe('page')
+  await waitFor(() => expect(slideLinks()[2].getAttribute('aria-current')).toBe('page'))
 
   fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 복제' }))
   await waitFor(() => expect(slideLinks()).toHaveLength(4))
@@ -1055,7 +1083,7 @@ test('슬라이드를 추가하고 복제하면 바로 뒤에 넣어 그 슬라�
   await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(copy)))
 
   // 맨 뒤 슬라이드는 더 뒤로 보낼 수 없고 앞으로는 옮길 수 있다
-  expect(screen.getByRole('button', { name: '현재 슬라이드를 뒤로' }).getAttribute('aria-disabled')).toBe('true')
+  await waitFor(() => expect(screen.getByRole('button', { name: '현재 슬라이드를 뒤로' }).getAttribute('aria-disabled')).toBe('true'))
   fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드를 앞으로' }))
   await waitFor(() => expect(server.getDocument().slideIds).toEqual([first, slideId, copy, added]))
   expect((await screen.findByText('3번째로 옮겼어요')).getAttribute('role')).toBe('status')
@@ -1287,7 +1315,7 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   const live = () => server.getDocument().slides.find((candidate) => candidate.id === slideId)!.elements
   const stored = () => live().find((element) => element.id === table.id) as unknown as typeof table | undefined
 
-  const placeholder = await screen.findByRole('button', { name: '표시하지 못하는 요소' })
+  const placeholder = await screen.findByRole('button', { name: '표시하지 못하는 요소 표' })
   expect(screen.getByText('아직 표시하지 못하는 요소예요')).toBeTruthy()
 
   // 팀원이 모르는 종류를 더해도 스냅샷을 다시 읽지 않고 자리 표시로 더한다
@@ -1297,10 +1325,14 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
     body: { generation: 1, clientMutationId: crypto.randomUUID(), element: { id: crypto.randomUUID(), type: 'chart', geometry: chart.geometry, content: chart.content, style: chart.style } },
   })
   await waitFor(() => expect(screen.getAllByText('아직 표시하지 못하는 요소예요')).toHaveLength(2))
+  expect(screen.getByRole('button', { name: '표시하지 못하는 요소 차트' })).toBeTruthy()
   expect(session.getState().stats.snapshots).toBe(1)
 
   fireEvent.keyDown(placeholder, { key: ' ' })
   expect(screen.getByRole('heading', { name: '표시하지 못하는 요소' })).toBeTruthy()
+  const inspector = screen.getByRole('complementary', { name: '요소 정보' })
+  expect(inspector.textContent).toContain('아직 표시하지 못하는 요소예요')
+  expect(within(inspector).getByRole('listitem').textContent).toBe('표')
   fireEvent.keyDown(placeholder, { key: 'ArrowRight' })
   await waitFor(() => expect(stored()!.geometry.x).toBeGreaterThan(table.geometry.x))
   expect(stored()).toMatchObject({ type: 'table', content: table.content, style: table.style })
@@ -1314,7 +1346,8 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   }
   expect(sent.filter((request) => request.method === 'POST' && request.body.element)).toHaveLength(0)
 
-  fireEvent.keyDown(placeholder, { key: 'Delete' })
+  // 요소 정보의 삭제 버튼으로 지운다
+  fireEvent.click(within(screen.getByRole('complementary', { name: '요소 정보' })).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(stored()).toBeUndefined())
   fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
   await waitFor(() => expect(live().filter((element) => (element.type as string) === 'table')).toHaveLength(1))

@@ -12,7 +12,7 @@
   pointer-events: none;
 }
 
-/* 슬라이드와 같은 좌표계. 흰 슬라이드 위의 표시는 다크 테마에서도 라이트 색을 쓴다 */
+/* 슬라이드와 같은 좌표계. 슬라이드 바탕은 테마와 상관없으니 위에 그리는 표시는 테마에 따라 바뀌지 않는 색을 쓴다 */
 .layer {
   position: absolute;
   top: var(--space-12);
@@ -38,9 +38,10 @@
   outline-offset: calc(2px / var(--stage-scale));
 }
 
+/* 밝은 슬라이드와 어두운 슬라이드 위에서 모두 보이게 손잡이와 같은 강조색을 쓴다 */
 .selected,
 .selected:focus-visible {
-  outline: calc(2px / var(--stage-scale)) solid var(--color-primary);
+  outline: calc(2px / var(--stage-scale)) solid var(--color-accent-bright);
   outline-offset: calc(2px / var(--stage-scale));
 }
 
@@ -126,20 +127,23 @@
 
 .cornerFrame { position: absolute; pointer-events: none; }
 .cornerHandle { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; cursor: ew-resize; }
-.cornerHandle::before { content: ''; width: 10px; height: 10px; border: 2px solid var(--color-primary); border-radius: 50%; background: white; box-shadow: 0 0 0 1px white; }
-.cornerHandle:focus-visible { outline: 2px solid var(--color-primary); border-radius: 50%; }
-.cornerHandle[data-radius]::after { content: attr(data-radius); position: absolute; left: 100%; padding: 2px 5px; border-radius: 4px; color: white; background: var(--color-primary); font: var(--text-meta); white-space: nowrap; pointer-events: none; }
+.cornerHandle::before { content: ''; width: 10px; height: 10px; border: 2px solid var(--color-accent-bright); border-radius: 50%; background: white; box-shadow: 0 0 0 1px white; }
+.cornerHandle:focus-visible { outline: 2px solid var(--color-accent-bright); border-radius: 50%; }
+.cornerHandle[data-radius]::after { content: attr(data-radius); position: absolute; left: 100%; padding: 2px 5px; border-radius: 4px; color: white; background: #1c1c1a; font: var(--text-meta); white-space: nowrap; pointer-events: none; }
 
 /* 고른 요소의 크기와 회전 손잡이. 보이는 크기는 6px이고 누르는 영역은 넓힌다. 배율과 상관없이 화면에서 같은 크기다
    다크 테마에서도 흰 슬라이드 위에서 보이게 선택 상자와 같은 강조색을 쓴다 */
 .transform { position: absolute; z-index: 4; pointer-events: none; }
 .transform[data-transform='group'] { border: calc(1px / var(--stage-scale)) solid var(--color-accent-bright); }
 .resizeHandle,
-.rotateHandle { position: absolute; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; }
+.rotateHandle { position: absolute; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; --reach: 5px; }
 @media (pointer: coarse) {
   .resizeHandle,
-  .rotateHandle { width: 24px; height: 24px; }
+  .rotateHandle { width: 24px; height: 24px; --reach: 9px; }
 }
+/* 누르는 영역은 바깥으로 밀고 보이는 점은 제자리에 둔다. 최소 크기로 줄여도 마주 보는 손잡이가 겹치지 않는다 */
+.resizeHandle { translate: calc(var(--hx) * var(--reach) / var(--stage-scale)) calc(var(--hy) * var(--reach) / var(--stage-scale)); }
+.resizeHandle::before { translate: calc(var(--hx) * -1 * var(--reach)) calc(var(--hy) * -1 * var(--reach)); }
 .resizeHandle::before,
 .rotateHandle::before { content: ''; box-sizing: border-box; width: 6px; height: 6px; border: 1px solid var(--color-accent-bright); background: white; }
 .rotateHandle::before { border-radius: 50%; }

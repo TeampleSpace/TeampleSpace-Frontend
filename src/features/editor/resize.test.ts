@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { minSize, normalAngle, resizeGroup, resizeOne, rotated } from './resize.ts'
+import { minSize, normalAngle, rebased, resizeGroup, resizeOne, rotated } from './resize.ts'
 import { bounds, union } from './selection.ts'
 
 const base = { x: 100, y: 100, width: 200, height: 100, rotation: 0, z: 1 }
@@ -79,4 +79,14 @@ test('각도는 가운데에서 본 포인터 방향만큼 돌리고 Shift면 15
   expect(rotated(0, center, { x: 0, y: -10 }, { x: 10, y: -8 }, true)).toBe(45)
   expect(normalAngle(-30)).toBe(330)
   expect(normalAngle(720.4)).toBe(0)
+})
+
+test('손잡이로 바꾼 만큼만 놓는 순간의 최신 좌표에 더해 끄는 도중의 팀원 변경을 지킨다', () => {
+  const next = { ...base, width: 260, rotation: 30 }
+  // 그사이 바뀐 것이 없으면 계산한 좌표 그대로다
+  expect(rebased(base, base, next)).toEqual(next)
+  // 팀원이 옮기고 앞으로 가져온 요소는 그 자리와 순서를 지키고 너비와 각도만 바뀐다
+  expect(rebased({ ...base, x: 140, y: 90, z: 5 }, base, next)).toEqual({ x: 140, y: 90, width: 260, height: 100, rotation: 30, z: 5 })
+  // 팀원이 줄인 만큼과 내가 줄인 만큼이 겹쳐도 최소 크기 아래로 내려가지 않고 각도는 0에서 360 사이다
+  expect(rebased({ ...base, width: 20, rotation: 350 }, base, { ...base, width: 100, rotation: 40 })).toMatchObject({ width: minSize, rotation: 30 })
 })
