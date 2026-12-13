@@ -47,6 +47,8 @@
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
 .chips li, .position label { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-16); border: 1px solid var(--color-border); border-radius: var(--radius-md); font: var(--text-nav); }
 .position { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* 여러 요소를 고른 동안 함께 쓰는 동작 */
+.multiActions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .position input { width: 64px; min-height: 32px; border: none; background: transparent; font: inherit; color: var(--color-ink); }
 .position input:disabled { color: var(--color-tertiary); }
 /* 작은 제목과 같은 글자로 쓴다 */
