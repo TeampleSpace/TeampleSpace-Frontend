@@ -219,3 +219,6 @@ export const jobErrorMessages: Record<string, string> = {
   JOB_ATTEMPTS_EXHAUSTED: '분석을 끝내지 못했어요. 다시 시도해 주세요',
   JOB_TARGET_GONE: '자료가 삭제되어 분석을 멈췄어요',
 }
+
+// 진행률을 아직 모르면 값 없이 두어 움직이는 막대로 보여 준다
+export const jobPercent = (job: Pick<Job, 'status' | 'progress'>) => job.status === 'running' && job.progress > 0 ? job.progress : undefined

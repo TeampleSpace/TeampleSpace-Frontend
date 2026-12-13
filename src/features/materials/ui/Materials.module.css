@@ -43,9 +43,6 @@
 .origin { display: flex; flex-direction: column; gap: 4px; color: var(--color-secondary); }
 .origin > * { overflow-wrap: anywhere; }
 .job, .state { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) 0; border-block: 1px solid var(--color-border); }
-.jobBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); }
-.jobStatus { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--space-8); font: var(--text-nav); }
-.jobStatus span { font: var(--text-meta); color: var(--color-secondary); font-variant-numeric: tabular-nums; }
 .jobFallback, .stateMessage { color: var(--color-secondary); }
 .state > p:first-child { font: var(--text-status-title); }
 .info { padding: var(--space-16); border-radius: var(--radius-lg); background: var(--color-subtle); }
