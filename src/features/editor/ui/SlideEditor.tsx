@@ -653,6 +653,7 @@ function Workspace({
             onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
             onChange={(id, patch, input) => session.edit(id, patch, input)}
             onChangeMany={(changes) => session.editMany(changes)}
+            onBlocked={() => setMessage(online ? '충돌한 요소가 있어 옮기지 못했어요' : '연결이 끊겨 옮기지 못했어요')}
             onCommit={(id) => session.endEdit(id)}
             cursors={state.cursors
               .filter((cursor) => cursor.slideId === slide.id)

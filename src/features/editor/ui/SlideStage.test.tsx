@@ -242,6 +242,40 @@ test('Tab으로 고른 뒤 전체 선택하고 Shift와 Enter를 누르면 그 �
   expect(onSelect).toHaveBeenLastCalledWith(all.filter((id) => id !== title.id))
 })
 
+test('충돌한 요소가 섞인 묶음은 끌거나 방향키로 옮기려 할 때 옮기지 않고 알린다', () => {
+  const onChangeMany = vi.fn()
+  const onBlocked = vi.fn()
+  const onSelect = vi.fn()
+  const view = render(<SlideStage canvas={presentation.canvas} slide={slide} scale={1} selectedIds={[target.id, title.id]}
+    locked={(id) => id === title.id} onSelect={onSelect} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany}
+    onCommit={vi.fn()} onBlocked={onBlocked} />)
+  const hit = view.container.querySelector<HTMLElement>(`[data-element="${target.id}"]`)!
+  const { x, y } = target.geometry
+  // 누르기만 하고 떼면 알리지 않고 그 요소 하나로 좁힌다
+  fireEvent.pointerDown(hit, { clientX: x + 5, clientY: y + 5, button: 0, pointerId: 1 })
+  fireEvent.pointerUp(hit, { pointerId: 1 })
+  expect(onBlocked).not.toHaveBeenCalled()
+  expect(onSelect).toHaveBeenLastCalledWith([target.id])
+
+  fireEvent.pointerDown(hit, { clientX: x + 5, clientY: y + 5, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(hit, { clientX: x + 40, clientY: y + 5, pointerId: 1 })
+  fireEvent.pointerUp(hit, { pointerId: 1 })
+  expect(onBlocked).toHaveBeenCalledTimes(1)
+  expect(onChangeMany).not.toHaveBeenCalled()
+
+  fireEvent.keyDown(hit, { key: 'ArrowRight' })
+  expect(onBlocked).toHaveBeenCalledTimes(2)
+  expect(onChangeMany).not.toHaveBeenCalled()
+
+  // 잠긴 요소 하나만 옮기려 할 때는 따로 알리지 않는다
+  const locked = view.container.querySelector<HTMLElement>(`[data-element="${title.id}"]`)!
+  view.rerender(<SlideStage canvas={presentation.canvas} slide={slide} scale={1} selectedIds={[title.id]}
+    locked={(id) => id === title.id} onSelect={onSelect} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany}
+    onCommit={vi.fn()} onBlocked={onBlocked} />)
+  fireEvent.keyDown(locked, { key: 'ArrowRight' })
+  expect(onBlocked).toHaveBeenCalledTimes(2)
+})
+
 test('정수와 소수 좌표가 섞인 묶음을 끌어도 모든 요소를 같은 거리만큼 옮겨 간격을 지킨다', () => {
   const a = { ...target, id: 'a', geometry: { ...target.geometry, x: 0.5 } }
   const b = { ...title, id: 'b', geometry: { ...title.geometry, x: 100 } }

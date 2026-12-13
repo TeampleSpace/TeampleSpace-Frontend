@@ -23,7 +23,8 @@ import styles from './SlideStage.module.css'
 export type StageCursor = { userId: string; name: string; x: number; y: number }
 
 // ids는 함께 옮기는 요소다. 여러 요소를 고른 채 하나를 눌렀다 떼기만 하면 collapse 요소 하나만 고른다
-type Drag = { ids: string[]; startX: number; startY: number; dx: number; dy: number; moved: number; guides: Guide[]; collapse?: string }
+// blocked는 충돌하거나 연결이 끊겨 옮길 수 없는 묶음이다. 끌기 시작하면 멈추고 알린다
+type Drag = { ids: string[]; startX: number; startY: number; dx: number; dy: number; moved: number; guides: Guide[]; collapse?: string; blocked?: boolean }
 
 // 빈 곳이나 배경에서 끌어 만드는 선택 상자. 좌표는 문서 좌표고 base는 Shift로 더할 때 원래 고른 요소다
 // press는 누른 배경 요소로, 끌지 않고 떼면 그 요소를 고른다
@@ -106,6 +107,8 @@ type Props = {
   onChangeMany: (changes: { id: string; patch: ElementPatch }[]) => void
   // 끌어 놓기나 글 수정처럼 한 번의 조작이 끝났다
   onCommit: (elementId: string) => void
+  // 고른 요소 중 잠긴 것이 있어 묶음을 옮기지 못했다
+  onBlocked?: () => void
   cursors?: StageCursor[]
   // 내 포인터의 문서 좌표. 캔버스를 벗어나면 null이다
   onPointer?: (point: { x: number; y: number } | null) => void
@@ -132,6 +135,7 @@ export function SlideStage({
   onChange,
   onChangeMany,
   onCommit,
+  onBlocked,
   cursors = [],
   onPointer,
 }: Props) {
@@ -191,9 +195,10 @@ export function SlideStage({
     // 여러 요소를 고른 채 그중 하나를 누르면 고른 요소를 함께 옮긴다
     const ids = isChosen(id) && chosen.length > 1 ? chosen : [id]
     if (ids.length === 1) onSelect(ids)
-    if (ids.some(locked)) return
+    const blocked = ids.some(locked)
+    if (blocked && ids.length === 1) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    setDrag({ ids, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, moved: 0, guides: [], collapse: ids.length > 1 ? id : undefined })
+    setDrag({ ids, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, moved: 0, guides: [], collapse: ids.length > 1 ? id : undefined, blocked })
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -202,6 +207,13 @@ export function SlideStage({
     const delta = deltaToDoc(event.clientX - drag.startX, event.clientY - drag.startY, scale)
     const group = drag.ids.flatMap((id) => byId(id)?.geometry ?? [])
     const moved = Math.abs(delta.x) + Math.abs(delta.y)
+    if (drag.blocked) {
+      if (moved >= 2) {
+        setDrag(undefined)
+        onBlocked?.()
+      }
+      return
+    }
     // Alt를 누르고 끌면 맞추지 않고 그대로 옮긴다
     if (group.length === 0 || event.altKey) {
       setDrag({ ...drag, dx: delta.x, dy: delta.y, moved, guides: [] })
@@ -223,6 +235,7 @@ export function SlideStage({
       if (drag.collapse) onSelect([drag.collapse])
       return
     }
+    if (drag.blocked) return
     // 맞춘 축은 계산한 좌표를 그대로 두고 나머지 축만 정수로 맞춘다. 홀수 크기 요소도 가운데에 놓인다
     const cents = (value: number) => Math.round(value * 100) / 100
     const place = (value: number, axis: Guide['axis']) =>
@@ -305,7 +318,11 @@ export function SlideStage({
     const arrow = arrows[event.key]
     // 고른 요소에서 누르면 고른 요소를 함께, 고르지 않은 요소에서 누르면 그 요소만 옮긴다
     const ids = isChosen(element.id) ? chosen : [element.id]
-    if (!arrow || ids.some(locked)) return
+    if (!arrow) return
+    if (ids.some(locked)) {
+      if (ids.length > 1) onBlocked?.()
+      return
+    }
     // 끌기 대신 방향키로 옮긴다. Shift를 누르면 10씩 옮긴다
     event.preventDefault()
     const step = event.shiftKey ? 10 : 1
