@@ -45,10 +45,11 @@ export const templateCovers: Record<string, TemplateCoverSpec> = {
       { kind: 'text', x: 5, y: 84.17, w: 50, size: 2.19, weight: 400, color: '#234b3d', lines: ['교내 일회용품 사용 실태와 개선 방향'] },
     ],
   },
+  // 머리글 연도는 서버 미리보기처럼 화면을 여는 날짜의 연도를 쓴다
   'mono-editorial': {
     background: '#20242d',
     items: [
-      { kind: 'text', x: 5, y: 7.78, w: 78.12, size: 1.88, weight: 700, color: '#ffffff', lines: ['SEMINAR / 2026'] },
+      { kind: 'text', x: 5, y: 7.78, w: 78.12, size: 1.88, weight: 700, color: '#ffffff', lines: [`SEMINAR / ${new Date().getFullYear()}`] },
       { kind: 'text', x: 5, y: 26.67, w: 89.06, size: 8.12, weight: 700, color: '#ffffff', lines: ['캠퍼스 일회용품,', '줄일 수 있을까'] },
       { kind: 'box', x: 5, y: 77.22, w: 17.19, h: 2.22, color: '#f27c36' },
       { kind: 'text', x: 5, y: 87.78, w: 89.06, size: 2.19, weight: 400, color: '#ffffff', lines: ['교내 일회용품 사용 실태와 개선 방향'] },
