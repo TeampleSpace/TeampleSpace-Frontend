@@ -463,6 +463,9 @@ test('표를 넣고 키보드로 셀을 옮기며 고친 것은 한 단계로 �
   fireEvent.change(first, { target: { value: '이름' } })
   fireEvent.keyDown(first, { key: 'Tab' })
   const second = screen.getByRole('textbox', { name: '표 1행 2열 셀 편집' })
+  // 입력창을 눌러도 편집과 선택이 그대로다
+  fireEvent.pointerDown(second, { pointerId: 1, button: 0 })
+  expect(screen.getByRole('textbox', { name: '표 1행 2열 셀 편집' })).toBe(second)
   fireEvent.change(second, { target: { value: '점수' } })
   fireEvent.change(second, { target: { value: 'a'.repeat(501) } })
   expect((second as HTMLTextAreaElement).value).toBe('점수')

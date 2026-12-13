@@ -136,9 +136,9 @@ test('프론트엔드 형식이 계약의 올바른 예제를 모두 받아들�
   const updated = eventEnvelopeSchema.parse(example('event-element-updated.json'))
   expect(elementChangeSchema.safeParse(updated.payload).success).toBe(true)
 
-  // 이 화면이 그리지 못하는 표와 차트는 원래 종류를 둔 자리 표시 요소로 읽고 별과 선은 도형으로 읽는다
-  for (const [name, kind] of [['element-table.json', 'table'], ['element-chart.json', 'chart']]) {
-    expect(elementSchema.parse(example(name)), name).toMatchObject({ type: 'unknown', kind })
+  // 표와 차트는 표와 차트로, 별과 선은 도형으로 읽는다
+  for (const [name, type] of [['element-table.json', 'table'], ['element-chart.json', 'chart']]) {
+    expect(elementSchema.parse(example(name)), name).toMatchObject({ type })
   }
   for (const name of ['element-shape-star.json', 'element-shape-line-arrow.json']) {
     expect(elementSchema.parse(example(name)), name).toMatchObject({ type: 'shape' })
