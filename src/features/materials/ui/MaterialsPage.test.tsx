@@ -83,18 +83,20 @@ test('목록과 유형별 개수, 선택한 자료의 작성자와 출처, 링�
   expect(await row('다회용컵 인터뷰')).toBeTruthy()
 })
 
-test('AI 자료 조사로 저장한 메모는 메모 탭이 아니라 AI 탭에 모인다', async () => {
+test('자료 조사로 저장한 메모는 메모 탭이 아니라 조사 탭에 모인다', async () => {
   mock.seed('memo', '직접 쓴 회의록', { markdown: '회의 내용' })
   mock.seed('memo', '대학생 AI 활용 조사', { markdown: '조사 결과', createdFrom: 'research' })
-  mount()
+  const router = mount()
   const filters = within(await screen.findByRole('navigation', { name: '자료 유형' }))
   expect(filters.getByRole('link', { name: '전체 2' })).toBeTruthy()
   await detailTitle('대학생 AI 활용 조사')
-  expect(screen.getByText(/AI 조사 · 팀원 1 님이 추가/)).toBeTruthy()
+  expect(screen.getByText(/^조사 · 팀원 1 님이 추가/)).toBeTruthy()
   fireEvent.click(filters.getByRole('link', { name: '메모 1' }))
   await waitFor(() => expect(screen.queryByRole('link', { name: /대학생 AI 활용 조사/ })).toBeNull())
   expect(await row('직접 쓴 회의록')).toBeTruthy()
-  fireEvent.click(filters.getByRole('link', { name: 'AI 1' }))
+  // 탭 이름만 조사로 부르고 주소의 유형 값은 그대로다
+  fireEvent.click(filters.getByRole('link', { name: '조사 1' }))
+  await waitFor(() => expect(router.state.location.search).toContain('kind=research'))
   await waitFor(() => expect(screen.queryByRole('link', { name: /직접 쓴 회의록/ })).toBeNull())
   expect(await row('대학생 AI 활용 조사')).toBeTruthy()
 })
@@ -556,12 +558,12 @@ test.each([
 
   const router = mount(`?material=${id}`)
   await detailTitle('요약 중인 회의록')
-  expect(await screen.findByText('AI가 자료를 분석하는 중')).toBeTruthy()
+  expect(await screen.findByText('자료를 분석하는 중')).toBeTruthy()
   mock.get(id)!.deleted = true
   releasePoll()
   expect(await screen.findByText(message)).toBeTruthy()
   expect(screen.queryByRole('heading', { level: 2, name: '요약 중인 회의록' })).toBeNull()
-  expect(screen.queryByText('AI가 자료를 분석하는 중')).toBeNull()
+  expect(screen.queryByText('자료를 분석하는 중')).toBeNull()
   expect(screen.queryByRole('button', { name: '원문 보기' })).toBeNull()
   expect(screen.queryByRole('button', { name: '자료 관리' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '자료 목록 보기' }))
@@ -619,7 +621,7 @@ test('조사로 만든 메모는 목록에서 확인 전만 배지로 띄우고 
   expect(screen.queryByRole('heading', { name: '내용 확인' })).toBeNull()
   expect(within(await row('확인 전 조사')).getByText('확인 전')).toBeTruthy()
   const done = await row('확인한 조사')
-  expect(within(done).getByText('AI 조사 · 확인 완료')).toBeTruthy()
+  expect(within(done).getByText('조사 · 확인 완료')).toBeTruthy()
   expect(within(done).queryByText('확인 전')).toBeNull()
   fireEvent.click(await row('확인 전 조사'))
   await detailTitle('확인 전 조사')

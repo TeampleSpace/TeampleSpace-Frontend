@@ -43,8 +43,8 @@ class ResearchProvider(BaseHTTPRequestHandler):
 
 
 def start(page, topic, operation="append"):
-    page.get_by_role("button", name="이 자료에 AI 조사").click()
-    dialog = page.get_by_role("dialog", name="AI 자료 조사")
+    page.get_by_role("button", name="이 자료로 조사").click()
+    dialog = page.get_by_role("dialog", name="자료 조사")
     dialog.get_by_label("조사 결과 사용 방법").select_option(operation)
     dialog.get_by_label("조사할 주제").fill(topic)
     with page.expect_response(lambda res: res.url.endswith("/research-jobs") and res.request.method == "POST") as submitted:
@@ -58,7 +58,7 @@ def start(page, topic, operation="append"):
 def open_result(page, project, job):
     # 조사 결과는 AI 탭의 대화에서 다시 본다
     page.goto(f"{ORIGIN}/projects/{project}/materials?kind=research&thread={job}")
-    return page.get_by_role("region", name="AI 자료 조사")
+    return page.get_by_role("region", name="자료 조사")
 
 
 def check(owner, member, project, requests):
@@ -104,7 +104,7 @@ def check(owner, member, project, requests):
     assert actual["research"].get("applicationConflict") is True
     owner.reload()
     expect(owner.get_by_role("textbox", name="메모 내용")).to_have_text("팀원이 조사 중 작성한 원문")
-    print("팀원이 수정한 본문을 유지하고 미반영 정리 결과를 AI 탭 대화에서 확인", flush=True)
+    print("팀원이 수정한 본문을 유지하고 미반영 정리 결과를 조사 탭 대화에서 확인", flush=True)
 
     markdown = "기존 자료의 설명을 보존한다. " * 650 + "원문 마지막 문장"
     long_memo = post(owner, f"/projects/{project}/materials/memo", {"title": "긴 자료", "markdown": markdown}).json()["material"]
@@ -113,7 +113,7 @@ def check(owner, member, project, requests):
     job = start(owner, "긴 원문 수정", "revise")
     _, reply = requests.get(timeout=30)
     reply.put("근거를 보강한 서론")
-    result = owner.get_by_role("dialog", name="AI 자료 조사")
+    result = owner.get_by_role("dialog", name="자료 조사")
     result.get_by_role("button", name="반영한 자료 열기").click()
     expect(owner.get_by_role("textbox", name="메모 내용")).to_contain_text("근거를 보강한 서론")
     expect(owner.get_by_role("textbox", name="메모 내용")).to_contain_text("원문 마지막 문장")
