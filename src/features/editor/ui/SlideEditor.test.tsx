@@ -819,7 +819,7 @@ const projectImages = ['f3', 'f2'].map((id) => ({
   fileName: id === 'f3' ? '설문 결과.png' : '팀 사진.jpg', mimeType: 'image/png', sizeBytes: 1000, createdAt: '2026-12-12T09:00:00Z', materialId: null,
 }))
 
-test('이미지를 키보드로 자르고 다시 들어가 영역을 옮겨 적용하면 저장하고 한 단계씩 되돌리며 취소와 자르기 지우기를 받는다', async () => {
+test('이미지를 키보드로 자르고 다시 들어가 영역을 옮겨 적용하면 저장하고 한 단계씩 되돌리며 취소와 자르기 지우기를 받고 뒤집은 이미지는 막는다', async () => {
   vi.spyOn(materialsApi, 'images').mockResolvedValue({ items: projectImages, nextCursor: null })
   const { server } = setup()
   mount(open(server.fetchAs(userA)))
@@ -876,17 +876,12 @@ test('이미지를 키보드로 자르고 다시 들어가 영역을 옮겨 적�
   expect(image().content).not.toHaveProperty('crop')
   expect(screen.queryByRole('button', { name: '자르기 지우기' })).toBeNull()
 
-  // 좌우로 뒤집으면 화면의 오른쪽 손잡이가 원본의 왼쪽 가장자리다. 화면에서 왼쪽 위치는 그대로 두고 오른쪽을 줄인다
+  // 뒤집은 이미지는 자를 수 없고 이유를 title로 보인다
   fireEvent.click(screen.getByRole('button', { name: '좌우 뒤집기' }))
   await waitFor(() => expect(image().style).toMatchObject({ flipX: true }))
-  await startCrop()
-  const mirrored = screen.getByRole('button', { name: '오른쪽 아래 자르기 조절' })
-  mirrored.focus()
-  fireEvent.keyDown(mirrored, { key: 'ArrowLeft', shiftKey: true })
-  fireEvent.keyDown(mirrored, { key: 'Enter' })
-  await waitFor(() => expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 566, height: 432 }))
-  expect((image().content as { crop: { x: number; width: number } }).crop.x).toBeCloseTo(0.017361, 6)
-  expect((image().content as { crop: { x: number; width: number } }).crop.width).toBeCloseTo(0.982639, 6)
+  const blocked = screen.getByRole('button', { name: '자르기' }) as HTMLButtonElement
+  expect(blocked.disabled).toBe(true)
+  expect(blocked.title).toMatch(/뒤집은 이미지는 자를 수 없어요/)
 })
 
 test('프로젝트 이미지를 골라 넣고 대체 텍스트와 비율을 지킨 크기를 저장한 뒤 바꾸고 지운다', async () => {

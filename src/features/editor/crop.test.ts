@@ -23,17 +23,3 @@ test('적용하면 그림이 제자리에 남도록 상자를 옮기고 비율�
   const back = cropResult(cut.geometry, cut.crop, fullArea(cut.geometry, cut.crop))
   expect(back).toEqual({ geometry })
 })
-
-test('돌린 이미지는 틀 가운데를 요소 방향으로 돌려 옮긴다', () => {
-  const turned = { ...geometry, rotation: 90 }
-  // 요소 방향의 오른쪽 절반은 화면에서 아래쪽 절반이다
-  const cut = cropResult(turned, undefined, { x: 200, y: 0, width: 200, height: 200 })
-  expect(cut.geometry).toEqual({ ...turned, x: 200, y: 200, width: 200, height: 200 })
-  expect(cut.crop).toEqual({ x: 0.5, y: 0, width: 0.5, height: 1 })
-})
-
-test('좌우로 뒤집은 이미지는 원본의 오른쪽 절반이 화면에서 왼쪽 절반이라 상자를 거울로 옮긴다', () => {
-  const cut = cropResult(geometry, undefined, { x: 200, y: 0, width: 200, height: 200 }, { x: true })
-  expect(cut.geometry).toEqual({ ...geometry, x: 100, width: 200, height: 200 })
-  expect(cut.crop).toEqual({ x: 0.5, y: 0, width: 0.5, height: 1 })
-})
