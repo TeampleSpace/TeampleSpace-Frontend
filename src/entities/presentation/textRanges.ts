@@ -74,3 +74,12 @@ export function restyle(content: Content, start: number, end: number, change: Fo
 export function toggled(content: Content, start: number, end: number, key: FormatToggle) {
   return restyle(content, start, end, { [key]: covers(content, start, end, key) ? undefined : true })
 }
+
+// 글이 바뀐 자리 앞의 위치는 두고 뒤의 위치는 바뀐 길이만큼 옮긴다
+export function shifted(old: string, text: string, at: number) {
+  let head = 0
+  while (head < old.length && head < text.length && old[head] === text[head]) head++
+  let tail = 0
+  while (tail < old.length - head && tail < text.length - head && old[old.length - 1 - tail] === text[text.length - 1 - tail]) tail++
+  return at <= head ? at : at >= old.length - tail ? at + text.length - old.length : head
+}

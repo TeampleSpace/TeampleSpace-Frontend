@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { MutableRefObject } from 'react'
 import { withText } from '../../../entities/presentation/schema.ts'
 import type { TextElement, TextRange } from '../../../entities/presentation/schema.ts'
-import { formatKey, restyle, segments, toggled } from '../../../entities/presentation/textRanges.ts'
+import { formatKey, restyle, segments, shifted, toggled } from '../../../entities/presentation/textRanges.ts'
 import type { FormatToggle } from '../../../entities/presentation/textRanges.ts'
 import { rangeStyle, textBlocks, textStyle } from '../../../entities/presentation/textStyle.ts'
 import { TextBody } from '../../../entities/presentation/SlideRenderer.tsx'
@@ -151,7 +151,10 @@ export function TextEditor({ element, readOnly, formatRef, onInput, onLimit, onD
     const node = box.current
     if (!node || composing.current) return
     const focused = document.activeElement === node
-    const next = pending.current ?? (focused ? readMark(node) : undefined) ?? mark.current
+    const shown = textOf(node)
+    const seen = pending.current ?? (focused ? readMark(node) : undefined) ?? mark.current
+    // 팀원이 글을 바꿨으면 커서를 바뀐 자리 뒤로 함께 옮긴다
+    const next = pending.current || shown === content.text ? seen : { start: shifted(shown, content.text, seen.start), end: shifted(shown, content.text, seen.end) }
     pending.current = undefined
     if (force || JSON.stringify(readDom(node)) !== JSON.stringify(modelRuns(content))) paint(node, element)
     const length = content.text.length
