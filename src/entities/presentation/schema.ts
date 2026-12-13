@@ -159,12 +159,23 @@ export function withText(content: TextElement['content'], text: string): TextEle
   return { ...content, text, ranges }
 }
 
+// 슬라이드 배경. 모든 요소 아래에 그리고 정하지 않은 슬라이드에는 없다. 그라디언트는 도형과 같은 뜻이다
+export const backgroundSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('color'), color }),
+  z.object({ type: z.literal('gradient'), startColor: color, endColor: color, angle: z.number().min(0).max(360) }),
+  // url은 서버가 정하고 보낼 때는 뺀다. fit이 없으면 cover다
+  z.object({ type: z.literal('image'), fileObjectId: z.string(), url: z.string(), fit: z.enum(['cover', 'contain']).optional() }),
+])
+export type Background = z.infer<typeof backgroundSchema>
+
 export const slideSchema = z.object({
   id: z.string(),
   presentationId: z.string(),
   generation: version,
   version,
   layoutId: z.string().nullable().optional(),
+  // 이 화면이 모르는 배경은 문서를 막지 않고 그리지 않는다
+  background: backgroundSchema.optional().catch(undefined),
   elementIds: z.array(z.string()),
   elements: z.array(elementSchema),
 })
@@ -261,6 +272,14 @@ export const elementDeletedSchema = z.object({
 })
 
 // 슬라이드 추가, 복제, 삭제, 순서 변경의 응답과 이벤트 payload. 바뀐 뒤의 전체 순서를 싣는다
+// 슬라이드 수정 응답과 slide.updated 알림 payload. 지운 배경은 null이다
+export const slideUpdatedSchema = z.object({
+  background: backgroundSchema.nullable(),
+  slideVersion: version,
+  presentationVersion: version.optional(),
+  generation: version.optional(),
+})
+
 export const slideListChangeSchema = z.object({
   resource: slideSchema.optional(),
   tombstone: z.object({ resourceType: z.literal('slide'), id: z.string(), version, deletedAt: z.string() }).optional(),

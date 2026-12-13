@@ -30,8 +30,14 @@ export type PickedImage = { fileObjectId: string; url: string; alt: string }
 type List = { items: ProjectImageItem[]; next: string | null }
 
 // 프로젝트 이미지를 고르거나 새로 올려 슬라이드에 넣는다. 넣기는 부른 쪽이 맡고 실패하면 창을 닫지 않는다
-export function ImagePicker({ projectId, replace, onClose, onPick }: {
-  projectId: string; replace: boolean; onClose: () => void; onPick: (image: PickedImage) => Promise<void>
+const purposes = {
+  add: ['이미지 추가', '슬라이드에 넣기'],
+  replace: ['이미지 바꾸기', '바꾸기'],
+  background: ['배경 이미지', '배경으로 쓰기'],
+} as const
+
+export function ImagePicker({ projectId, purpose, onClose, onPick }: {
+  projectId: string; purpose: keyof typeof purposes; onClose: () => void; onPick: (image: PickedImage) => Promise<void>
 }) {
   const rules = useContext(SessionContext)?.capabilities?.uploadTypes
     .filter((rule) => rule.kind === 'image' && slideTypes.includes(rule.mimeType)) ?? []
@@ -140,11 +146,11 @@ export function ImagePicker({ projectId, replace, onClose, onPick }: {
   const choose = () => picker.current?.click()
 
   return (
-    <Modal open size="form" title={replace ? '이미지 바꾸기' : '이미지 추가'} description="프로젝트의 이미지를 고르거나 새로 올려요"
+    <Modal open size="form" title={purposes[purpose][0]} description="프로젝트의 이미지를 고르거나 새로 올려요"
       onClose={() => { if (!inserting) onClose() }}
       footer={<>
         <Button variant="secondary" disabled={inserting} onClick={onClose}>취소</Button>
-        <Button loading={inserting} disabled={!selected || uploading} onClick={() => void confirm()}>{replace ? '바꾸기' : '슬라이드에 넣기'}</Button>
+        <Button loading={inserting} disabled={!selected || uploading} onClick={() => void confirm()}>{purposes[purpose][1]}</Button>
       </>}>
       <div className={styles.body}>
         {empty ? (

@@ -23,8 +23,9 @@
 .resizer:hover::after, .resizer:active::after, .resizer:focus-visible::after { opacity: 1; }
 .slides h2, .inspector h2 { font: var(--text-subsection); }
 .slides ol { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
-.slides a { display: block; min-height: 40px; padding: var(--space-8) var(--space-12); border: 1px solid transparent; border-radius: var(--radius-md); color: var(--color-ink); font: var(--text-label); text-align: center; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out; }
+.slides a { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: var(--space-8) var(--space-12); border: 1px solid transparent; border-radius: var(--radius-md); color: var(--color-ink); font: var(--text-label); text-align: center; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out; }
 .slides a:hover { background: var(--color-subtle); }
+.slides a > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .slides a[aria-current='page'] { border-color: var(--color-border); background: var(--color-surface); box-shadow: var(--shadow-xs); font-weight: 500; }
 
 /* 목록 편집 버튼. 추가는 한 줄을 다 쓰고 나머지는 두 개씩 놓는다 */
@@ -38,6 +39,8 @@
 .slides li[data-drop] > a { outline: 2px dashed var(--color-accent-bright); outline-offset: 1px; }
 
 .slideViewer { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 6px; font: var(--text-meta); color: var(--color-secondary); overflow-wrap: anywhere; }
+/* 슬라이드 목록의 배경 견본. 캔버스 비율로 그린다 */
+.slideSwatch { position: relative; flex: none; width: 32px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 2px; background: #ffffff; }
 .slideViewer i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 
 .stage { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
@@ -122,14 +125,17 @@
 .format > *, .formatGroup > * { flex: none; }
 .format > p { margin: 0; font: var(--text-meta); color: var(--color-tertiary); white-space: nowrap; }
 .format button { padding-inline: var(--space-8); }
-.format select, .format label, .paintColor { box-sizing: border-box; min-height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: var(--text-nav); white-space: nowrap; }
-.format select { max-width: 180px; padding-inline: var(--space-8); }
-.format label { display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); }
-.format label input[type='number'] { width: 52px; border: none; background: transparent; font: inherit; color: inherit; }
-.format input:disabled, .format select:disabled { opacity: 0.5; }
+.format select, .format label, .backgroundPanel select, .backgroundPanel label, .paintColor { box-sizing: border-box; min-height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: var(--text-nav); white-space: nowrap; }
+.format select, .backgroundPanel select { max-width: 180px; padding-inline: var(--space-8); }
+.format label, .backgroundPanel label { display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); }
+.format label input[type='number'], .backgroundPanel label input[type='number'] { width: 52px; border: none; background: transparent; font: inherit; color: inherit; }
+.format input:disabled, .format select:disabled, .backgroundPanel input:disabled, .backgroundPanel select:disabled { opacity: 0.5; }
 .format .italic { font-style: italic; }
 .format .underline { text-decoration: underline; }
 .format .strike { text-decoration: line-through; }
+/* 요소를 고르지 않았을 때 보이는 슬라이드 배경 */
+.backgroundPanel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); }
+.backgroundImage { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .format [aria-pressed='true'] { border-color: var(--color-border-strong); background: var(--color-subtle); }
 .paintColor { display: flex; align-items: center; gap: 4px; padding-left: var(--space-8); }
 .paintColor > div { display: flex; align-items: center; gap: 4px; padding: 3px; }

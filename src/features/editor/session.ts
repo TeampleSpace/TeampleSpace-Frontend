@@ -5,8 +5,10 @@ import {
   elementSaveResultSchema,
   presenceUpdatedSchema,
   slideListChangeSchema,
+  slideUpdatedSchema,
 } from '../../entities/presentation/schema.ts'
 import type {
+  Background,
   Element,
   ElementChange,
   ElementPatch,
@@ -62,6 +64,8 @@ export type SessionState = {
   // 나를 뺀 팀원의 커서. 연결이 끊기면 비운다
   cursors: PresenceCursor[]
   elements: Record<string, ElementView>
+  // 슬라이드 배경을 저장하는 중이거나 저장하지 못한 슬라이드
+  backgrounds: Record<string, 'saving' | 'failed'>
   stats: { duplicateEvents: number; staleEvents: number; snapshots: number }
 }
 
@@ -93,6 +97,7 @@ type Entry = {
 type Single =
   | { kind: 'edit'; id: string; before: ElementPatch; after: ElementPatch }
   | { kind: 'create' | 'delete'; element: Element; retry?: AddAttempt }
+  | { kind: 'background'; slideId: string; before?: Background; after?: Background }
 // 여러 요소를 한 번에 바꾼 동작은 묶어서 한 단계로 되돌린다
 type Op = Single | { kind: 'batch'; ops: Single[] }
 const bundle = (ops: Single[]): Op => (ops.length === 1 ? ops[0] : { kind: 'batch', ops })
@@ -175,6 +180,7 @@ export function createEditorSession(options: {
     memberNames,
     cursors,
     elements: {},
+    backgrounds: {},
     stats: { ...stats },
   }
   const listeners = new Set<() => void>()
@@ -187,6 +193,11 @@ export function createEditorSession(options: {
   const together = new Map<string, Set<string>>()
   // 글에 맞춰 높이를 늘리기 전의 높이. 편집을 끝낼 때까지 이 아래로는 줄이지 않는다
   const autoBase = new Map<string, number>()
+  // 슬라이드 배경. 화면에는 바로 보이고 잠시 뒤 마지막 값만 보낸다
+  // dirty는 아직 보내지 않은 값이 있다는 뜻이고 server와 version은 가장 최근에 안 서버 배경과 그 슬라이드 버전이다
+  const backgrounds = new Map<string, { timer?: Timer; dirty: boolean; busy: boolean; failed: boolean; version: number; server?: Background }>()
+  // 배경 편집을 끝내기 전의 처음 값
+  const backgroundBefore = new Map<string, Background | undefined>()
   // 여러 요소를 한 번에 바꾸는 동안에는 화면을 한 번만 갱신한다
   let quiet = false
   let replaying = false
@@ -224,6 +235,8 @@ export function createEditorSession(options: {
       memberNames,
       cursors,
       elements,
+      backgrounds: Object.fromEntries([...backgrounds].flatMap(([id, entry]): [string, 'saving' | 'failed'][] =>
+        entry.failed ? [[id, 'failed']] : entry.dirty || entry.busy ? [[id, 'saving']] : [])),
       stats: { ...stats },
     }
     for (const listener of listeners) listener()
@@ -362,6 +375,11 @@ export function createEditorSession(options: {
   // 이미 보낸 요청은 화면을 떠나도 서버에 반영되므로 남는 입력으로 세지 않는다
   function flush(): boolean {
     for (const [elementId, entry] of entries) if (entry.draft) endEdit(elementId)
+    for (const [slideId, entry] of backgrounds) {
+      endBackground(slideId)
+      if (entry.timer) sendBackground(slideId)
+      if (entry.failed) return true
+    }
     // 아직 보내지 못하고 차례를 기다리는 추가나 삭제가 있으면 떠나기 전에 알린다
     if (waiting > 0) return true
     return [...entries.values()].some(
@@ -385,7 +403,8 @@ export function createEditorSession(options: {
       }
       function check() {
         if (signal?.aborted) return finish(signal.reason)
-        if ([...entries.values()].some((entry) => entry.status === 'failed' || entry.status === 'conflict')) {
+        if ([...entries.values()].some((entry) => entry.status === 'failed' || entry.status === 'conflict') ||
+          [...backgrounds.values()].some((entry) => entry.failed)) {
           return finish(new Error(unsavedEdits))
         }
         if (connection !== 'online') return finish(new Error('연결이 복구된 뒤 다시 시도해 주세요'))
@@ -454,7 +473,7 @@ export function createEditorSession(options: {
   function remap(from: string, to: Element) {
     for (const op of [...undoStack, ...redoStack].flatMap(flat)) {
       if (op.kind === 'edit' && op.id === from) op.id = to.id
-      if (op.kind !== 'edit' && op.element.id === from) op.element = { ...op.element, id: to.id }
+      if ((op.kind === 'create' || op.kind === 'delete') && op.element.id === from) op.element = { ...op.element, id: to.id }
     }
   }
 
@@ -486,7 +505,7 @@ export function createEditorSession(options: {
       // 기다리는 사이 다른 팀원이 슬라이드를 지웠으면 그 슬라이드의 기록은 어느 쪽에도 남기지 않는다
       const live = (item: Single) => item.kind === 'edit'
         ? find(item.id) !== undefined
-        : doc?.slides.some((slide) => slide.id === item.element.slideId) === true
+        : doc?.slides.some((slide) => slide.id === (item.kind === 'background' ? item.slideId : item.element.slideId)) === true
       // 적용하지 못한 것은 남겨 다시 시도할 수 있게 하고 적용한 것만 반대쪽 기록으로 옮긴다
       const left = items.filter((item) => !done.has(item) && !gone.has(item) && live(item))
       const moved = items.filter((item) => done.has(item) && live(item))
@@ -503,6 +522,12 @@ export function createEditorSession(options: {
   // 한 단계 안의 요소 하나를 되돌리거나 다시 한다
   // 지워진 요소의 수정은 gone, 충돌이나 연결 끊김으로 지금 적용하지 못한 수정은 blocked다
   async function apply(op: Single, forward: boolean): Promise<'done' | 'blocked' | 'gone'> {
+    if (op.kind === 'background') {
+      replaying = true
+      setBackground(op.slideId, forward ? op.after : op.before)
+      replaying = false
+      return 'done'
+    }
     if (op.kind === 'edit') {
       const target = find(op.id)
       if (!target || target.element.deletedAt) return 'gone'
@@ -638,6 +663,7 @@ export function createEditorSession(options: {
   // 아직 끝내지 않은 편집을 먼저 기록해 되돌리는 순서를 지킨다
   function recordAll() {
     for (const elementId of [...before.keys()]) record(elementId)
+    for (const slideId of [...backgroundBefore.keys()]) endBackground(slideId)
   }
 
   // 추가, 삭제, 되돌리기는 한 번에 하나씩 처리해 기록 순서를 요청 순서와 같게 한다
@@ -767,10 +793,14 @@ export function createEditorSession(options: {
       before.delete(id)
       together.delete(id)
     }
+    clearTimeout(backgrounds.get(slideId)?.timer)
+    backgrounds.delete(slideId)
+    backgroundBefore.delete(slideId)
     doc.slides = doc.slides.filter((candidate) => candidate !== slide)
     for (const stack of [undoStack, redoStack]) {
       const kept = stack.flatMap((op) => {
-        const left = flat(op).filter((item) => (item.kind === 'edit' ? !ids.has(item.id) : item.element.slideId !== slideId))
+        const left = flat(op).filter((item) => item.kind === 'edit' ? !ids.has(item.id)
+          : item.kind === 'background' ? item.slideId !== slideId : item.element.slideId !== slideId)
         return left.length > 0 ? [bundle(left)] : []
       })
       stack.splice(0, stack.length, ...kept)
@@ -818,6 +848,95 @@ export function createEditorSession(options: {
     } finally {
       publish()
     }
+  }
+
+  // 슬라이드 배경
+
+  // 화면에 바로 보이고 잠시 뒤 마지막 값만 보낸다. 지우려면 undefined를 준다
+  function setBackground(slideId: string, background: Background | undefined) {
+    const slide = doc?.slides.find((candidate) => candidate.id === slideId)
+    if (!slide) return
+    if (!replaying && !backgroundBefore.has(slideId)) backgroundBefore.set(slideId, structuredClone(slide.background))
+    slide.background = structuredClone(background)
+    const entry = backgrounds.get(slideId) ?? { dirty: false, busy: false, failed: false, version: 0, server: slide.background }
+    backgrounds.set(slideId, entry)
+    entry.dirty = true
+    entry.failed = false
+    clearTimeout(entry.timer)
+    entry.timer = setTimeout(() => sendBackground(slideId), 300)
+    publish()
+  }
+
+  // 배경 편집을 끝낼 때 처음 값과 지금 값을 한 단계로 남긴다
+  function endBackground(slideId: string) {
+    if (!backgroundBefore.has(slideId)) return
+    const first = backgroundBefore.get(slideId)
+    backgroundBefore.delete(slideId)
+    const after = doc?.slides.find((candidate) => candidate.id === slideId)?.background
+    if (JSON.stringify(first) !== JSON.stringify(after)) push({ kind: 'background', slideId, before: first, after: structuredClone(after) })
+  }
+
+  // 한 슬라이드에 한 번에 하나씩 보낸다. 보내는 사이 바뀌었으면 끝난 뒤 마지막 값을 다시 보낸다
+  async function sendBackground(slideId: string) {
+    const entry = backgrounds.get(slideId)
+    const slide = doc?.slides.find((candidate) => candidate.id === slideId)
+    if (!entry || !doc || !slide) return
+    clearTimeout(entry.timer)
+    entry.timer = undefined
+    if (entry.busy || !entry.dirty || entry.failed) return
+    entry.dirty = false
+    entry.busy = true
+    publish()
+    const value = slide.background
+    // url은 서버가 정한다
+    const background = value?.type === 'image' ? { type: value.type, fileObjectId: value.fileObjectId, fit: value.fit } : value ?? null
+    const key = crypto.randomUUID()
+    const body = { generation: doc.generation, clientMutationId: crypto.randomUUID(), patch: { background } }
+    const request = () =>
+      client.request(`/slides/${slideId}`, slideUpdatedSchema, { method: 'PATCH', body, idempotencyKey: key, timeoutMs: requestTimeoutMs })
+    try {
+      const result = await request().catch((error: unknown) => {
+        if (error instanceof TransportError) return request()
+        throw error
+      })
+      slide.version = Math.max(slide.version, result.slideVersion)
+      if (doc && result.presentationVersion) doc.version = Math.max(doc.version, result.presentationVersion)
+      // 내 알림이 먼저 왔으면 버전이 같다. 그 뒤 다른 팀원이 저장했으면 그 값이 남는다
+      if (result.slideVersion >= entry.version) {
+        entry.version = result.slideVersion
+        entry.server = result.background ?? undefined
+      }
+      // 보내는 사이 다시 바꿨으면 그 값을 남긴다
+      if (!entry.dirty) slide.background = structuredClone(entry.server)
+    } catch (error) {
+      log(`배경 저장 실패 (${error instanceof ApiError ? error.code : 'network'})`)
+      entry.dirty = true
+      entry.failed = true
+    } finally {
+      entry.busy = false
+      if (entry.dirty && !entry.failed) void sendBackground(slideId)
+      publish()
+    }
+  }
+
+  function retryBackground(slideId: string) {
+    const entry = backgrounds.get(slideId)
+    if (!entry?.failed) return
+    entry.failed = false
+    void sendBackground(slideId)
+  }
+
+  // 다른 팀원이 바꾼 배경. 내가 보낼 값이 남아 있으면 그 값이 마지막에 저장되므로 화면은 그대로 둔다
+  function receiveBackground(slideId: string, background: Background | undefined, version: number) {
+    const slide = doc?.slides.find((candidate) => candidate.id === slideId)
+    if (!slide) return
+    slide.version = Math.max(slide.version, version)
+    const entry = backgrounds.get(slideId) ?? { dirty: false, busy: false, failed: false, version: 0 }
+    backgrounds.set(slideId, entry)
+    if (version <= entry.version) return
+    entry.version = version
+    entry.server = background
+    if (!entry.dirty && !entry.busy) slide.background = structuredClone(background)
   }
 
   // 새 슬라이드를 after 바로 뒤에 넣는다. source를 주면 그 슬라이드를 복제한다. 새 슬라이드 식별자를 돌려준다
@@ -1243,6 +1362,11 @@ export function createEditorSession(options: {
         resync()
       }
     }
+    if (event.type === 'slide.updated') {
+      const result = slideUpdatedSchema.safeParse(event.payload)
+      if (!result.success || !event.resourceId) resync()
+      else receiveBackground(event.resourceId, result.data.background ?? undefined, result.data.slideVersion)
+    }
     if (event.type === 'slide.created' || event.type === 'slide.deleted' || event.type === 'slide.order.updated') {
       const result = slideListChangeSchema.safeParse(event.payload)
       if (!result.success || !arrange(result.data)) resync()
@@ -1301,7 +1425,10 @@ export function createEditorSession(options: {
           }
           for (const slide of incoming.slides) {
             const local = doc.slides.find((candidate) => candidate.id === slide.id)
-            if (local) local.version = Math.max(local.version, slide.version)
+            if (local) {
+              receiveBackground(slide.id, slide.background, slide.version)
+              local.version = Math.max(local.version, slide.version)
+            }
             for (const element of slide.elements) {
               if (find(element.id)) reconcile(element)
               else insert(element)
@@ -1327,7 +1454,8 @@ export function createEditorSession(options: {
   }
 
   const hasPending = () =>
-    waiting + working > 0 || [...entries.values()].some((entry) => entry.draft || entry.flight)
+    waiting + working > 0 || [...entries.values()].some((entry) => entry.draft || entry.flight) ||
+    [...backgrounds.values()].some((entry) => entry.dirty || entry.busy)
 
   async function connect() {
     if (!running) return
@@ -1511,6 +1639,9 @@ export function createEditorSession(options: {
     createSlide,
     deleteSlide,
     moveSlide,
+    setBackground,
+    endBackground,
+    retryBackground,
     undo: () => serial(() => step(undoStack, redoStack, false)),
     redo: () => serial(() => step(redoStack, undoStack, true)),
     retry,
