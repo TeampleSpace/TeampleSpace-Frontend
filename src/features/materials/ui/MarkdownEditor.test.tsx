@@ -327,15 +327,19 @@ test('한 문단 안의 고른 글도 마크다운으로 넘기고 이어진 빈
     { type: 'paragraph', content: [{ type: 'text', text: '앞 문단' }] }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' },
     { type: 'paragraph', content: [{ type: 'text', text: '뒤 문단' }] },
   ] }) })
+  // 고른 글의 문서 안 높이. 화면 높이는 여기서 스크롤만큼 뺀 값이다
+  let docTop = 940
+  vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(() => ({ top: docTop - window.scrollY, bottom: 0, left: 0, right: 0 }))
   Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
   const [gap, back] = await ask(1, editor.state.doc.content.size - 1)
   expect(gap).toBe('앞 문단\n\n뒤 문단')
 
-  // 창이 닫히기 전에 화면이 움직였어도 열 때의 자리로 되돌리고 초점은 편집기로 보낸다
+  // 창이 닫히기 전에 화면이 움직이고 팀원이 위쪽에 200만큼 글을 넣어도 고른 글을 열 때의 화면 높이에 두고 초점은 편집기로 보낸다
   Object.defineProperty(window, 'scrollY', { value: 41, configurable: true })
+  docTop = 1140
   act(() => back())
   expect(document.activeElement).toBe(body)
-  expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 840)
   Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
 })
 
@@ -368,4 +372,19 @@ test('고른 글에 노트를 달고 노트가 달린 글과 노트 사이를 �
   expect([editor.state.selection.from, editor.state.selection.to]).toEqual([from, to])
   await waitFor(() => expect(document.activeElement).toBe(body))
   expect(comments.reveal('없는 노트')).toBe(false)
+})
+
+test('고른 글의 번호 문단과 주소는 문서와 같게 넘기고 다시 읽어도 같은 문단이다', async () => {
+  const onAsk = vi.fn()
+  render(<MarkdownEditor id="memo" value="첫 글" onChange={vi.fn()} onAsk={onAsk} />)
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
+  const editor = (body as unknown as { editor: Editor }).editor
+  const lines = ['3. 결론은 다음과 같다', '- 줄표로 시작', '# 샵으로 시작', '> 꺾쇠로 시작', '주소 https://example.com/a_b/~c?q=x_y 와 snake_case']
+  act(() => { editor.commands.setContent({ type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }) })
+  act(() => { editor.chain().focus().setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 }).run() })
+  fireEvent.click(await screen.findByRole('button', { name: 'AI에게 묻기' }, { timeout: 2000 }))
+  const [text] = onAsk.mock.calls[0]
+  expect(text).toBe('3\\. 결론은 다음과 같다\n\n\\- 줄표로 시작\n\n\\# 샵으로 시작\n\n&gt; 꺾쇠로 시작\n\n주소 https://example.com/a_b/~c?q=x_y 와 snake\\_case')
+  act(() => { editor.commands.setContent(text, { contentType: 'markdown' }) })
+  expect(editor.state.doc.content.content.map((node) => [node.type.name, node.textContent])).toEqual(lines.map((line) => ['paragraph', line]))
 })
