@@ -484,6 +484,62 @@ test('별과 선을 골라 넣고 꼭짓점 수와 끝 화살표, 선 모양을 
   await waitFor(() => expect(line()!.style.lineEnd ?? 'none').toBe('none'))
 })
 
+test('요소를 고르지 않았을 때 슬라이드 배경을 바꾸면 목록 견본도 같이 바뀌고 한 단계씩 되돌린다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  const saved = () => server.getDocument().slides.find((slide) => slide.id === slideId)?.background
+  const kind = screen.getByRole('combobox', { name: '배경 종류' })
+  fireEvent.change(kind, { target: { value: 'color' } })
+  const code = screen.getByRole('textbox', { name: '배경 색상 코드' })
+  fireEvent.change(code, { target: { value: '#1C1C1A' } })
+  fireEvent.blur(code)
+  await waitFor(() => expect(saved()).toEqual({ type: 'color', color: '#1C1C1A' }))
+  // 편집 화면과 목록 견본이 같은 그리기를 쓴다
+  const swatch = screen.getByRole('link', { current: 'page' }).querySelector('[data-background="color"]') as HTMLElement
+  expect(swatch.style.background).toBe('rgb(28, 28, 26)')
+  expect(document.querySelectorAll('[data-background="color"]')).toHaveLength(2)
+
+  fireEvent.change(kind, { target: { value: 'gradient' } })
+  // 한 글자씩 입력해도 칸을 떠날 때 한 단계로 남는다
+  const angle = screen.getByRole('spinbutton', { name: /배경 그라디언트 각도/ })
+  fireEvent.change(angle, { target: { value: '4' } })
+  fireEvent.change(angle, { target: { value: '45' } })
+  fireEvent.blur(angle)
+  await waitFor(() => expect(saved()).toEqual({ type: 'gradient', startColor: '#1C1C1A', endColor: '#42618B', angle: 45 }))
+
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(saved()).toMatchObject({ type: 'gradient', angle: 90 }))
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(saved()).toEqual({ type: 'color', color: '#1C1C1A' }))
+
+  // 이미지는 프로젝트 이미지 창에서 고른다
+  fireEvent.change(kind, { target: { value: 'image' } })
+  expect(await screen.findByRole('dialog', { name: '배경 이미지' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '배경으로 쓰기' })).toBeTruthy()
+})
+
+test('배경을 저장하지 못하면 알리고 다시 시도로 저장한다', async () => {
+  const { server } = setup()
+  const inner = server.fetchAs(userA)
+  let fail = true
+  const fetchImpl: typeof fetch = (input, init = {}) => {
+    if (fail && init.method === 'PATCH' && String(input).endsWith(`/slides/${slideId}`)) {
+      fail = false
+      return Promise.resolve(Response.json({ error: { code: 'INTERNAL_ERROR', message: '잠시 후 다시 시도해 주세요', retryable: true }, requestId: 'bg' }, { status: 500 }))
+    }
+    return inner(input, init)
+  }
+  mount(open(fetchImpl))
+  await body()
+  fireEvent.change(screen.getByRole('combobox', { name: '배경 종류' }), { target: { value: 'color' } })
+  const alert = await screen.findByText('배경을 저장하지 못했어요. 고른 배경은 남아 있어요')
+  expect(server.getDocument().slides.find((slide) => slide.id === slideId)?.background).toBeUndefined()
+  fireEvent.click(within(alert.parentElement!).getByRole('button', { name: '다시 시도' }))
+  await waitFor(() => expect(server.getDocument().slides.find((slide) => slide.id === slideId)?.background).toEqual({ type: 'color', color: '#FFFFFF' }))
+  expect(screen.queryByText('배경을 저장하지 못했어요. 고른 배경은 남아 있어요')).toBeNull()
+})
+
 test('빈 슬라이드에 사각형을 추가하고 서식 수정과 삽입을 차례로 되돌린다', async () => {
   const snapshot = structuredClone(exampleSnapshot)
   const blank = snapshot.presentation!.slides.find((entry) => entry.id === slideId)!

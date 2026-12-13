@@ -18,7 +18,7 @@ const item = (id: string, fileName: string | null) => ({
 function show(onPick = vi.fn(() => Promise.resolve()), onClose = vi.fn()) {
   const capabilities = { ...capabilitiesExample, uploadTypes: imageRules } as AuthCapabilities
   render(<StrictMode><SessionContext value={{ user: null, setUser: vi.fn(), refresh: vi.fn(), capabilities, loading: false, error: undefined }}>
-    <ImagePicker projectId="p1" replace={false} onClose={onClose} onPick={onPick} />
+    <ImagePicker projectId="p1" purpose="add" onClose={onClose} onPick={onPick} />
   </SessionContext></StrictMode>)
   return { onPick, onClose }
 }

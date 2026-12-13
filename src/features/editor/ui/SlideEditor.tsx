@@ -19,6 +19,7 @@ import { isPinned, placeGroup } from '../selection.ts'
 import { align, distribute, restack } from '../arrange.ts'
 import type { Order, Side } from '../arrange.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
+import { BackgroundPanel } from './BackgroundPanel.tsx'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
 import { ElementMenu } from './ElementMenu.tsx'
@@ -345,7 +346,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
         <nav aria-label="슬라이드 목록" className={styles.slides}>
           <Resizer label="슬라이드 목록 폭" storageKey="teamplespace.slideListWidth" cssVar="--list-width" min={120} max={360} initial={144} side="right" />
           <h2>슬라이드 {view.slides.length}장</h2>
-          <SlideList session={session} slides={view.slides} index={index} base={base} viewers={slideViewers}
+          <SlideList session={session} canvas={view.canvas} slides={view.slides} index={index} base={base} viewers={slideViewers}
             online={online} onRemove={(id) => { removing.current = id }} />
         </nav>
         <Workspace
@@ -425,7 +426,7 @@ function Workspace({
     if (current.connection === 'online') setMessage((shown) => (shown === blockedText.offline ? '' : shown))
   }), [session])
   // 이미지 추가 창. 바꿀 이미지가 있으면 바꾸기로 연다
-  const [picking, setPicking] = useState<{ replace?: ImageElement }>()
+  const [picking, setPicking] = useState<{ replace?: ImageElement; background?: boolean }>()
   // 이미지는 처음 크기를 바꿀 때의 비율을 지켜 입력 중 반올림이 쌓이지 않게 한다
   const ratios = useRef(new Map<string, number>())
   // 요소 메뉴를 연 자리와 닫을 때 포커스를 돌려줄 곳
@@ -689,6 +690,14 @@ function Workspace({
 
   // 새 이미지는 슬라이드 너비의 50%, 높이의 60% 안에 비율을 지켜 가운데에 놓는다
   async function placeImage(image: PickedImage) {
+    if (picking?.background) {
+      const fit = slide.background?.type === 'image' ? slide.background.fit : undefined
+      session.setBackground(slide.id, { type: 'image', fileObjectId: image.fileObjectId, url: image.url, ...(fit ? { fit } : {}) })
+      session.endBackground(slide.id)
+      setPicking(undefined)
+      setMessage('배경 이미지를 정했어요')
+      return
+    }
     const content = { fileObjectId: image.fileObjectId, alt: image.alt }
     const target = picking?.replace
     if (target) {
@@ -968,6 +977,11 @@ function Workspace({
           <>
             <h2>슬라이드 요소 편집</h2>
             <p>텍스트나 도형을 선택해 수정하세요. 드래그해 위치를 옮길 수 있어요.</p>
+            <BackgroundPanel key={slide.id} background={slide.background} failed={state.backgrounds[slide.id] === 'failed'} disabled={!online}
+              onChange={(background) => session.setBackground(slide.id, background)}
+              onDone={() => session.endBackground(slide.id)}
+              onPickImage={() => setPicking({ background: true })}
+              onRetry={() => session.retryBackground(slide.id)} />
           </>
         ) : (
           <>
@@ -1066,7 +1080,7 @@ function Workspace({
         label={menu.list === 'align' ? (chosen.length > 1 ? '고른 범위에 맞추기' : '슬라이드에 맞추기') : menu.list === 'order' ? '앞뒤 순서' : '요소 메뉴'}
         actions={menu.list === 'align' ? alignActions : menu.list === 'order' ? orderActions : menuActions} />}
       {picking && (
-        <ImagePicker projectId={projectId} replace={Boolean(picking.replace)} onClose={() => setPicking(undefined)} onPick={placeImage} />
+        <ImagePicker projectId={projectId} purpose={picking.background ? 'background' : picking.replace ? 'replace' : 'add'} onClose={() => setPicking(undefined)} onPick={placeImage} />
       )}
       <Modal open={help} title="단축키" description="글을 고치는 중에는 입력창의 기본 단축키가 먼저 적용돼요." onClose={() => setHelp(false)}>
         <dl className={styles.shortcuts}>

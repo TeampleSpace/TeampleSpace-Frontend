@@ -5,6 +5,8 @@ import styles from './SlideRenderer.module.css'
 import { textBlocks, textStyle, verticalJustify } from './textStyle.ts'
 import { strokeBox } from './strokeBox.ts'
 import { effectStyle } from './effects.ts'
+import { gradientLine } from './gradient.ts'
+import { SlideBackground } from './SlideBackground.tsx'
 import { bubblePath, dashArray, lineShape, pointList, polygonPoints, starPoints, trianglePoints } from './shapes.ts'
 
 type Props = {
@@ -77,17 +79,6 @@ function ImageView({ element }: { element: ImageElement }) {
   )
 }
 
-// CSS 각도에 맞춰 도형의 네 꼭짓점을 포함하는 그라디언트 선을 구한다
-function gradientLine(width: number, height: number, angle: number) {
-  const radians = angle * Math.PI / 180
-  const dx = Math.sin(radians)
-  const dy = -Math.cos(radians)
-  const length = (width * Math.abs(dx) + height * Math.abs(dy)) / 2
-  return {
-    x1: width / 2 - dx * length, y1: height / 2 - dy * length,
-    x2: width / 2 + dx * length, y2: height / 2 + dy * length,
-  }
-}
 
 function ShapeView({ element }: { element: ShapeElement }) {
   const gradientId = useId()
@@ -161,6 +152,7 @@ export function SlideRenderer({ canvas, slide, scale, hiddenElementId, children 
         className={styles.canvas}
         style={{ width: canvas.width, height: canvas.height, transform: `scale(${scale})` }}
       >
+        <SlideBackground background={slide.background} width={canvas.width} height={canvas.height} />
         {elements.map((element) => (
           <ElementView key={element.id} element={element} />
         ))}
