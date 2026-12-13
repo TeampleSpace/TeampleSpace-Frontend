@@ -11,6 +11,7 @@ import { useSession } from '../../../entities/session/sessionContext.ts'
 import { projectsApi } from '../../../entities/project/api.ts'
 import type { Project } from '../../../entities/project/model.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
+import type { ResearchQuote } from '../../../entities/material/research.ts'
 import { SourceViewer } from './SourceViewer.tsx'
 import { isAccessLoss, isGone, isUncertain } from '../../../entities/material/errors.ts'
 import { MaterialDetail } from './MaterialDetail.tsx'
@@ -18,6 +19,7 @@ import type { ManageAction } from './MaterialDetail.tsx'
 import { MaterialCreateDialog } from './MaterialCreateDialog.tsx'
 import type { InputType } from './MaterialCreateDialog.tsx'
 import { ResearchChat } from './ResearchChat.tsx'
+import { AskDialog } from './AskDialog.tsx'
 import { ResearchDialog } from './ResearchDialog.tsx'
 import { MaterialDialogs } from './MaterialDialogs.tsx'
 import { TeamComments } from './TeamComments.tsx'
@@ -103,6 +105,9 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const [createDirty, setCreateDirty] = useState(false)
   // AI 자료 조사 창. 작성 중 보호는 자료 추가 창과 같은 값을 쓴다
   const [researching, setResearching] = useState<{ material?: Material; edit?: boolean; job?: Job } | null>(null)
+  // 문서에서 고른 글로 묻는 조사 대화. 읽던 자료를 떠나지 않도록 창으로 연다
+  // 고른 글과 창을 닫은 뒤 선택을 다시 보이게 할 함수
+  const [asking, setAsking] = useState<{ quote: ResearchQuote; back: () => void }>()
   const researchEnabled = useSession().capabilities?.featureFlags.materialResearch === true
   // AI 탭에서 자료를 고르지 않았으면 조사 대화를 보여 준다
   const chatting = researchEnabled && kind === 'research' && !paramId
@@ -320,6 +325,11 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
     </div>
   </div>
   const overlays = <>
+    {/* 창이 닫혀 포커스가 선택 막대로 돌아온 뒤 편집기로 옮겨 고른 글이 다시 보이게 한다 */}
+    {asking && <AskDialog projectId={project.id} quote={asking.quote} onError={onError} onDirtyChange={setCreateDirty}
+      onClose={() => { setAsking(undefined); requestAnimationFrame(asking.back) }}
+      onAdded={() => setListRevision((value) => value + 1)}
+      onOpenMaterial={(id) => { setAsking(undefined); moveTo((next) => next.set('material', id)) }} />}
     {researching && <ResearchDialog project={project} material={researching.material} initialJob={researching.job}
       initialOperation={researching.edit ? 'append' : 'new'} onClose={() => { setResearching(null); setCreateDirty(false) }}
       onDone={(material) => { setResearching(null); created(material) }} onDirtyChange={setCreateDirty} onError={onError} />}
@@ -393,7 +403,8 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
           summary={visible.status === 'ready' && visible.currentRevision && <>
             {visible.verification && <MaterialVerification key={visible.id} material={visible} onChanged={apply} onError={onError} />}
             {/* 메모 자료는 본문을 바로 보여 주고 고친다. AI 요약은 그 아래에 둔다 */}
-            {visible.kind === 'memo' && <MemoPad key={visible.id} material={visible} onSaved={apply} onDirtyChange={setMemoDirty} onError={onError} />}
+            {visible.kind === 'memo' && <MemoPad key={visible.id} material={visible} onSaved={apply} onDirtyChange={setMemoDirty} onError={onError}
+              onAsk={researchEnabled ? (text, back) => setAsking({ quote: { materialId: visible.id, text }, back }) : undefined} />}
             {/* 링크는 본문을 못 읽는 경우가 많아 AI 요약을 두지 않는다 */}
             {visible.kind === 'file' && !visible.currentRevision.excerpt
               ? <p className={styles.listNote}>자동으로 읽은 본문이 없어요. 발표에 쓸 내용은 노트로 추가하세요.</p>
