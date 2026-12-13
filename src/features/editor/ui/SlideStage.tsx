@@ -360,7 +360,8 @@ export function SlideStage({
     if ((event.key === 'Enter' || event.key === ' ') && event.shiftKey) {
       event.preventDefault()
       // 포커스가 고른 선택이 그대로일 때만 그 전 선택에 더한다. 전체 선택처럼 그 뒤 바뀌었으면 지금 선택에서 더하거나 뺀다
-      const kept = chosen.length === 1 && chosen[0] === element.id
+      const own = withGroups([element.id], slide.elements)
+      const kept = chosen.length === own.length && own.every(isChosen)
       const before = kept && beforeFocus.current?.id === element.id ? beforeFocus.current.ids : undefined
       beforeFocus.current = undefined
       onSelect(before ? [...before.filter((id) => id !== element.id), element.id] : toggled(element.id))

@@ -970,7 +970,12 @@ function Workspace({
             locked={locked}
             failed={(id) => statusOf(id) === 'failed'}
             onSelect={(ids) => select(ids)}
-            onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
+            onEditingChange={(id) => {
+              if (id) return startEditing(id)
+              // 글을 다 고치면 그 글상자가 든 묶음을 다시 고른다
+              setEditingId(undefined)
+              select(selectedRef.current)
+            }}
             onChange={(id, patch, input) => session.edit(id, patch, input)}
             onChangeMany={(changes) => session.editMany(changes)}
             onBlocked={() => setMessage(blocked(chosen.map(({ id }) => id)))}
