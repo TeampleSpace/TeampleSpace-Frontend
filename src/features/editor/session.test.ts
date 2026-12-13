@@ -1055,6 +1055,33 @@ test('글이나 글자 크기를 바꿔 글이 상자를 넘으면 높이를 늘
   a.stop()
 })
 
+test('너비를 한 자씩 입력하는 동안 늘어난 높이는 편집을 끝내기 전에 원래 높이까지만 돌아간다', async () => {
+  const { open, serverElement } = setup()
+  // 한 줄에 너비 10당 한 글자가 들어가고 줄마다 20이 필요하다고 잰다
+  const a = open('user-a', { fitText: (element) => Math.ceil(element.content.text.length * 10 / element.geometry.width) * 20 })
+  await tick()
+  const { width, height } = serverElement().geometry
+  const live = () => a.getState().view!.slides.flatMap((slide) => slide.elements).find((element) => element.id === bodyId)!.geometry
+  a.edit(bodyId, text('가'.repeat(Math.floor(width / 10))))
+  a.endEdit(bodyId)
+  await settle()
+  expect(serverElement().geometry.height).toBe(height)
+
+  // 240을 2, 24, 240 순서로 입력하듯 너비를 바꾼다
+  for (const value of [2, 24, width]) a.edit(bodyId, { geometry: { ...live(), width: value } })
+  a.endEdit(bodyId)
+  await settle()
+  expect(serverElement().geometry).toMatchObject({ width, height })
+
+  // 사용자가 높이를 정하면 그 높이를 기준으로 늘린다
+  a.edit(bodyId, { geometry: { ...live(), height: 20 } })
+  a.edit(bodyId, { geometry: { ...live(), width: width / 2 } })
+  a.endEdit(bodyId)
+  await settle()
+  expect(serverElement().geometry).toMatchObject({ width: width / 2, height: 40 })
+  a.stop()
+})
+
 test('회전한 글상자는 위쪽 변이 제자리에 있도록 높이를 늘린다', () => {
   const element = { geometry: { x: 100, y: 100, width: 200, height: 80, rotation: 90, z: 1 } } as TextElement
   expect(grownGeometry(element, 120)).toEqual({ x: 80, y: 80, width: 200, height: 120, rotation: 90, z: 1 })
