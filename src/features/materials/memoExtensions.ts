@@ -33,10 +33,10 @@ const MemoParagraph = Paragraph.extend({
       ? helpers.createNode('paragraph', undefined, helpers.parseInline(token.tokens))
       : this.parent!(token, helpers)
   },
-  // 문단 첫머리의 3. 이나 - 같은 글자가 다시 읽을 때 목록, 제목, 인용으로 바뀌지 않게 이스케이프한다
+  // 문단 첫머리의 3. 이나 - 같은 글자가 다시 읽을 때 목록과 제목으로 바뀌지 않게 이스케이프한다. 꺾쇠는 원래 &gt;로 바뀐다
   renderMarkdown(node, helpers, context) {
     return this.parent!(node, helpers, context)
-      .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2').replace(/^(?:[-+](?=\s|$)|#(?=[\s#]|$)|>)/, '\\$&')
+      .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2').replace(/^(?:[-+](?=\s|$)|#(?=[\s#]|$))/, '\\$&')
   },
 })
 
