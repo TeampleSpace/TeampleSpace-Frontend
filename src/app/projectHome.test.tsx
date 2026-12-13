@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import ProjectHome from '../features/projects/ui/ProjectHome.tsx'
 import AppShell from './AppShell.tsx'
@@ -39,6 +39,15 @@ test('참여 중인 프로젝트가 있으면 이용 안내를 보여 주지 않
   await screen.findByRole('link', { name: '팀 발표' })
   expect(screen.getByText('참여 중인 프로젝트 1개')).toBeTruthy()
   expect(screen.queryByRole('list', { name: '프로젝트 이용 안내' })).toBeNull()
+})
+test('프로젝트 카드는 한 겹으로 이름, 주제, 팀원 수, 최근 변경만 보여 준다', async () => {
+  vi.mocked(projectsApi.list).mockResolvedValue({ items: [{ ...project, topic: '캠퍼스 일회용품 줄이기' }], nextCursor: null })
+  mount()
+  const card = (await screen.findByRole('link', { name: '팀 발표' })).closest('article')!
+  expect(within(card).getByText('캠퍼스 일회용품 줄이기').parentElement).toBe(card)
+  expect(within(card).getByText('팀원 2명')).toBeTruthy()
+  expect(within(card).getByText(/^최근 변경/)).toBeTruthy()
+  expect(within(card).getAllByRole('link').map((link) => link.textContent)).toEqual(['팀 발표'])
 })
 test('검색 중 기존 카드와 입력 포커스를 유지하고 결과 없음 상태로 전환한다', async () => {
   let finish!: (value: { items: Project[]; nextCursor: null }) => void
