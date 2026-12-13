@@ -32,9 +32,9 @@ async function seedFrom(material: Material) {
 }
 
 // 메모 자료를 여러 명이 함께 고친다. 입력은 바로 팀원에게 가고, 멈추면 본문을 새 원문 개정으로 저장한다
-export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
+export function MemoPad({ material, onSaved, onDirtyChange, onError, onAsk }: {
   material: Material; onSaved: (next: Material) => void
-  onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
+  onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void; onAsk?: (text: string) => void
 }) {
   const fieldId = useId()
   const [attempt, setAttempt] = useState(0)
@@ -191,7 +191,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
         {awareness && <CoEditors awareness={awareness} me={me} />}
       </div>
       <div onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && saving === 'waiting') void save() }}>
-        <MarkdownEditor id={fieldId} value="" doc={doc} onChange={change} page projectId={projectId} cursors={awareness && me ? { awareness, user: me } : undefined} />
+        <MarkdownEditor id={fieldId} value="" doc={doc} onChange={change} page projectId={projectId} cursors={awareness && me ? { awareness, user: me } : undefined} onAsk={onAsk} />
       </div>
     </div>
     {recoveredDrafts.length > 0 && <div className={styles.form}>

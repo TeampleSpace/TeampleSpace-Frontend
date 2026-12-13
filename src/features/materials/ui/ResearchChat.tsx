@@ -7,8 +7,8 @@ import { materialsApi } from '../../../entities/material/api.ts'
 import { isAccessLoss, isGone, isUncertain } from '../../../entities/material/errors.ts'
 import { formatWhen, limits } from '../../../entities/material/model.ts'
 import type { Job, Material } from '../../../entities/material/model.ts'
-import { parseResearchResult, researchApi, researchTopic, topicMax } from '../../../entities/material/research.ts'
-import type { ResearchImage } from '../../../entities/material/research.ts'
+import { parseResearchResult, quoteMax, quoteText, researchApi, researchTopic, topicMax } from '../../../entities/material/research.ts'
+import type { ResearchImage, ResearchQuote } from '../../../entities/material/research.ts'
 import Markdown from './Markdown.tsx'
 import styles from './ResearchChat.module.css'
 
@@ -18,8 +18,9 @@ const actionOf = (job?: Job) => { const result = resultOf(job); return result &&
 const operationLabels = { append: '내용 추가', revise: '내용 수정', organize: '내용 정리' } as const
 
 // AI 탭의 조사 대화. 대화는 팀원 모두 읽고 질문한 팀원만 이어 묻고 자료로 추가한다
-export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMaterial, onDirtyChange, onError }: {
-  projectId: string; threadId: string | null; onThread: (id: string | null, sent?: boolean) => void
+// quote를 주면 입력창 위에 인용 상자로 붙이고 다음 질문과 함께 보낸다
+export function ResearchChat({ projectId, threadId, quote: initialQuote, onThread, onAdded, onOpenMaterial, onDirtyChange, onError }: {
+  projectId: string; threadId: string | null; quote?: ResearchQuote; onThread: (id: string | null, sent?: boolean) => void
   onAdded: (material?: Material) => void; onOpenMaterial: (id: string) => void
   onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
 }) {
@@ -29,6 +30,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const [loadError, setLoadError] = useState<unknown>()
   const [reload, setReload] = useState(0)
   const [draft, setDraft] = useState('')
+  const [quote, setQuote] = useState(initialQuote && { ...initialQuote, ...quoteText(initialQuote.text) })
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<unknown>()
   const sendRetry = useRef<{ intent: string; key: string } | null>(null)
@@ -102,14 +104,16 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const send = () => guarded('send', async () => {
     const topic = draft.trim()
     if (!topic || pending) return
-    const intent = JSON.stringify([topic, followUp?.id])
+    const quoted = quote && { materialId: quote.materialId, text: quote.text }
+    const intent = JSON.stringify([topic, followUp?.id, quoted])
     if (sendRetry.current?.intent !== intent) sendRetry.current = { intent, key: crypto.randomUUID() }
     try {
-      const queued = await researchApi.start(projectId, topic, sendRetry.current.key, followUp ? { followUpJobId: followUp.id } : undefined)
+      const queued = await researchApi.start(projectId, topic, sendRetry.current.key, followUp ? { followUpJobId: followUp.id } : undefined, quoted)
       if (queued.type !== 'material_research') throw new TransportError('invalid_response')
       sendRetry.current = null
       watching.current.add(queued.id)
       setDraft('')
+      setQuote(undefined)
       const root = queued.research?.threadId ?? queued.id
       if (followUp && threadId === root) setThread(current => current?.id === root ? { id: root, jobs: [...current.jobs, queued] } : current)
       onDirtyChange(false)
@@ -153,9 +157,17 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   </div>
 
   const composer = owner && <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void send() }}>
+    {quote && <div className={styles.quoteBox}>
+      <figure>
+        <figcaption>인용한 글</figcaption>
+        <blockquote>{quote.text}</blockquote>
+        {quote.cut && <p className={styles.note}>글이 길어 앞의 {quoteMax.toLocaleString()}자만 보내요</p>}
+      </figure>
+      <Button variant="text" disabled={busy === 'send'} onClick={() => { setQuote(undefined); document.getElementById(inputId)?.focus() }}>인용 지우기</Button>
+    </div>}
     <label htmlFor={inputId} className={styles.hidden}>{followUp ? '이어서 묻거나 요청하기' : '조사할 주제'}</label>
-    <textarea id={inputId} rows={2} maxLength={topicMax} value={draft} disabled={busy === 'send'}
-      placeholder={followUp ? '예: 두 번째 내용을 더 알려 줘, 표로 정리해서 자료에 추가해 줘' : '예: 배열과 연결 리스트의 삽입 비용을 예시로 비교'}
+    <textarea id={inputId} data-autofocus={initialQuote ? true : undefined} rows={2} maxLength={topicMax} value={draft} disabled={busy === 'send'}
+      placeholder={quote ? '예: 이 부분을 더 자세히 조사해 줘' : followUp ? '예: 두 번째 내용을 더 알려 줘, 표로 정리해서 자료에 추가해 줘' : '예: 배열과 연결 리스트의 삽입 비용을 예시로 비교'}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() }
@@ -236,6 +248,7 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
   </>
   return <>
     <div className={styles.question}>
+      {research?.quote && <blockquote className={styles.quoted} aria-label="인용한 글">{research.quote.text}</blockquote>}
       <p>{researchTopic(job)}</p>
       <small>{research?.requester?.name ?? '팀원'} · {formatWhen(job.createdAt)}
         {operation !== 'new' && research?.materialTitle && ` · ${research.materialTitle}에 ${operationLabels[operation]}`}

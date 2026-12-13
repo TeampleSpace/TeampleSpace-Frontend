@@ -27,6 +27,8 @@ export const jobSchema = z.object({
     materialKind: materialKindSchema.optional(), materialId: z.string().optional(), materialTitle: z.string().optional(), appliedMaterialId: z.string().optional(), applicationConflict: z.boolean().optional(),
     // 이어 묻는 조사가 속한 대화의 첫 조사와 바로 앞 조사
     threadId: z.string().optional(), followUpJobId: z.string().optional(),
+    // 자료에서 골라 이 조사에 인용한 글
+    quote: z.object({ materialId: z.string(), text: z.string() }).optional(),
     // 조사를 요청한 팀원. 이어 묻기와 자료 추가는 이 팀원만 한다
     requester: z.object({ id: z.string(), name: z.string() }).optional(),
   }).optional(),

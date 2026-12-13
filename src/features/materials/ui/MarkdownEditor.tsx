@@ -1,5 +1,6 @@
 import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import { BubbleMenu } from '@tiptap/react/menus'
 import type { ChainedCommands, Editor } from '@tiptap/react'
 import { isInTable, selectedRect } from '@tiptap/pm/tables'
 import { memoExtensions } from '../memoExtensions.ts'
@@ -159,9 +160,10 @@ function useImageUpload(editor: Editor | null, projectId: string | undefined, ru
 // 쓰는 자리에서 서식이 바로 보이는 마크다운 편집기. 바깥에는 마크다운 문자열만 주고받는다
 // doc을 주면 여러 명이 함께 고치는 공유 문서를 보여 주고 value는 쓰지 않는다. page면 회색 바탕 위 종이 모양으로 그린다
 // projectId를 주면 도구 줄의 이미지와 붙여넣기로 프로젝트 이미지를 넣는다
-export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId }: {
+// onAsk를 주면 글을 골랐을 때 그 위에 선택 막대를 띄우고 고른 글을 넘긴다
+export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId, onAsk }: {
   id: string; value: string; disabled?: boolean; onChange: (value: string) => void; doc?: Y.Doc
-  cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean; projectId?: string
+  cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean; projectId?: string; onAsk?: (text: string) => void
 }) {
   // 편집기에서 마지막으로 내보낸 값. 같은 값이 다시 들어오면 내용을 덮어쓰지 않는다
   const emitted = useRef(value)
@@ -171,7 +173,10 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
   const picker = useRef<HTMLInputElement>(null)
   // 붙여넣기 처리는 편집기를 만들 때 한 번 정해지므로 최신 함수를 참조로 부른다
   const paste = useRef<(files: File[]) => void>(() => {})
+  const bar = useRef<HTMLDivElement>(null)
 
+  // 선택 막대 플러그인이 감싸개에 tabIndex 0을 주므로 탭 한 번에 버튼으로 가도록 되돌린다
+  useEffect(() => { if (bar.current) bar.current.tabIndex = -1 })
   const editor = useEditor({
     extensions: memoExtensions(doc, cursors),
     ...(doc ? {} : { content: value, contentType: 'markdown' as const }),
@@ -257,5 +262,12 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
         event.preventDefault(); editor.commands.focus('end')
       }}><EditorContent editor={editor} /></div>
       : <EditorContent editor={editor} />}
+    {editor && onAsk && <BubbleMenu ref={bar} editor={editor} className={styles.selectionBar} role="toolbar" aria-label="고른 글"
+      shouldShow={({ view, element, state, from, to }) => (view.hasFocus() || element.contains(document.activeElement)) && !!state.doc.textBetween(from, to).trim()}>
+      <Button variant="text" onClick={() => {
+        const { from, to } = editor.state.selection
+        onAsk(editor.state.doc.textBetween(from, to, '\n'))
+      }}>AI에게 묻기</Button>
+    </BubbleMenu>}
   </div>
 }

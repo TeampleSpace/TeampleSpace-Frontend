@@ -23,12 +23,19 @@
 .threads li + li { border-top: 1px solid var(--color-border); }
 .threads button { width: 100%; padding: var(--space-12) 0; border: 0; background: transparent; text-align: left; color: var(--color-ink); font: inherit; cursor: pointer; }
 .threads button span { overflow-wrap: anywhere; }
-.composer { display: flex; align-items: flex-end; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--color-border); }
+.composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--color-border); }
+/* 입력창 위의 인용 상자와 질문 안의 인용. 긴 글은 몇 줄만 보여 준다 */
+.quoteBox { flex-basis: 100%; display: flex; align-items: flex-start; gap: var(--space-12); padding: var(--space-12); border-radius: var(--radius-md); background: var(--color-subtle); }
+.quoteBox figure { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.quoteBox figcaption { font: var(--text-meta-strong); color: var(--color-secondary); }
+.quoteBox blockquote, .quoted { margin: 0; padding-left: var(--space-12); border-left: 3px solid var(--color-border-strong); color: var(--color-secondary); overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.quoted { margin-bottom: var(--space-8); font: var(--text-meta); -webkit-line-clamp: 3; line-clamp: 3; }
 .composer textarea { flex: 1; min-width: 0; resize: vertical; padding: var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: inherit; }
 .composer textarea:focus-visible { outline: none; border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 540px) {
-  .composer { flex-direction: column; align-items: stretch; }
+  .composer { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .quoteBox { flex-basis: auto; }
   .question { max-width: 100%; }
   .log, .threads { max-height: none; }
 }

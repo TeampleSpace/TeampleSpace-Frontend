@@ -32,6 +32,13 @@ export function parseResearchResult(job: Job) {
 export type ResearchResult = z.infer<typeof researchResultSchema>
 export type ResearchImage = ResearchResult['images'][number]
 export const topicMax = 200
+export const quoteMax = 3000
+export type ResearchQuote = { materialId: string; text: string }
+// 앞뒤 공백을 걷고 상한까지만 남긴다. 끝에서 반쪽 글자가 남으면 뺀다
+export function quoteText(text: string) {
+  const trimmed = text.trim()
+  return { text: trimmed.slice(0, quoteMax).replace(/[\uD800-\uDBFF]$/, ''), cut: trimmed.length > quoteMax }
+}
 
 export type ResearchOperation = 'append' | 'revise' | 'organize'
 export type ResearchTarget = { materialId: string; operation: ResearchOperation; expectedVersion: number; expectedMemoSeq?: number; expectedMemoEpoch?: number }
@@ -45,9 +52,9 @@ const page = z.object({ items: z.array(jobSchema), nextCursor: z.string().nullab
 export function createResearchApi(client: ApiClient) {
   const path = (projectId: string) => `/projects/${encodeURIComponent(projectId)}`
   return {
-    start: (projectId: string, topic: string, key: string, target?: ResearchTarget | { followUpJobId: string }) =>
+    start: (projectId: string, topic: string, key: string, target?: ResearchTarget | { followUpJobId: string }, quote?: ResearchQuote) =>
       client.request(`${path(projectId)}/research-jobs`, jobSchema, {
-        method: 'POST', body: { topic, ...target }, idempotencyKey: key, timeoutMs: 15000,
+        method: 'POST', body: { topic, ...target, ...(quote && { quote }) }, idempotencyKey: key, timeoutMs: 15000,
       }),
     // 대화의 첫 조사 목록과 한 대화의 이어 묻기. 서버는 최근 것부터 준다
     threads: (projectId: string, cursor?: string, signal?: AbortSignal) =>
