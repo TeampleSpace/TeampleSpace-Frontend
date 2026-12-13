@@ -468,7 +468,7 @@ function GenerationControls({ projectId, version, dirty, outlineHasItems, linked
         </>}
         {view === 'job' && job && <>
           {active && <JobProgress job={job} label="발표 구성 생성 진행률" />}
-          {job.status === 'succeeded' && (resultWaiting || !jobError) && <p role="status">
+          {job.status === 'succeeded' && (resultWaiting || !jobError) && <p role="status" className="motion-enter">
             {resultWaiting ? '편집을 마치면 생성한 발표 구성을 불러올 수 있어요'
               : resultApplied ? (extendedJobId === job.id ? '새 자료를 발표 구성에 반영했어요' : '발표 구성을 만들었어요') : '생성한 발표 구성을 불러오고 있어요'}
           </p>}

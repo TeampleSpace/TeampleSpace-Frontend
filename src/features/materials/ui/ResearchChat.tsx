@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { Button } from '../../../shared/ui/Button.tsx'
+import { Progress } from '../../../shared/ui/Progress.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { TransportError } from '../../../shared/api/client.ts'
 import { useSession } from '../../../entities/session/sessionContext.ts'
@@ -298,12 +299,9 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
         {action === 'rewrite' && ' · 형태만 바꿈'}{action === 'save' && ' · 자료에 추가'}</small>
     </div>
     <div className={fresh ? `${styles.answer} ${styles.fresh}` : styles.answer}>
-      {running(job) && <div className={styles.progress}>
-        <span className={styles.bar} aria-hidden="true" />
-        <p role="status">{job.cancelRequestedAt ? '조사를 취소하고 있어요' : asked ? '요청을 확인하고 있어요'
-          : job.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}</p>
-        {mine && <Button variant="text" loading={busy} disabled={!!job.cancelRequestedAt} onClick={onCancel}>조사 취소</Button>}
-      </div>}
+      {running(job) && <Progress label="조사 진행" status={job.cancelRequestedAt ? '조사를 취소하고 있어요' : asked ? '요청을 확인하고 있어요'
+        : job.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}
+        action={mine && <Button variant="text" loading={busy} disabled={!!job.cancelRequestedAt} onClick={onCancel}>조사 취소</Button>} />}
       {job.status === 'failed' && <p role="alert">{asked
         ? `${job.error?.message ?? '요청을 처리하지 못했어요.'} 자료는 추가되지 않았어요. 같은 내용을 다시 보내 보세요`
         : `${job.error?.message ?? '자료를 조사하지 못했어요.'} 같은 질문을 다시 보내 보세요.`}</p>}

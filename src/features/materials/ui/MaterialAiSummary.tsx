@@ -3,10 +3,11 @@ import { ApiError, TransportError } from '../../../shared/api/client.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { Modal } from '../../../shared/ui/Modal.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
+import { Progress } from '../../../shared/ui/Progress.tsx'
 import { useSession } from '../../../entities/session/sessionContext.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { isAccessLoss, isGone, isUncertain } from '../../../entities/material/errors.ts'
-import type { Job, Material, MaterialAnalysis } from '../../../entities/material/model.ts'
+import { jobPercent, type Job, type Material, type MaterialAnalysis } from '../../../entities/material/model.ts'
 import styles from './Materials.module.css'
 import own from './MaterialAiSummary.module.css'
 
@@ -106,9 +107,8 @@ export function MaterialAiSummary({ material, onChanged, onError, onGone }: {
   const summary = material.currentRevision?.summary
   const failed = job?.status === 'failed' || job?.status === 'canceled'
   const close = () => { if (!busy) setOpen(false) }
-  const status = activeId ? <p role="status" className={styles.listNote}>
-    {job?.status === 'queued' ? '분석 대기 중' : '자료를 분석하는 중'}
-  </p> : failed ? <p role="alert" className={styles.listNote}>
+  const status = activeId && job ? <Progress status={job.status === 'queued' ? '분석 대기 중' : '자료를 분석하는 중'}
+    label="AI 분석 정리 진행률" value={jobPercent(job)} /> : failed ? <p role="alert" className={styles.listNote}>
     {job?.status === 'canceled' ? '분석이 취소됐어요.' : job?.error?.message ?? '분석 정리를 만들지 못했어요.'}
   </p> : null
   return <section className={`${styles.section} ${styles.summary}`}>
@@ -119,7 +119,7 @@ export function MaterialAiSummary({ material, onChanged, onError, onGone }: {
       </Button>}
     </div>
     {analysis ? <AnalysisView analysis={analysis} /> : <>
-      {summary && <p className={styles.plain}>{summary}</p>}
+      {summary && <p className={`${styles.plain} motion-enter`}>{summary}</p>}
       {status ?? (!summary && <p className={styles.listNote}>{enabled ? '아직 분석 정리가 없어요.' : '이 환경에서는 분석을 만들 수 없어요.'}</p>)}
     </>}
     <RequestError error={pollError} action={<Button variant="text" onClick={() => setAttempt((value) => value + 1)}>상태 다시 확인</Button>} />
@@ -133,7 +133,7 @@ export function MaterialAiSummary({ material, onChanged, onError, onGone }: {
 }
 
 function AnalysisView({ analysis }: { analysis: MaterialAnalysis }) {
-  return <div className={own.analysis}>
+  return <div className={`${own.analysis} motion-enter`}>
     <p className={styles.plain}>{analysis.overview}</p>
     <h4 className={own.heading}>주요 논점과 근거</h4>
     <ol className={own.list}>

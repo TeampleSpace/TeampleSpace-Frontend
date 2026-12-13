@@ -122,6 +122,15 @@ select:disabled {
   animation: var(--motion-feedback-enter);
 }
 
+/* AI 작업 결과가 나타날 때 조사 대화와 같은 짧은 등장 효과 */
+@keyframes teample-enter {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+.motion-enter {
+  animation: teample-enter var(--motion-enter) var(--motion-ease-out) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
