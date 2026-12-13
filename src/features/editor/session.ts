@@ -14,7 +14,9 @@ import type {
   Presentation,
   PresenceCursor,
   Slide,
+  TextElement,
 } from '../../entities/presentation/schema.ts'
+import { fittedHeight, grownGeometry } from './textFit.ts'
 import { ApiError, TransportError } from '../../shared/api/client.ts'
 import type { ApiClient } from '../../shared/api/client.ts'
 import { eventEnvelopeSchema } from '../../shared/api/contract.ts'
@@ -121,8 +123,11 @@ export function createEditorSession(options: {
   retryDelaysMs?: number[]
   requestTimeoutMs?: number
   onLog?: (message: string) => void
+  // 글상자 글 높이를 잰다. 기본은 화면과 같은 글꼴로 DOM에서 잰다
+  fitText?: (element: TextElement) => number | undefined
 }) {
   const { client, fetchImpl, projectId } = options
+  const fitText = options.fitText ?? fittedHeight
   const saveDelayMs = options.saveDelayMs ?? 600
   const groupIdleMs = options.groupIdleMs ?? 2000
   const groupMaxMs = options.groupMaxMs ?? 30000
@@ -266,6 +271,7 @@ export function createEditorSession(options: {
     if (entry.status === 'conflict') return false
 
     if (!replaying) {
+      patch = grown(viewOf(elementId), patch)
       const current = viewOf(elementId) as Record<string, unknown>
       const saved = before.get(elementId) ?? {}
       for (const key of Object.keys(patch)) if (!(key in saved)) saved[key] = structuredClone(current[key])
@@ -289,6 +295,18 @@ export function createEditorSession(options: {
 
     publish()
     return true
+  }
+
+  // 글, 서식, 너비를 바꿔 글이 상자를 넘으면 같은 수정에 높이를 더해 되돌리기 한 단계로 묶는다
+  // 높이는 늘리기만 하고 열기만 했을 때나 다른 팀원의 수정에는 재지 않는다
+  function grown(current: Element, patch: ElementPatch): ElementPatch {
+    if (current.type !== 'text') return patch
+    const next = applyPatch(current, patch) as TextElement
+    const touched = next.content.text !== current.content.text || next.geometry.width !== current.geometry.width ||
+      JSON.stringify(next.style) !== JSON.stringify(current.style)
+    if (!touched) return patch
+    const height = fitText(next)
+    return height && height > next.geometry.height ? { ...patch, geometry: grownGeometry(next, height) } : patch
   }
 
   // 여러 요소를 한 번에 바꾼다. 받지 않는 요소는 건너뛰고 하나라도 바꿨으면 true를 돌려준다
