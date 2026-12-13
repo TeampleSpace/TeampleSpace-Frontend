@@ -427,3 +427,15 @@ test('회전 손잡이는 돌린 뒤 화면에서 캔버스 안에 들어오는 
   expect(line(180)).toEqual({ top: '100%', bottom: '' })
 })
 
+
+test('끄는 동안 팀원이 그 요소를 잠그면 놓아도 저장하지 않고 알린다', () => {
+  const { hit, onChange, rerender } = mount()
+  const onBlocked = vi.fn()
+  fireEvent.pointerDown(hit, { clientX: 0, clientY: 0, pointerId: 1 })
+  fireEvent.pointerMove(hit, { clientX: 40, clientY: 0, pointerId: 1 })
+  rerender(<SlideStage canvas={presentation.canvas} slide={slide} scale={1} locked={(id) => id === target.id}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChange} onCommit={vi.fn()} onBlocked={onBlocked} />)
+  fireEvent.pointerUp(hit, { pointerId: 1 })
+  expect(onChange).not.toHaveBeenCalled()
+  expect(onBlocked).toHaveBeenCalledTimes(1)
+})
