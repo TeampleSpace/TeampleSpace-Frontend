@@ -661,3 +661,41 @@ test('단계 번호나 따옴표처럼 숫자와 기호만 있는 글상자는 �
   expect(named(box('step', '02.', 96), box('mark', '- -', 40))).toBe('슬라이드 3')
   expect(named()).toBe('슬라이드 3')
 })
+
+test('배율을 버튼, 단축키, Ctrl 휠로 바꾸고 맞춤으로 돌아온다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const zoom = screen.getByRole('group', { name: '배율' })
+  const shown = () => zoom.querySelector('span')!.textContent
+  const fit = screen.getByRole('button', { name: '맞춤' })
+  expect(fit.getAttribute('aria-pressed')).toBe('true')
+
+  // 맞춤 배율에서 확대하면 맞춤보다 큰 가까운 단계로 간다
+  fireEvent.click(screen.getByRole('button', { name: '확대' }))
+  const first = shown()
+  fireEvent.click(screen.getByRole('button', { name: '확대' }))
+  expect(shown()).not.toBe(first)
+  expect(fit.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(screen.getByRole('button', { name: '축소' }))
+  expect(shown()).toBe(first)
+
+  // 요소에 포커스가 있어도 단축키로 바꾸고 브라우저 페이지 확대는 막는다
+  target.focus()
+  const plus = fireEvent.keyDown(target, { key: '=', code: 'Equal', ctrlKey: true })
+  expect(plus).toBe(false)
+  expect(screen.getByText(/^배율 \d+%$/)).toBeTruthy()
+  fireEvent.keyDown(target, { key: '0', code: 'Digit0', ctrlKey: true })
+  expect(fit.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
+
+  // Ctrl 휠은 가리킨 곳을 기준으로 확대하고 페이지 확대는 막는다
+  const area = target.closest('section')!.querySelector<HTMLElement>('[class*=stageArea]')!
+  const wheel = fireEvent.wheel(area, { deltaY: -100, ctrlKey: true, clientX: 10, clientY: 10 })
+  expect(wheel).toBe(false)
+  expect(fit.getAttribute('aria-pressed')).toBe('false')
+  // Ctrl 없이 굴리면 배율을 바꾸지 않고 그대로 스크롤한다
+  const before = shown()
+  expect(fireEvent.wheel(area, { deltaY: -100 })).toBe(true)
+  expect(shown()).toBe(before)
+})
