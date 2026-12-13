@@ -197,7 +197,7 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuote
     {quote && <div className={styles.quoteBox}>
       <figure>
         <figcaption>인용한 글</figcaption>
-        <blockquote tabIndex={0}><Markdown>{quote.text}</Markdown></blockquote>
+        <blockquote tabIndex={0}><Markdown quote>{quote.text}</Markdown></blockquote>
         {quote.cut && <p className={styles.note} role="status">글이 길어 앞의 {quoteMax.toLocaleString()}자만 보내요</p>}
       </figure>
       <Button variant="text" disabled={busy === 'send'} onClick={() => { setQuote(undefined); onQuoteClear?.(); document.getElementById(inputId)?.focus() }}>인용 지우기</Button>
@@ -291,7 +291,7 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
   </>
   return <>
     <div className={styles.question}>
-      {research?.quote && <blockquote className={styles.quoted} aria-label="인용한 글" tabIndex={0}><Markdown>{research.quote.text}</Markdown></blockquote>}
+      {research?.quote && <blockquote className={styles.quoted} aria-label="인용한 글" tabIndex={0}><Markdown quote>{research.quote.text}</Markdown></blockquote>}
       <p>{researchTopic(job)}</p>
       <small>{research?.requester?.name ?? '팀원'} · {formatWhen(job.createdAt)}
         {operation !== 'new' && research?.materialTitle && ` · ${research.materialTitle}에 ${operationLabels[operation]}`}
