@@ -444,6 +444,34 @@ test('도형을 삽입하고 색상과 크기를 저장해 다시 열 수 있다
   expect((screen.getByRole('spinbutton', { name: /너비/ }) as HTMLInputElement).value).toBe('310')
 })
 
+test('원 차트를 넣고 패널에서 제목과 값을 고치면 저장하고 편집 한 번씩 되돌린다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  fireEvent.change(screen.getByRole('combobox', { name: '추가할 차트' }), { target: { value: 'pie' } })
+  fireEvent.click(screen.getByRole('button', { name: '차트 추가' }))
+  const selected = await screen.findByRole('button', { name: '차트', pressed: true })
+  const id = selected.getAttribute('data-element')!
+  const chart = () => server.getDocument().slides.flatMap((slide) => slide.elements).find((el) => el.id === id)!
+  await waitFor(() => expect(chart()).toMatchObject({ type: 'chart', content: { kind: 'pie', categories: ['항목 1', '항목 2', '항목 3'] } }))
+  expect(document.querySelector(`[data-element="${id}"]`)).toBeTruthy()
+  expect(screen.getAllByRole('img', { name: '차트' }).length).toBeGreaterThan(0)
+
+  const title = screen.getByRole('textbox', { name: '차트 제목' })
+  fireEvent.change(title, { target: { value: '매출' } })
+  fireEvent.blur(title)
+  const value = screen.getByRole('textbox', { name: '항목 2 계열 1 값' })
+  fireEvent.change(value, { target: { value: '-5' } })
+  expect(screen.getByRole('group', { name: '차트' }).textContent).toContain('원 차트의 값은 0 이상이어야 해요')
+  fireEvent.change(value, { target: { value: '45' } })
+  fireEvent.blur(value)
+  await waitFor(() => expect(chart()).toMatchObject({ content: { title: '매출', series: [{ values: [10, 45, 30] }] } }))
+  undo()
+  await waitFor(() => expect(chart()).toMatchObject({ content: { title: '매출', series: [{ values: [10, 20, 30] }] } }))
+  undo()
+  await waitFor(() => expect(chart().content).not.toHaveProperty('title'))
+})
+
 test('별과 선을 골라 넣고 꼭짓점 수와 끝 화살표, 선 모양을 바꾸면 저장하고 한 단계씩 되돌린다', async () => {
   const { server } = setup()
   mount(open(server.fetchAs(userA)))
@@ -1603,14 +1631,14 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   const placeholder = await screen.findByRole('button', { name: '표시하지 못하는 요소 표' })
   expect(screen.getByText('아직 표시하지 못하는 요소예요')).toBeTruthy()
 
-  // 팀원이 모르는 종류를 더해도 스냅샷을 다시 읽지 않고 자리 표시로 더한다
+  // 팀원이 더한 차트도 스냅샷을 다시 읽지 않고 바로 그린다
   await createApiClient(server.fetchAs(userB)).request(`/slides/${slideId}/elements`, elementSaveResultSchema, {
     method: 'POST',
     idempotencyKey: crypto.randomUUID(),
     body: { generation: 1, clientMutationId: crypto.randomUUID(), element: { id: crypto.randomUUID(), type: 'chart', geometry: chart.geometry, content: chart.content, style: chart.style } },
   })
-  await waitFor(() => expect(screen.getAllByText('아직 표시하지 못하는 요소예요')).toHaveLength(2))
-  expect(screen.getByRole('button', { name: '표시하지 못하는 요소 차트' })).toBeTruthy()
+  await waitFor(() => expect(screen.getAllByRole('img', { name: chart.content.title }).length).toBeGreaterThan(0))
+  expect(screen.getAllByText('아직 표시하지 못하는 요소예요')).toHaveLength(1)
   expect(session.getState().stats.snapshots).toBe(1)
 
   fireEvent.keyDown(placeholder, { key: ' ' })
