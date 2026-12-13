@@ -39,6 +39,7 @@ const covers = new Map([
     text([48, 330, 1184, 218], '캠퍼스 일회용품,\n줄일 수 있을까', 'Pretendard', 900, 104, '#0a0a0a', 'left', 1.05, 0),
     text([848, 600, 384, 27], '학생 설문과 현장 조사로 살펴본 사용 실태와 개선 방향', 'Pretendard', 500, 18, '#333333', 'left', 1.5, 0),
   ])],
+  // 벤토는 서버가 만드는 표지처럼 장식용 원을 두지 않는다
   ['bento-pastel', slide('bento-pastel-cover', '표지', [
     shape([0, 0, 1280, 720], 'rect', '#f4f1fa', null, 0, 0, 0),
     shape([48, 48, 760, 624], 'rect', '#7b5cd6', null, 0, 32, 0),
@@ -46,7 +47,6 @@ const covers = new Map([
     text([96, 250, 680, 154], '캠퍼스 일회용품,\n줄일 수 있을까', 'Pretendard', 800, 64, '#ffffff', 'left', 1.2, 0),
     text([96, 440, 620, 64], '학생 설문과 현장 조사로 살펴본\n교내 일회용품 사용 실태와 개선 방향', 'Pretendard', 500, 20, '#e2d9fa', 'left', 1.6, 0),
     shape([832, 48, 400, 300], 'rect', '#c4eedf', null, 0, 32, 0),
-    shape([1052, 198, 220, 220], 'ellipse', '#ffffff', null, 0, 0, 0),
     text([864, 80, 300, 20], 'KEYWORD', 'Pretendard', 800, 14, '#4e3796', 'left', 1.4, 0),
     text([864, 108, 300, 38], '다회용 컵', 'Pretendard', 800, 32, '#221b33', 'left', 1.2, 0),
     shape([832, 372, 188, 300], 'rect', '#fff0a6', null, 0, 32, 0),
