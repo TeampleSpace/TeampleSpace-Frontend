@@ -111,7 +111,9 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const toBottom = () => {
     const element = log.current!
     follow.current = true; setAbove(false)
-    element.focus({ preventScroll: true })
+    // 내려간 다음 할 일은 입력이라 입력 칸으로 보낸다. 입력 칸이 없거나 막혀 있으면 대화로 보낸다
+    const input = document.getElementById(inputId) as HTMLTextAreaElement | null
+    ;(input && !input.disabled ? input : element).focus({ preventScroll: true })
     element.scrollTo?.({ top: element.scrollHeight })
   }
 

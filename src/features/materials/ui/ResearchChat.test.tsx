@@ -129,7 +129,7 @@ test('대화를 열면 맨 아래에 두고 위를 읽는 중에 답변이 와�
     expect(scrollTo).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '맨 아래로' }))
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000 })
-    expect(document.activeElement).toBe(log)
+    expect(document.activeElement).toBe(screen.getByRole('textbox'))
     expect(screen.queryByRole('button', { name: '맨 아래로' })).toBeNull()
   } finally { HTMLElement.prototype.scrollTo = original }
 })
