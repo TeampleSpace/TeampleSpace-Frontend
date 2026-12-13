@@ -3,17 +3,39 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `282c10e`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `d36568a`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-14 조사 요청의 인용
+
+기준 커밋은 `d36568a`다.
+
+- 조사 요청 `POST /v1/projects/{projectId}/research-jobs`에 `quote`(선택) `{ materialId, text }`를 받는다. 새 조사, 이어 묻기(`followUpJobId`), 기존 자료 반영(`materialId`, `operation`) 모두에 붙일 수 있다. 인용 없는 요청은 그대로다
+- `text`는 앞뒤 공백을 뺀 1자 이상 3000자 이하이고 그 밖이나 `quote`에 다른 키가 있으면 `VALIDATION_FAILED`(422)다. `materialId`가 다른 프로젝트 자료, 지운 자료, 없는 자료이면 `NOT_FOUND`(404)다. 글이 자료에 실제로 있는지는 확인하지 않는다
+- 작업 목록과 상세의 `research.quote`에 `{ materialId, text }`가 담긴다. 인용 없는 조사에는 항목이 없다
+- 조사 답변은 인용 글을 근거로 삼고, 이어 묻는 조사에는 앞선 차례의 인용도 함께 간다
+- 스키마 `ResearchQuote`를 추가하고 `MaterialResearchJobRequest`와 `Job.research`에 `quote`를 더했다. 예제 `material-research-quote-request.json`, `material-research-quote-request-invalid.json`, `job-research-quoted.json`을 추가했다
 
 ## 2026-12-12 결제 수단 변경
 
-기준 커밋은 `06c3e0c`다.
+기준 커밋은 `f3c67cc`다.
 
 - 결제 시작 `POST /v1/billing/checkouts`에 `kind: card_change`를 받는다. 본문은 `{ kind }`뿐이고 카드 등록과 확인, 상태 조회는 구독 시작과 같다. 설명은 `billing.md`의 결제 수단 변경에 있다
 - 응답의 `planKey`는 지금 요금제, `amountMinor`는 0이다. 재시도 중인 구독이면 확인 뒤 새 카드로 바로 결제하며 `amountMinor`가 구독 금액이 된다
 - 새 카드로 한 밀린 결제가 거절되면 결제는 `succeeded`이고 `failure`에 결제 실패 코드가 담긴다. 카드는 바뀌고 구독은 재시도 중 그대로다
 - 살아 있는 구독이 없거나 환불을 처리하는 중이면 `BILLING_SUBSCRIPTION_NOT_ACTIVE`(409)다
+- 새 카드로 한 밀린 결제는 결제 내역에 `payment`로 나오고 거절되면 `failed`다
+- 새 카드로 결제하는 동안 해지하면 승인 결과를 본 뒤 처리한다. 결제 전에 기간이 지났으면 결제하지 않고 `amountMinor`가 0이다
 - 예제 `checkout-card-change.json`을 추가했다
+
+## 2026-12-12 탈퇴 때 저장한 카드 삭제
+
+- 탈퇴 `DELETE /v1/me`가 끝나면 저장한 카드의 빌링키를 토스에서 지우도록 맡기고 카드 정보를 비운다. 토스 삭제가 실패해도 탈퇴 응답은 그대로 202이고 서버가 다시 시도한다. 결제 기록은 그대로 남는다
+- 요청과 응답 형식, 스키마, 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 환불 조건의 AI 작업 사용
+
+- 환불 판정 `refund.reason`의 `used`에 한도에서 차감하지 않는 목차 생성과 슬라이드 AI 수정 작업도 센다. 기준 결제 뒤에 두 작업을 요청했으면 `eligible`이 false이고 환불 요청은 `BILLING_REFUND_NOT_ALLOWED`(409)다. 전에는 한도에서 차감하는 작업만 셌다
+- 실패하거나 취소된 작업과 결제 전 작업은 그대로 세지 않고, 자료를 올리면 자동으로 도는 본문 추출은 세지 않는다. 사용량 한도와 스키마, 오류 코드는 바뀌지 않는다
 
 ## 2026-12-12 결제 내역과 구독 중 탈퇴
 
