@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { TextElement, TextRange } from './schema.ts'
+import { segments } from './textRanges.ts'
 
 const decoration = (underline?: boolean, strike?: boolean) =>
   [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ') || undefined
@@ -28,7 +29,7 @@ export type TextRun = { text: string; style?: CSSProperties }
 // 목록이면 줄마다 표식을 단 블록이 되고, 아니면 글 전체가 블록 하나다. indent는 글자 크기에 대한 배수다
 export type TextBlock = { marker?: string; indent?: number; runs: TextRun[] }
 
-function rangeStyle(range: TextRange, weight: number): CSSProperties {
+export function rangeStyle(range: TextRange, weight: number): CSSProperties {
   return {
     // 글상자가 이미 700 이상이면 그대로 둔다
     fontWeight: range.bold && weight < 700 ? 700 : undefined,
@@ -40,16 +41,8 @@ function rangeStyle(range: TextRange, weight: number): CSSProperties {
 
 // 렌더러와 높이 계산이 같은 블록과 토막으로 글을 그린다
 export function textBlocks(element: TextElement): TextBlock[] {
-  const { text, ranges = [] } = element.content
   const { list = 'none', fontWeight } = element.style
-  const runs: TextRun[] = []
-  let at = 0
-  for (const range of ranges) {
-    if (range.start > at) runs.push({ text: text.slice(at, range.start) })
-    runs.push({ text: text.slice(range.start, range.end), style: rangeStyle(range, fontWeight) })
-    at = Math.max(at, range.end)
-  }
-  if (at < text.length) runs.push({ text: text.slice(at) })
+  const runs: TextRun[] = segments(element.content).map(({ text, range }) => ({ text, style: range && rangeStyle(range, fontWeight) }))
   if (list === 'none') return [{ runs }]
   const blocks: TextBlock[] = [{ runs: [] }]
   for (const run of runs) {
