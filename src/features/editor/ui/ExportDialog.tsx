@@ -38,6 +38,8 @@ export function ExportButton({ session, formats, projectName }: { session: Edito
   const [chosen, setChosen] = useState<Format>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure>()
+  // 서버가 알려 준 다시 시도할 수 있는 시각. 창을 닫았다 열어도 지킨다
+  const [retryAt, setRetryAt] = useState<number>()
   const [now, setNow] = useState(0)
   const request = useRef<AbortController>(undefined)
   const name = useId()
@@ -46,13 +48,16 @@ export function ExportButton({ session, formats, projectName }: { session: Edito
   // 화면을 떠나면 받던 요청을 끊는다
   useEffect(() => () => request.current?.abort(), [])
   // 서버가 알려 준 대기 시간이 지나야 다시 시도할 수 있다
-  const retryAt = failure?.retryAt
   useEffect(() => {
     if (!retryAt) return
-    const timer = window.setInterval(() => setNow(Date.now()), 500)
+    const timer = window.setInterval(() => {
+      const at = Date.now()
+      setNow(at)
+      if (at >= retryAt) setRetryAt(undefined)
+    }, 500)
     return () => window.clearInterval(timer)
   }, [retryAt])
-  const wait = retryAt ? Math.ceil((retryAt - now) / 1000) : 0
+  const wait = retryAt ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0
 
   if (formats.length === 0) return null
 
@@ -80,6 +85,7 @@ export function ExportButton({ session, formats, projectName }: { session: Edito
       const next = failureOf(error)
       setNow(Date.now())
       setFailure(next)
+      if (next.retryAt) setRetryAt(next.retryAt)
       request.current = undefined
       setBusy(false)
     }
