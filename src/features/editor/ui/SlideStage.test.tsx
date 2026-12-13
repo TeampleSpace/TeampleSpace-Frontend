@@ -292,3 +292,91 @@ test('정수와 소수 좌표가 섞인 묶음을 끌어도 모든 요소를 같
   expect(x.b - x.a).toBe(b.geometry.x - a.geometry.x)
   expect(x).toEqual({ a: 11, b: 110.5 })
 })
+
+test('손잡이를 끄는 동안 화면에서만 크기를 바꾸고 놓으면 배율만큼 나눈 거리로 한 번 저장한다', () => {
+  const onChangeMany = vi.fn()
+  const onCommit = vi.fn()
+  const view = render(<SlideStage canvas={presentation.canvas} slide={slide} scale={0.5} selectedIds={[target.id]} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany} onCommit={onCommit} />)
+  const corner = view.getByRole('button', { name: '오른쪽 아래 크기 조절' })
+  const hit = view.container.querySelector<HTMLElement>(`[data-element="${target.id}"]`)!
+  const pointer = { pointerId: 1, isPrimary: true, button: 0 }
+  fireEvent.pointerDown(corner, { ...pointer, clientX: 0, clientY: 0 })
+  fireEvent.pointerMove(corner, { ...pointer, clientX: 20, clientY: 10 })
+  expect(hit.style.width).toBe(`${target.geometry.width + 40}px`)
+  expect(onChangeMany).not.toHaveBeenCalled()
+  fireEvent.pointerUp(corner, { ...pointer, clientX: 20, clientY: 10 })
+  expect(onChangeMany).toHaveBeenCalledExactlyOnceWith([{ id: target.id,
+    patch: { geometry: { ...target.geometry, width: target.geometry.width + 40, height: target.geometry.height + 20 } } }])
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(target.id)
+
+  // Shift를 누르면 비율을 지키고 방향키는 저장 묶음을 닫지 않고 1씩 바꾼다
+  fireEvent.pointerDown(corner, { ...pointer, clientX: 0, clientY: 0 })
+  fireEvent.pointerUp(corner, { ...pointer, clientX: 0, clientY: 50, shiftKey: true })
+  const { width, height } = onChangeMany.mock.lastCall![0][0].patch.geometry
+  expect(width / height).toBeCloseTo(target.geometry.width / target.geometry.height, 1)
+  fireEvent.keyDown(view.getByRole('button', { name: '오른쪽 크기 조절' }), { key: 'ArrowRight' })
+  expect(onChangeMany.mock.lastCall![0][0].patch.geometry.width).toBe(target.geometry.width + 1)
+  expect(onCommit).toHaveBeenCalledTimes(2)
+})
+
+test('이미지 손잡이는 Shift가 비율을 푼다고 안내한다', () => {
+  const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' } }
+  const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}
+    locked={() => false} onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+  expect(view.getByRole('button', { name: '오른쪽 아래 크기 조절' }).title).toBe('끌어서 크기 조절, Shift를 누르면 비율을 풀어요')
+  view.unmount()
+  const text = render(<SlideStage canvas={presentation.canvas} slide={slide} scale={1} selectedIds={[target.id]} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+  expect(text.getByRole('button', { name: '오른쪽 아래 크기 조절' }).title).toBe('끌어서 크기 조절, Shift를 누르면 비율 유지')
+})
+
+test('여러 요소는 감싸는 상자의 손잡이로 함께 바꾸고 잠긴 요소가 섞이면 손잡이를 두지 않는다', () => {
+  const { container, getByRole, onChangeMany, onCommit, unmount } = mountMany([title.id, target.id])
+  expect(container.querySelector('[data-transform="group"]')).not.toBeNull()
+  expect(container.querySelector('[aria-label="회전"]')).toBeNull()
+  const left = Math.min(title.geometry.x, target.geometry.x)
+  const right = Math.max(title.geometry.x + title.geometry.width, target.geometry.x + target.geometry.width)
+  const edge = getByRole('button', { name: '오른쪽 크기 조절' })
+  fireEvent.pointerDown(edge, { pointerId: 1, isPrimary: true, button: 0, clientX: 0, clientY: 0 })
+  fireEvent.pointerUp(edge, { pointerId: 1, isPrimary: true, button: 0, clientX: right - left, clientY: 0 })
+  const changes = onChangeMany.mock.calls[0][0] as { id: string; patch: { geometry: { x: number; width: number } } }[]
+  expect(changes.map(({ id, patch }) => [id, patch.geometry.x, patch.geometry.width])).toEqual([
+    [title.id, left + (title.geometry.x - left) * 2, title.geometry.width * 2],
+    [target.id, left + (target.geometry.x - left) * 2, target.geometry.width * 2],
+  ])
+  expect(onCommit.mock.calls.map(([id]) => id)).toEqual([title.id, target.id])
+  unmount()
+  expect(mountMany([title.id, target.id], (id) => id === title.id).container.querySelector('[data-transform]')).toBeNull()
+})
+
+test('회전 손잡이는 가운데에서 본 방향만큼 돌리고 Shift면 15도 단위로, 방향키는 1도씩 돌린다', () => {
+  const onChangeMany = vi.fn()
+  const view = render(<SlideStage canvas={presentation.canvas} slide={slide} scale={1} selectedIds={[target.id]} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany} onCommit={vi.fn()} />)
+  const knob = view.getByRole('slider', { name: '회전' })
+  const { x, y, width, height } = target.geometry
+  const center = { clientX: x + width / 2, clientY: y + height / 2 }
+  const pointer = { pointerId: 1, isPrimary: true, button: 0 }
+  fireEvent.pointerDown(knob, { ...pointer, clientX: center.clientX, clientY: center.clientY - 100 })
+  fireEvent.pointerUp(knob, { ...pointer, clientX: center.clientX + 100, clientY: center.clientY - 90, shiftKey: true })
+  expect(onChangeMany.mock.lastCall![0][0].patch.geometry.rotation).toBe(45)
+  fireEvent.keyDown(knob, { key: 'ArrowLeft' })
+  expect(onChangeMany.mock.lastCall![0][0].patch.geometry.rotation).toBe(359)
+})
+
+test('회전 손잡이는 돌린 뒤 화면에서 캔버스 안에 들어오는 쪽에 둔다', () => {
+  const near = (rotation: number) => ({ ...slide, elements: slide.elements.map((element) => element.id === target.id
+    ? { ...element, geometry: { ...element.geometry, y: presentation.canvas.height - 100, height: 100, rotation } } : element) })
+  const line = (rotation: number) => {
+    const view = render(<SlideStage canvas={presentation.canvas} slide={near(rotation)} scale={1} selectedIds={[target.id]} locked={() => false}
+      onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+    const style = view.container.querySelector<HTMLElement>('[data-transform] > span')!.style
+    view.unmount()
+    return { top: style.top, bottom: style.bottom }
+  }
+  // 아래 끝에 붙은 요소는 위쪽에 둔다. 180도 돌리면 요소의 아래쪽이 화면 위가 되므로 아래쪽에 둔다
+  expect(line(0)).toEqual({ top: '', bottom: '100%' })
+  expect(line(180)).toEqual({ top: '100%', bottom: '' })
+})
+

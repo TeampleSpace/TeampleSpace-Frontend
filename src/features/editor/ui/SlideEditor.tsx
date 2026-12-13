@@ -23,9 +23,11 @@ import { ElementMenu } from './ElementMenu.tsx'
 import type { MenuAction } from './ElementMenu.tsx'
 import { FormatBar } from './FormatBar.tsx'
 import { PositionField } from './PositionField.tsx'
+import { normalAngle } from '../resize.ts'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
 import { ScriptPanel } from './ScriptPanel.tsx'
+import { SlideList } from './SlideList.tsx'
 import { ExportButton } from './ExportDialog.tsx'
 import type { Capabilities } from '../../../shared/api/contract.ts'
 import { useScript } from '../script.ts'
@@ -65,7 +67,9 @@ const shortcuts: [string, string][] = [
   ['방향키', '선택한 요소 1px 이동, Shift를 함께 누르면 10px 이동'],
   ['Enter', '선택한 글상자 수정'],
   ['Esc', '글 수정 끝내기, 선택 해제'],
-  ['Tab', '다음 요소 선택'],
+  ['Tab', '다음 요소 선택, 고른 요소에서는 크기와 회전 손잡이로 이동'],
+  ['손잡이에서 방향키', '크기 1px 조절이나 1도 회전, Shift를 함께 누르면 10px이나 15도'],
+  ['Shift + 손잡이 끌기', '비율을 지켜 크기 조절, 15도 단위로 회전. 이미지는 기본으로 비율을 지켜요'],
   ['Page Up, Page Down', '이전 슬라이드, 다음 슬라이드'],
   ['Home, End', '첫 슬라이드, 마지막 슬라이드'],
   [`${mod} + S`, '남은 입력 바로 저장'],
@@ -218,7 +222,22 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
   const navigate = useNavigate()
   const base = `/projects/${projectId}/slides`
   const view = state.view
-  const index = Math.max(0, view?.slides.findIndex((candidate) => candidate.id === slideId) ?? 0)
+  const found = view?.slides.findIndex((candidate) => candidate.id === slideId) ?? -1
+  // 보던 슬라이드가 목록에서 빠지면 같은 자리의 옆 슬라이드를 연다
+  const [seen, setSeen] = useState<{ id?: string; index: number }>({ index: 0 })
+  if (found >= 0 && (seen.id !== slideId || seen.index !== found)) setSeen({ id: slideId, index: found })
+  const gone = found < 0 && slideId !== undefined && seen.id === slideId
+  const index = found >= 0 ? found : gone ? Math.min(seen.index, Math.max(0, (view?.slides.length ?? 1) - 1)) : 0
+  const removing = useRef<string>(undefined)
+  const [removed, setRemoved] = useState(false)
+  const goneTo = gone ? view?.slides[index]?.id : undefined
+  useEffect(() => {
+    if (!goneTo) return
+    // 내가 지운 슬라이드가 아니면 다른 팀원이 지웠다고 알린다
+    if (removing.current !== seen.id) setRemoved(true)
+    removing.current = undefined
+    navigate(`${base}/${goneTo}`, { replace: true })
+  }, [goneTo, seen.id, base, navigate])
   const currentId = state.loaded && !state.rejected ? view?.slides[index]?.id : undefined
   useEffect(() => {
     onViewSlide?.(currentId)
@@ -296,6 +315,12 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
           </Button>
         </div>
       )}
+      {removed && (
+        <div role="alert" className={styles.banner}>
+          <p>보던 슬라이드를 다른 팀원이 지워 옆 슬라이드로 옮겼어요.</p>
+          <Button variant="secondary" onClick={() => setRemoved(false)}>닫기</Button>
+        </div>
+      )}
       {conflictElsewhere && (
         <div role="alert" className={styles.banner}>
           <p>다른 슬라이드에 확인이 필요한 수정이 있어요.</p>
@@ -307,23 +332,8 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
         <nav aria-label="슬라이드 목록" className={styles.slides}>
           <Resizer label="슬라이드 목록 폭" storageKey="teamplespace.slideListWidth" cssVar="--list-width" min={120} max={360} initial={144} side="right" />
           <h2>슬라이드 {view.slides.length}장</h2>
-          <ol>
-            {view.slides.map((candidate, position) => (
-              <li key={candidate.id}>
-                <Link
-                  to={`${base}/${candidate.id}`}
-                  aria-current={candidate.id === slide.id ? 'page' : undefined}
-                >
-                  {slideName(candidate, position)}
-                </Link>
-                {slideViewers.filter((viewer) => viewer.slideId === candidate.id).map((viewer) => (
-                  <span className={styles.slideViewer} key={viewer.userId} role="note" aria-label={`${viewer.name}, ${position + 1}페이지 보는 중`}>
-                    <i aria-hidden="true" style={{ backgroundColor: viewer.color }} />{viewer.name}
-                  </span>
-                ))}
-              </li>
-            ))}
-          </ol>
+          <SlideList session={session} slides={view.slides} index={index} base={base} viewers={slideViewers}
+            online={online} onRemove={(id) => { removing.current = id }} />
         </nav>
         <Workspace
           key={slide.id}
@@ -821,7 +831,7 @@ function Workspace({
           />
         </div>
         <div className={styles.stageFoot}>
-          <p>요소를 클릭해 선택하고 더블클릭해 글을 수정해요. 빈 곳이나 배경에서 끌거나 Shift를 누른 채 클릭하면 여러 요소를 골라요. 끌면 다른 요소와 가운데에 맞춰지고 Alt를 누르면 그대로 옮겨요</p>
+          <p>요소를 클릭해 선택하고 더블클릭해 글을 수정해요. 빈 곳이나 배경에서 끌거나 Shift를 누른 채 클릭하면 여러 요소를 골라요. 끌면 다른 요소와 가운데에 맞춰지고 Alt를 누르면 그대로 옮겨요. 손잡이를 끌면 크기와 각도가 바뀌어요</p>
           <p aria-live="polite" className={styles.shortcutMessage}>{message}</p>
           <Button variant="text" onClick={() => setHelp(true)}>
             단축키
@@ -913,6 +923,12 @@ function Workspace({
                   value={selected.geometry[axis]} min={1} disabled={locked(selected.id)}
                   onChange={(value) => session.edit(selected.id, { geometry: sized(selected, axis, value) })} />
               ))}
+            </div>
+            <h3>회전</h3>
+            <div className={styles.position}>
+              <PositionField key={`${selected.id}-rotation`} label="각도" unit="도" value={normalAngle(selected.geometry.rotation)} min={0} max={359}
+                disabled={locked(selected.id)}
+                onChange={(value) => session.edit(selected.id, { geometry: { ...selected.geometry, rotation: value } })} />
             </div>
           </>
         )}

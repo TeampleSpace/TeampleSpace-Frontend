@@ -43,3 +43,12 @@ test('부모가 다시 그려도 표를 새로 붙이지 않아 가로 스크롤
   rerender(<div data-band="1"><Markdown>{text}</Markdown></div>)
   expect(within(container).getByRole('region', { name: '표' })).toBe(region)
 })
+
+test('인용으로 그리면 번호 문단과 밑줄이 든 주소가 문서와 같고 이미지는 불러오지 않는다', () => {
+  const { container } = render(<Markdown quote>{'3\\. 결론\n\n주소 https://example.com/a_b/~c?q=x_y 끝\n\n![설문 결과](/v1/projects/p/images/i)'}</Markdown>)
+  expect(container.querySelector('ol')).toBeNull()
+  expect(container.querySelector('p')?.textContent).toBe('3. 결론')
+  expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/a_b/~c?q=x_y')
+  expect(container.querySelector('img')).toBeNull()
+  expect(screen.getByText('이미지 설문 결과')).toBeTruthy()
+})

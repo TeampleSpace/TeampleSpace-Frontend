@@ -4,6 +4,7 @@ import {
   elementDeletedSchema,
   elementSaveResultSchema,
   presenceUpdatedSchema,
+  slideListChangeSchema,
 } from '../../entities/presentation/schema.ts'
 import type {
   Element,
@@ -14,7 +15,10 @@ import type {
   Presentation,
   PresenceCursor,
   Slide,
+  SlideListChange,
+  TextElement,
 } from '../../entities/presentation/schema.ts'
+import { fittedHeight, grownGeometry } from './textFit.ts'
 import { ApiError, TransportError } from '../../shared/api/client.ts'
 import type { ApiClient } from '../../shared/api/client.ts'
 import { eventEnvelopeSchema } from '../../shared/api/contract.ts'
@@ -25,6 +29,8 @@ import type { SseMessage } from './sse.ts'
 
 export const elementLimit = 200
 export const tooManyElements = '슬라이드에 요소가 너무 많아요. 요소를 지운 뒤 다시 시도해 주세요'
+export const slidesChanged = '다른 팀원이 슬라이드 목록을 바꿔 최신 순서로 맞췄어요. 다시 시도해 주세요'
+export const lastSlide = '마지막 남은 슬라이드는 지울 수 없어요'
 const exportTimeoutMs = 120_000
 export const unsavedEdits = '저장하지 못했거나 다른 팀원과 겹친 수정이 있어요. 수정을 확인한 뒤 다시 시도해 주세요'
 
@@ -123,8 +129,11 @@ export function createEditorSession(options: {
   retryDelaysMs?: number[]
   requestTimeoutMs?: number
   onLog?: (message: string) => void
+  // 글상자 글 높이를 잰다. 기본은 화면과 같은 글꼴로 DOM에서 잰다
+  fitText?: (element: TextElement) => number | undefined
 }) {
   const { client, fetchImpl, projectId } = options
+  const fitText = options.fitText ?? fittedHeight
   const saveDelayMs = options.saveDelayMs ?? 600
   const groupIdleMs = options.groupIdleMs ?? 2000
   const groupMaxMs = options.groupMaxMs ?? 30000
@@ -176,6 +185,8 @@ export function createEditorSession(options: {
   const before = new Map<string, Record<string, unknown>>()
   // 함께 바꾼 요소들. 그중 하나의 편집을 끝내면 모두 한 단계로 남긴다
   const together = new Map<string, Set<string>>()
+  // 글에 맞춰 높이를 늘리기 전의 높이. 편집을 끝낼 때까지 이 아래로는 줄이지 않는다
+  const autoBase = new Map<string, number>()
   // 여러 요소를 한 번에 바꾸는 동안에는 화면을 한 번만 갱신한다
   let quiet = false
   let replaying = false
@@ -264,10 +275,13 @@ export function createEditorSession(options: {
   ): boolean {
     // 연결이 끊긴 동안과 충돌을 해결하기 전에는 새 편집을 받지 않는다
     if (!doc || connection !== 'online') return false
+    // 다른 팀원이 슬라이드를 지워 요소가 사라졌으면 늦게 온 입력을 받지 않는다
+    if (!find(elementId)) return false
     const entry = entryOf(elementId)
     if (entry.status === 'conflict') return false
 
     if (!replaying) {
+      patch = grown(elementId, viewOf(elementId), patch)
       const current = viewOf(elementId) as Record<string, unknown>
       const saved = before.get(elementId) ?? {}
       for (const key of Object.keys(patch)) if (!(key in saved)) saved[key] = structuredClone(current[key])
@@ -293,6 +307,27 @@ export function createEditorSession(options: {
     return true
   }
 
+  // 글, 서식, 너비를 바꿔 글이 상자를 넘으면 같은 수정에 높이를 더해 되돌리기 한 단계로 묶는다
+  // 열기만 했을 때나 다른 팀원의 수정에는 재지 않는다
+  function grown(elementId: string, current: Element, patch: ElementPatch): ElementPatch {
+    if (current.type !== 'text') return patch
+    const next = applyPatch(current, patch) as TextElement
+    // 사용자가 정한 높이가 새 기준이다
+    if (next.geometry.height !== current.geometry.height) autoBase.delete(elementId)
+    const touched = next.content.text !== current.content.text || next.geometry.width !== current.geometry.width ||
+      JSON.stringify(next.style) !== JSON.stringify(current.style)
+    if (!touched) return patch
+    const need = fitText(next)
+    if (need === undefined) return patch
+    // 편집을 끝내기 전에는 늘린 만큼만 다시 줄일 수 있다. 너비를 한 자씩 입력하는 동안 커진 높이가 남지 않는다
+    const base = autoBase.get(elementId) ?? next.geometry.height
+    const height = Math.max(base, need)
+    if (height === next.geometry.height) return patch
+    if (height > base) autoBase.set(elementId, base)
+    else autoBase.delete(elementId)
+    return { ...patch, geometry: grownGeometry(next, height) }
+  }
+
   // 여러 요소를 한 번에 바꾼다. 받지 않는 요소는 건너뛰고 하나라도 바꿨으면 true를 돌려준다
   function editMany(changes: { id: string; patch: ElementPatch }[]): boolean {
     quiet = true
@@ -312,6 +347,7 @@ export function createEditorSession(options: {
 
   // 포커스를 잃거나 선택이 다른 요소로 옮겨 가면 남은 입력을 바로 저장하고 묶음을 닫는다
   function endEdit(elementId: string) {
+    autoBase.delete(elementId)
     record(elementId)
     const entry = entries.get(elementId)
     if (!entry) return
@@ -434,7 +470,7 @@ export function createEditorSession(options: {
     const items = flat(op)
     const done = new Set<Single>()
     const gone = new Set<Single>()
-    let failure: { error: unknown } | undefined
+    let failure: { error: unknown; item: Single } | undefined
     try {
       // 되돌릴 때는 한 순서의 반대로 처리한다
       for (const item of forward ? items : [...items].reverse()) {
@@ -443,15 +479,20 @@ export function createEditorSession(options: {
           if (result === 'done') done.add(item)
           if (result === 'gone') gone.add(item)
         } catch (error) {
-          failure = { error }
+          failure = { error, item }
           break
         }
       }
+      // 기다리는 사이 다른 팀원이 슬라이드를 지웠으면 그 슬라이드의 기록은 어느 쪽에도 남기지 않는다
+      const live = (item: Single) => item.kind === 'edit'
+        ? find(item.id) !== undefined
+        : doc?.slides.some((slide) => slide.id === item.element.slideId) === true
       // 적용하지 못한 것은 남겨 다시 시도할 수 있게 하고 적용한 것만 반대쪽 기록으로 옮긴다
-      const left = items.filter((item) => !done.has(item) && !gone.has(item))
+      const left = items.filter((item) => !done.has(item) && !gone.has(item) && live(item))
+      const moved = items.filter((item) => done.has(item) && live(item))
       if (left.length > 0) place(from, fromAt, bundle(left), cleared)
-      if (done.size > 0) place(to, toAt, bundle(items.filter((item) => done.has(item))), cleared)
-      if (failure) throw failure.error
+      if (moved.length > 0) place(to, toAt, bundle(moved), cleared)
+      if (failure && live(failure.item)) throw failure.error
       return done.size > 0
     } finally {
       stepping = false
@@ -577,11 +618,14 @@ export function createEditorSession(options: {
         if (error instanceof TransportError) return request()
         throw error
       })
+      // 기다리는 사이 슬라이드째 지워졌으면 더 맞출 것이 없다
+      if (!find(elementId)) return
       bumpVersions(elementId, result)
       markDeleted(elementId, result.tombstone.version, result.tombstone.deletedAt)
     } catch (error) {
-      // 삭제 이벤트로 이미 지워진 것을 확인했으면 성공으로 본다
-      if (find(elementId)?.element.deletedAt) return
+      // 삭제 이벤트로 이미 지워진 것을 확인했거나 슬라이드째 지워졌으면 성공으로 본다
+      const found = find(elementId)
+      if (!found || found.element.deletedAt) return
       if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') resync()
       if (entry?.draft) send(elementId)
       throw error
@@ -708,6 +752,106 @@ export function createEditorSession(options: {
     })
   }
 
+  // 슬라이드 목록
+
+  // 지운 슬라이드의 요소 저장과 되돌리기 기록을 함께 버린다
+  function dropSlide(slideId: string) {
+    const slide = doc?.slides.find((candidate) => candidate.id === slideId)
+    if (!doc || !slide) return
+    const ids = new Set(slide.elements.map((element) => element.id))
+    for (const id of ids) {
+      const entry = entries.get(id)
+      clearTimeout(entry?.saveTimer)
+      clearTimeout(entry?.retryTimer)
+      entries.delete(id)
+      before.delete(id)
+      together.delete(id)
+    }
+    doc.slides = doc.slides.filter((candidate) => candidate !== slide)
+    for (const stack of [undoStack, redoStack]) {
+      const kept = stack.flatMap((op) => {
+        const left = flat(op).filter((item) => (item.kind === 'edit' ? !ids.has(item.id) : item.element.slideId !== slideId))
+        return left.length > 0 ? [bundle(left)] : []
+      })
+      stack.splice(0, stack.length, ...kept)
+    }
+  }
+
+  // 바뀐 뒤의 전체 순서로 목록을 맞춘다. 모르는 슬라이드가 있으면 false를 돌려 스냅샷으로 다시 맞추게 한다
+  function arrange(change: SlideListChange): boolean {
+    if (!doc) return true
+    // 더 나중 변경을 이미 반영했으면 늦게 온 응답과 이벤트는 버린다
+    if (change.orderVersion !== undefined && change.orderVersion < doc.orderVersion) return true
+    const { resource } = change
+    if (resource && resource.generation !== doc.generation) return false
+    if (resource && !doc.slides.some((slide) => slide.id === resource.id)) doc.slides.push(resource)
+    const known = new Map(doc.slides.map((slide) => [slide.id, slide]))
+    if (change.slideIds.some((id) => !known.has(id))) return false
+    for (const slide of [...doc.slides]) if (!change.slideIds.includes(slide.id)) dropSlide(slide.id)
+    doc.slides = change.slideIds.map((id) => known.get(id)!)
+    doc.slideIds = [...change.slideIds]
+    if (change.orderVersion !== undefined) doc.orderVersion = change.orderVersion
+    if (change.presentationVersion) doc.version = Math.max(doc.version, change.presentationVersion)
+    return true
+  }
+
+  // 슬라이드 목록을 바꾸는 요청. 응답을 잃으면 같은 키로 한 번 더 보낸다
+  // 그사이 다른 팀원이 목록을 바꿔 거절되면 최신 목록을 읽은 뒤 다시 시도하라고 알린다
+  async function changeSlides(path: (current: Presentation) => string, method: 'POST' | 'PUT' | 'DELETE', body: Record<string, unknown>) {
+    const current = requireOnline()
+    const key = crypto.randomUUID()
+    const payload = { generation: current.generation, orderVersion: current.orderVersion, clientMutationId: crypto.randomUUID(), ...body }
+    const request = () =>
+      client.request(path(current), slideListChangeSchema, { method, body: payload, idempotencyKey: key, timeoutMs: requestTimeoutMs })
+    try {
+      const result = await request().catch((error: unknown) => {
+        if (error instanceof TransportError) return request()
+        throw error
+      })
+      if (!arrange(result)) resync()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') {
+        await snapshot().catch(() => {})
+        throw new Error(slidesChanged)
+      }
+      throw error
+    } finally {
+      publish()
+    }
+  }
+
+  // 새 슬라이드를 after 바로 뒤에 넣는다. source를 주면 그 슬라이드를 복제한다. 새 슬라이드 식별자를 돌려준다
+  // 목록 요청은 한 번에 하나씩 보내 연달아 눌러도 같은 목록 버전으로 겹쳐 보내지 않는다
+  function createSlide(after: string | null, source?: string): Promise<string> {
+    return serial(async () => {
+      const slideId = crypto.randomUUID()
+      await changeSlides((current) => `/presentations/${current.id}/slides`, 'POST', {
+        slideId,
+        afterSlideId: after,
+        ...(source ? { sourceSlideId: source } : {}),
+      })
+      return slideId
+    })
+  }
+
+  function deleteSlide(slideId: string): Promise<void> {
+    return serial(async () => {
+      if (requireOnline().slides.length <= 1) throw new Error(lastSlide)
+      await changeSlides(() => `/slides/${slideId}`, 'DELETE', {})
+    })
+  }
+
+  // 슬라이드를 to 자리로 옮긴다. 차례가 왔을 때의 순서로 전체 순서를 만들어 보낸다
+  function moveSlide(slideId: string, to: number): Promise<void> {
+    return serial(async () => {
+      const ids = requireOnline().slideIds.filter((id) => id !== slideId)
+      const at = Math.max(0, Math.min(to, ids.length))
+      ids.splice(at, 0, slideId)
+      if (ids.join() === requireOnline().slideIds.join()) return
+      await changeSlides((current) => `/presentations/${current.id}/slide-order`, 'PUT', { slideIds: ids })
+    })
+  }
+
   // 편집 종료와 이동처럼 화면에서만 알 수 있는 종료를 서버에 알린다
   function closeGroup(elementId: string) {
     const entry = entries.get(elementId)
@@ -808,9 +952,10 @@ export function createEditorSession(options: {
           timeoutMs: requestTimeoutMs,
         },
       )
-      acknowledge(elementId, flight, result)
+      // 기다리는 사이 슬라이드가 지워졌으면 결과를 버린다
+      if (find(elementId)) acknowledge(elementId, flight, result)
     } catch (error) {
-      handleSaveError(elementId, flight, error)
+      if (find(elementId)) handleSaveError(elementId, flight, error)
     }
     publish()
   }
@@ -1098,6 +1243,10 @@ export function createEditorSession(options: {
         resync()
       }
     }
+    if (event.type === 'slide.created' || event.type === 'slide.deleted' || event.type === 'slide.order.updated') {
+      const result = slideListChangeSchema.safeParse(event.payload)
+      if (!result.success || !arrange(result.data)) resync()
+    }
     if (event.type === 'element.deleted') {
       const result = elementDeletedSchema.safeParse(event.payload)
       if (result.success && find(result.data.tombstone.id)) {
@@ -1145,7 +1294,11 @@ export function createEditorSession(options: {
           doc = incoming
         } else {
           doc.version = incoming.version
-          doc.orderVersion = incoming.orderVersion
+          // 내 목록 변경 응답이 스냅샷보다 새로우면 목록은 그대로 두고 요소만 맞춘다
+          if (incoming.orderVersion >= doc.orderVersion) {
+            for (const slide of incoming.slides) if (!doc.slides.some((local) => local.id === slide.id)) doc.slides.push(slide)
+            arrange({ slideIds: incoming.slideIds, orderVersion: incoming.orderVersion })
+          }
           for (const slide of incoming.slides) {
             const local = doc.slides.find((candidate) => candidate.id === slide.id)
             if (local) local.version = Math.max(local.version, slide.version)
@@ -1355,6 +1508,9 @@ export function createEditorSession(options: {
     createElements,
     deleteElement,
     deleteElements,
+    createSlide,
+    deleteSlide,
+    moveSlide,
     undo: () => serial(() => step(undoStack, redoStack, false)),
     redo: () => serial(() => step(redoStack, undoStack, true)),
     retry,

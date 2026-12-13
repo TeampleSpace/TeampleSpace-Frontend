@@ -18,6 +18,8 @@ import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import { addImage, imageRule } from '../upload.ts'
 import type { UploadProgress, UploadRule } from '../upload.ts'
 import { Menu } from './Menu.tsx'
+import { CommentMarks, anchorOf, bindComments, focusNote, notesAt } from '../commentAnchors.ts'
+import type { CommentLink } from '../commentAnchors.ts'
 import styles from './Materials.module.css'
 import memo from './Memo.module.css'
 
@@ -180,9 +182,11 @@ function picked(editor: Editor) {
 // doc을 주면 여러 명이 함께 고치는 공유 문서를 보여 주고 value는 쓰지 않는다. page면 회색 바탕 위 종이 모양으로 그린다
 // projectId를 주면 도구 줄의 이미지와 붙여넣기로 프로젝트 이미지를 넣는다
 // onAsk를 주면 글을 골랐을 때 그 위에 선택 막대를 띄우고 고른 글과 편집기로 초점을 돌려 선택을 다시 보이게 할 함수를 넘긴다
-export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId, onAsk }: {
+// comments를 주면 고른 글에 팀 노트를 달고 노트가 달린 글에 표시를 그린다
+export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId, onAsk, comments }: {
   id: string; value: string; disabled?: boolean; onChange: (value: string) => void; doc?: Y.Doc
   cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean; projectId?: string; onAsk?: (text: string, back: () => void) => void
+  comments?: CommentLink
 }) {
   // 편집기에서 마지막으로 내보낸 값. 같은 값이 다시 들어오면 내용을 덮어쓰지 않는다
   const emitted = useRef(value)
@@ -212,7 +216,9 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
     const shouldShow: BubbleMenuProps['shouldShow'] = ({ view, element, state, from, to }) => {
       // 다른 곳을 골랐다가 같은 글을 다시 고르면 막대를 띄운다
       if (dismissed.current && !state.selection.eq(dismissed.current)) dismissed.current = undefined
-      return (view.hasFocus() || element.contains(document.activeElement)) && !!state.doc.textBetween(from, to).trim() && !dismissed.current
+      // 노트가 달린 글에 커서를 두어도 띄워 노트로 갈 수 있게 한다
+      return (view.hasFocus() || element.contains(document.activeElement)) && (!!state.doc.textBetween(from, to).trim() || notesAt(state).length > 0)
+        && !dismissed.current
     }
     // 선택이 보이는 화면 밖으로 나가면 막대를 숨긴다
     return { options: { flip: inView, shift: () => ({ ...inView(), crossAxis: true }), hide: () => ({ ...inView(), padding: 0 }) }, shouldShow }
@@ -221,7 +227,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
   // 선택 막대 플러그인이 감싸개에 tabIndex 0을 주므로 탭 한 번에 버튼으로 가도록 되돌린다
   useEffect(() => { if (bar.current) bar.current.tabIndex = -1 })
   const editor = useEditor({
-    extensions: memoExtensions(doc, cursors),
+    extensions: [...memoExtensions(doc, cursors), ...(comments ? [CommentMarks.configure({ link: comments })] : [])],
     ...(doc ? {} : { content: value, contentType: 'markdown' as const }),
     editable: !disabled,
     editorProps: {
@@ -259,7 +265,10 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
   const state = useEditorState({ editor, selector: ({ editor }) => ({
     active: editor ? tools.map((tool) => tool.active(editor)) : [], table: editor ? tableAt(editor) : undefined,
     image: editor?.isActive('image') ?? false,
+    picked: editor ? !!editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to).trim() : false,
+    notes: editor ? notesAt(editor.state) : [],
   }) })
+  useEffect(() => (editor && comments ? bindComments(editor, comments) : undefined), [editor, comments])
   const table = state?.table
   const images = useImageUpload(editor, projectId, rules)
   const notice = images.notice
@@ -311,13 +320,24 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
       }}><EditorContent editor={editor} /></div>
       : <EditorContent editor={editor} />}
     {/* 막대의 이벤트는 원래 이벤트를 감싼 객체로 와서 key를 원래 이벤트에서 읽는다 */}
-    {editor && onAsk && <BubbleMenu ref={bar} pluginKey={barKey} editor={editor} className={styles.selectionBar} role="toolbar" aria-label="고른 글"
+    {editor && (onAsk || comments) && <BubbleMenu ref={bar} pluginKey={barKey} editor={editor} className={styles.selectionBar} role="toolbar" aria-label="고른 글"
       {...barProps} onKeyDown={(event) => { if (event.nativeEvent.key === 'Escape') dismiss(editor.view) }}>
-      <Button variant="text" onClick={() => {
-        // 창을 닫으면 스크롤하지 않고 초점만 돌려준 뒤 읽던 자리로 되돌린다
-        const { scrollX, scrollY } = window
-        onAsk(picked(editor), () => { if (editor.isDestroyed) return; editor.view.focus(); window.scrollTo(scrollX, scrollY) })
-      }}>AI에게 묻기</Button>
+      {state?.picked && onAsk && <Button variant="text" onClick={() => {
+        // 창을 닫으면 스크롤하지 않고 초점만 돌려준 뒤 고른 글을 열 때와 같은 화면 높이에 둔다
+        // 창이 열린 동안 위쪽 글이 늘거나 줄어도 고른 글을 따라간다
+        const top = () => editor.view.coordsAtPos(editor.state.selection.from).top
+        const before = top()
+        onAsk(picked(editor), () => {
+          if (editor.isDestroyed) return
+          editor.view.focus()
+          window.scrollTo(window.scrollX, window.scrollY + top() - before)
+        })
+      }}>AI에게 묻기</Button>}
+      {state?.picked && comments && <Button variant="text" onClick={() => {
+        const anchor = anchorOf(editor.state)
+        if (anchor) comments.set({ draft: { anchor, back: () => { if (!editor.isDestroyed) editor.view.focus() } } })
+      }}>노트 남기기</Button>}
+      {comments && !!state?.notes.length && <Button variant="text" onClick={() => focusNote(state.notes[0])}>노트 보기</Button>}
     </BubbleMenu>}
   </div>
 }

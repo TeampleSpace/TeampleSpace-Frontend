@@ -27,6 +27,16 @@
 .slides a:hover { background: var(--color-subtle); }
 .slides a[aria-current='page'] { border-color: var(--color-border); background: var(--color-surface); box-shadow: var(--shadow-xs); font-weight: 500; }
 
+/* 목록 편집 버튼. 추가는 한 줄을 다 쓰고 나머지는 두 개씩 놓는다 */
+.slideActions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.slideActions button { min-width: 0; padding: var(--space-8); }
+.slideActions button:first-child { grid-column: 1 / -1; }
+.listStatus, .listError { font: var(--text-meta); color: var(--color-secondary); }
+.listError { color: var(--color-danger); }
+/* 끌어 놓을 자리 */
+.slides li[draggable='true'] > a { cursor: grab; }
+.slides li[data-drop] > a { outline: 2px dashed var(--color-accent-bright); outline-offset: 1px; }
+
 .slideViewer { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 6px; font: var(--text-meta); color: var(--color-secondary); overflow-wrap: anywhere; }
 .slideViewer i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 
@@ -80,6 +90,7 @@
   .resizer { display: none; }
   .slides ol { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
   .slides li { flex-shrink: 0; max-width: 160px; }
+  .slideActions { display: flex; flex-wrap: wrap; }
   .stageFoot { flex-direction: column; align-items: flex-start; }
   .banner { flex-direction: column; align-items: flex-start; }
 }

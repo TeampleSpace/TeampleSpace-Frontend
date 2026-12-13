@@ -69,7 +69,8 @@ test('유료 플랜은 바로 더 쓸 수 있는 횟수를, 가장 높은 플랜
   mount()
   exceed({ metric: 'presentationGeneration', limit: 10, used: 10, resetsAt: '2026-12-31T15:00:00Z', planKey: 'basic' })
   expect(await screen.findByText('프로 플랜으로 바꾸면 바로 20회를 더 쓸 수 있어요. 이미 만든 PPT의 수정과 내보내기는 지금도 할 수 있어요')).toBeTruthy()
-  expect(screen.getByRole('link', { name: '플랜 변경' })).toBeTruthy()
+  // 창은 그린 뒤의 효과에서 열려 그 전에는 버튼이 접근성 트리에 없다
+  expect(await screen.findByRole('link', { name: '플랜 변경' })).toBeTruthy()
 
   exceed({ metric: 'uploadBytes', limit: 2147483648, used: 2140000000, resetsAt: null, planKey: 'pro' }, { fileName: 'a.pdf', sizeBytes: 12582912 })
   expect(await screen.findByRole('heading', { name: '자료를 더 올릴 수 없어요' })).toBeTruthy()
