@@ -494,4 +494,4 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, shared,
   </>
 }
 
-const secondExample: SlideExample = { title: '조사 결과와 다음 제안', lines: ['자료에서 확인한 내용을 정리합니다.', '조사 결과를 바탕으로 다음 방향을 제안합니다.'] }
+const secondExample: SlideExample = { title: '조사로 확인한 사용 실태', lines: ['설문과 현장 조사 결과를 장소별로 정리합니다.', '결과를 바탕으로 줄일 수 있는 방법을 제안합니다.'] }
