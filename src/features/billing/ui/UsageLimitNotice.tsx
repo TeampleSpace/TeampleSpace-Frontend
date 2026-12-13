@@ -37,7 +37,7 @@ const monthly = (title: string, still: string) => (usage: UsageLimit, next: Next
 // 한도 이름별 문구. 모르는 이름은 일반 안내를 쓴다
 const texts: Record<string, (usage: UsageLimit, next: Next, fileBytes?: number) => Text> = {
   presentationGeneration: monthly('이번 달 PPT 생성을 모두 썼어요', '이미 만든 PPT의 수정과 내보내기는 지금도 할 수 있어요'),
-  materialAi: monthly('이번 달 자료 요약과 조사를 모두 썼어요', '자료 추가와 메모 작성은 지금도 할 수 있어요'),
+  materialAi: monthly('이번 달 자료 요약과 조사를 모두 썼어요', '자료 추가와 노트 작성은 지금도 할 수 있어요'),
   ownedProjects: (usage, next) => ({
     title: '프로젝트를 더 만들 수 없어요',
     first: [`${plan(usage)}에서 직접 만들 수 있는 프로젝트는 ${usage.limit}개까지예요`, `지금 ${usage.used}개를 소유하고 있어요`],

@@ -160,26 +160,26 @@ export function TeamComments({ materialId, researchProjectId, noteRevision, onDi
     finally { lock.current = false; setDeleting(false) }
   }
 
-  if (!items) return <section className={styles.note} aria-label="팀 메모">
-    <h3 className={styles.sectionTitle}>팀 메모</h3>
+  if (!items) return <section className={styles.note} aria-label="팀 노트">
+    <h3 className={styles.sectionTitle}>팀 노트</h3>
     {loadError
       ? <RequestError error={loadError} action={<Button variant="text" onClick={() => setRevision((value) => value + 1)}>다시 불러오기</Button>} />
-      : <p className={styles.noteAuthor} role="status">팀 메모를 불러오고 있어요</p>}
+      : <p className={styles.noteAuthor} role="status">팀 노트를 불러오고 있어요</p>}
   </section>
 
-  return <section className={styles.note} aria-label="팀 메모">
-    <h3 className={styles.sectionTitle}>팀 메모</h3>
+  return <section className={styles.note} aria-label="팀 노트">
+    <h3 className={styles.sectionTitle}>팀 노트</h3>
     {legacy && <div className={styles.comment}>
-      <p className={styles.noteAuthor}>자료 메모{legacy.updatedByName ? ` · ${legacy.updatedByName}` : ''}{legacy.updatedAt ? ` · ${formatWhen(legacy.updatedAt)}` : ''}</p>
+      <p className={styles.noteAuthor}>자료 노트{legacy.updatedByName ? ` · ${legacy.updatedByName}` : ''}{legacy.updatedAt ? ` · ${formatWhen(legacy.updatedAt)}` : ''}</p>
       <Markdown>{legacy.markdown}</Markdown>
     </div>}
-    {items.length > 0 && <ul className={styles.comments} aria-label="남긴 메모">
+    {items.length > 0 && <ul className={styles.comments} aria-label="남긴 노트">
       {items.map((item) => <li key={item.id} className={styles.comment}>
         <p className={styles.noteAuthor}><strong>{item.author.name}</strong> · {formatWhen(item.createdAt)}</p>
         <p className={styles.plain}>{item.body}</p>
         {item.author.userId === user?.id && (confirming === item.id
           ? <div className={styles.actions}>
-            <span>이 메모를 삭제할까요?</span>
+            <span>이 노트를 삭제할까요?</span>
             <Button variant="dangerText" loading={deleting} onClick={() => void remove(item.id)}>삭제</Button>
             {/* 실수로 지우지 않게 취소에 먼저 포커스를 둔다 */}
             <Button variant="text" autoFocus disabled={deleting}
@@ -189,12 +189,12 @@ export function TeamComments({ materialId, researchProjectId, noteRevision, onDi
             onClick={() => { setConfirming(item.id); setDeleteError(undefined) }}>삭제</Button></div>)}
       </li>)}
     </ul>}
-    {items.length === 0 && !legacy && <p className={styles.noteBody}>아직 남긴 메모가 없어요. 팀원에게 첫 메모를 남겨 보세요.</p>}
-    {nextCursor && <Button variant="text" onClick={() => void more()}>메모 더 보기</Button>}
+    {items.length === 0 && !legacy && <p className={styles.noteBody}>아직 남긴 노트가 없어요. 팀원에게 첫 노트를 남겨 보세요.</p>}
+    {nextCursor && <Button variant="text" onClick={() => void more()}>노트 더 보기</Button>}
     <RequestError error={loadError} />
     <RequestError error={deleteError} />
     <form className={styles.commentForm} onSubmit={(event) => { event.preventDefault(); void send() }}>
-      <Field id={inputId} label="메모 남기기" multiline rows={2} maxLength={limits.comment} value={pending ? pending.body : draft}
+      <Field id={inputId} label="노트 남기기" multiline rows={2} maxLength={limits.comment} value={pending ? pending.body : draft}
         disabled={sending || !!pending} description="Enter로 남기고 Shift와 Enter로 줄을 바꿔요"
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {

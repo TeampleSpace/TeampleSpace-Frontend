@@ -71,11 +71,11 @@ export function MaterialDetail({ material, retrying, retryError, onRetry, onMana
       <p className={styles.stateMessage} role="alert">{canceled ? (link ? '본문 읽기를 취소했어요' : '분석을 취소했어요') : jobErrorMessages[error?.code ?? ''] ?? error?.message ?? '분석 중 문제가 생겼어요'}</p>
       {/* 읽지 못한 링크는 준비된 자료가 아니라서 발표 구성에서 고를 수 없다 */}
       <p className={styles.stateMessage}>{link
-        ? '이 링크는 발표 구성의 근거로 쓰지 않아요. 원본 페이지를 새 탭에서 열어 보고 필요한 내용은 메모로 붙여 넣어 주세요.'
+        ? '이 링크는 발표 구성의 근거로 쓰지 않아요. 원본 페이지를 새 탭에서 열어 보고 필요한 내용은 노트로 붙여 넣어 주세요.'
         : material.kind === 'file' ? '올린 파일은 그대로 있어요. 다시 분석할 수 있어요.' : '입력한 주소와 설명은 그대로 있어요.'}</p>
       <RequestError error={retryError} />
       <div className={styles.actions}>
-        {link && onPasteMemo && <Button variant={retryable ? 'secondary' : 'primary'} onClick={onPasteMemo}>메모로 붙여 넣기</Button>}
+        {link && onPasteMemo && <Button variant={retryable ? 'secondary' : 'primary'} onClick={onPasteMemo}>노트로 붙여 넣기</Button>}
         {retryable
           ? <Button id={retryId} loading={retrying} onClick={onRetry}>다시 시도</Button>
           : !link && <p>다시 시도해도 같은 결과가 나와요. 자료를 삭제하고 다른 자료로 추가해 주세요</p>}
