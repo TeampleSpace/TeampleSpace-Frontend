@@ -23,6 +23,8 @@ import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
 import { ScriptPanel } from './ScriptPanel.tsx'
+import { ExportButton } from './ExportDialog.tsx'
+import type { Capabilities } from '../../../shared/api/contract.ts'
 import { useScript } from '../script.ts'
 import type { ScriptControl } from '../script.ts'
 import styles from './SlideEditor.module.css'
@@ -194,9 +196,11 @@ type Props = {
   aiRevision?: boolean
   // 서버가 발표 대본을 지원할 때만 대본 영역을 보여 준다
   presentationScript?: boolean
+  // 서버가 만들 수 있는 내보내기 형식
+  exportFormats?: Capabilities['formats']
 }
 
-export function SlideEditor({ projectId, projectName, session, slideId, slideViewers = [], onViewSlide, onCreateSample, generate, aiRevision = false, presentationScript = false }: Props) {
+export function SlideEditor({ projectId, projectName, session, slideId, slideViewers = [], onViewSlide, onCreateSample, generate, aiRevision = false, presentationScript = false, exportFormats = [] }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const navigate = useNavigate()
   const base = `/projects/${projectId}/slides`
@@ -268,6 +272,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
           </p>
         </div>
         <Link to={`/projects/${projectId}?team=1`}>팀원 {state.memberCount}명</Link>
+        <ExportButton session={session} formats={exportFormats} projectName={projectName} />
       </header>
 
       {!online && (
