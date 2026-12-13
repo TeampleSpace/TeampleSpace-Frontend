@@ -13,8 +13,7 @@ type Format = Capabilities['formats'][number]
 const labels: Record<Format, string> = { pptx: 'PowerPoint (.pptx)', pdf: 'PDF (.pdf)' }
 const notes: Record<Format, string[]> = {
   pptx: ['PowerPoint에 없는 글꼴은 다른 글꼴로 보일 수 있어요', '불러오지 못한 이미지는 자리 표시로 들어가요'],
-  // PDF 글꼴 안내는 따로 다룬다
-  pdf: ['불러오지 못한 이미지는 자리 표시로 들어가요'],
+  pdf: ['글꼴은 모두 Pretendard로 들어가요', '이모지와 한자처럼 Pretendard에 없는 글자는 파일에서 빠져요', '불러오지 못한 이미지는 자리 표시로 들어가요'],
 }
 
 type Failure = { text: string; retryAt?: number }
