@@ -4,7 +4,7 @@ import { exampleSnapshot } from '../../mocks/example.ts'
 import { createApiClient } from '../../shared/api/client.ts'
 import { createMockServer } from '../../mocks/server.ts'
 import { subscribeProjectEvents } from '../presence/projectEvents.ts'
-import { createEditorSession, elementLimit, tooManyElements } from './session.ts'
+import { createEditorSession, elementLimit, lastSlide, slidesChanged, tooManyElements } from './session.ts'
 import type { EditorSession } from './session.ts'
 
 // 저장, 재시도, 충돌, 이벤트 처리를 모킹 서버로 확인한다
@@ -1635,4 +1635,98 @@ test('여러 요소를 붙여넣어 상한을 넘으면 하나도 보내지 않�
   const sent = posts()
   await expect(a.createElements(slideId, [source, source])).rejects.toThrow(tooManyElements)
   expect(posts()).toBe(sent)
+})
+
+const firstSlideId = '0193a000-0000-7000-8000-0000000000a1'
+const slideIdsOf = (session: EditorSession) => session.getState().view?.slides.map((slide) => slide.id)
+
+test('슬라이드를 추가, 복제, 옮기고 지우면 다른 세션에도 스냅샷 없이 같은 순서로 보인다', async () => {
+  const { open, server, calls } = setup()
+  const a = open('user-a')
+  const b = open('user-b')
+  await tick()
+
+  const added = await a.createSlide(firstSlideId)
+  await settle()
+  expect(slideIdsOf(a)).toEqual([firstSlideId, added, slideId])
+  const post = calls.find((call) => call.method === 'POST' && call.path.endsWith('/slides'))!
+  expect(post.key).toBeTruthy()
+  expect(patchOf(post)).toMatchObject({ generation: 1, orderVersion: 1, slideId: added, afterSlideId: firstSlideId })
+
+  const copy = await a.createSlide(slideId, slideId)
+  await settle()
+  await a.moveSlide(copy, 0)
+  await settle()
+  expect(slideIdsOf(a)).toEqual([copy, firstSlideId, added, slideId])
+
+  await a.deleteSlide(added)
+  await settle()
+  const order = [copy, firstSlideId, slideId]
+  expect(slideIdsOf(a)).toEqual(order)
+  expect(slideIdsOf(b)).toEqual(order)
+  expect(server.getDocument().slideIds).toEqual(order)
+  expect(b.getState().view?.orderVersion).toBe(5)
+  expect(b.getState().stats.snapshots).toBe(1)
+
+  // 복제본은 새 요소를 받으므로 고쳐도 원본은 그대로다
+  const copied = b.getState().view!.slides[0].elements.find((element) => element.id.endsWith(bodyId))!
+  expect(copied.id).not.toBe(bodyId)
+  b.edit(copied.id, text('복제본만 고침'))
+  b.endEdit(copied.id)
+  await settle()
+  expect(textOf(a, copied.id)).toBe('복제본만 고침')
+  expect(textOf(a)).toBe('조사 결과 요약')
+})
+
+test('그사이 다른 팀원이 목록을 바꿨으면 거절을 알리고 최신 순서로 맞춘다', async () => {
+  const { open, server } = setup()
+  const a = open('user-a', { silentEvents: true })
+  const b = open('user-b')
+  await tick()
+
+  await b.moveSlide(slideId, 0)
+  await settle()
+  expect(slideIdsOf(a)).toEqual([firstSlideId, slideId])
+
+  await expect(a.createSlide(firstSlideId)).rejects.toThrow(slidesChanged)
+  await settle()
+  expect(slideIdsOf(a)).toEqual([slideId, firstSlideId])
+  expect(server.getDocument().slides).toHaveLength(2)
+
+  // 다시 시도하면 새 목록 버전으로 반영된다
+  await a.createSlide(firstSlideId)
+  expect(server.getDocument().slides).toHaveLength(3)
+})
+
+test('다른 팀원이 슬라이드를 지우면 그 슬라이드의 되돌리기 기록도 버린다', async () => {
+  const { open } = setup()
+  const a = open('user-a')
+  const b = open('user-b')
+  await tick()
+
+  a.edit(bodyId, text('지워질 슬라이드에서 고침'))
+  a.endEdit(bodyId)
+  await settle()
+  await b.deleteSlide(slideId)
+  await settle()
+
+  expect(slideIdsOf(a)).toEqual([firstSlideId])
+  expect(a.getState().elements[bodyId]).toBeUndefined()
+  expect(await a.undo()).toBe(false)
+  // 지운 슬라이드에 늦게 온 입력은 받지 않는다
+  expect(a.edit(bodyId, text('늦은 입력'))).toBe(false)
+  // 마지막 남은 슬라이드는 지우지 않는다
+  await expect(a.deleteSlide(firstSlideId)).rejects.toThrow(lastSlide)
+})
+
+test('연결이 끊긴 동안에는 슬라이드 목록을 바꾸지 않는다', async () => {
+  const { open, server, calls } = setup()
+  const a = open('user-a')
+  await tick()
+  server.closeStreams()
+  await tick()
+
+  await expect(a.createSlide(firstSlideId)).rejects.toThrow('연결이 복구된 뒤')
+  await expect(a.moveSlide(slideId, 0)).rejects.toThrow('연결이 복구된 뒤')
+  expect(calls.some((call) => call.path.includes('/slide'))).toBe(false)
 })
