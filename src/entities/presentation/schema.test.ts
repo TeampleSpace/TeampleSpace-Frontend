@@ -60,3 +60,15 @@ test('글을 바꾸면 서식 구간을 새 길이로 자르고 빈 구간과 �
   expect(withText({ ...content, ranges: [{ start: 0, end: 4, bold: true }] }, 'abc\u{1F600}d').ranges).toEqual([{ start: 0, end: 3, bold: true }])
   expect(withText({ text: 'a' }, 'b')).toEqual({ text: 'b' })
 })
+
+test('글을 고치면 고친 자리 뒤의 서식 구간이 함께 움직이고 서로 겹치지 않는다', () => {
+  const content = { text: 'abcdef', ranges: [{ start: 0, end: 3, bold: true }, { start: 3, end: 6, italic: true }] }
+  // 앞에 넣으면 뒤로 민다
+  expect(withText(content, 'xabcdef').ranges).toEqual([{ start: 1, end: 4, bold: true }, { start: 4, end: 7, italic: true }])
+  // 구간 끝에 이어 쓰면 앞 구간이 늘어난다
+  expect(withText(content, 'abcXdef').ranges).toEqual([{ start: 0, end: 4, bold: true }, { start: 4, end: 7, italic: true }])
+  // 두 구간에 걸친 글을 바꾸면 앞 구간은 줄고 뒤 구간이 새 글을 맡는다
+  expect(withText(content, 'abXef').ranges).toEqual([{ start: 0, end: 2, bold: true }, { start: 2, end: 5, italic: true }])
+  // 가운데를 지우면 그만큼 당긴다
+  expect(withText(content, 'abef').ranges).toEqual([{ start: 0, end: 2, bold: true }, { start: 2, end: 4, italic: true }])
+})
