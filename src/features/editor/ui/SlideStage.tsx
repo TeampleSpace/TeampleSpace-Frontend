@@ -187,6 +187,12 @@ export function SlideStage({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>, id: string) {
     pressed.current = id
+    // 우클릭은 메뉴를 열 요소만 고르고 끌지 않는다. 이미 고른 여러 요소는 그대로 둔다
+    if (event.button === 2) {
+      event.stopPropagation()
+      if (!isChosen(id)) onSelect([id])
+      return
+    }
     // 슬라이드 전체를 덮는 배경은 끌면 선택 상자를 그리게 무대로 넘긴다
     const element = byId(id)
     if (element && coversCanvas(element, canvas) && !(isChosen(id) && chosen.length > 1)) return
