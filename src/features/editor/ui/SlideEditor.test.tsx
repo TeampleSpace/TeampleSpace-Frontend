@@ -173,7 +173,7 @@ test('위치는 입력하는 대로 반영하고 다른 요소를 고르거나 �
     server.getDocument().slides.flatMap((slide) => slide.elements).find((element) => element.id === bodyId)!.geometry
 
   fireEvent.keyDown(await body(), { key: ' ' })
-  const [x, y] = screen.getAllByRole('spinbutton') as HTMLInputElement[]
+  const [x, y] = [/^X/, /^Y/].map((name) => screen.getByRole('spinbutton', { name }))
   // 지우는 중인 빈 값은 반영하지 않는다
   fireEvent.change(x, { target: { value: '' } })
   fireEvent.change(x, { target: { value: '321' } })
@@ -187,7 +187,7 @@ test('위치는 입력하는 대로 반영하고 다른 요소를 고르거나 �
 
   // 입력한 직후 연결이 끊겨도 다시 연결되면 저장한다
   fireEvent.keyDown(await body(), { key: ' ' })
-  fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '654' } })
+  fireEvent.change(screen.getByRole('spinbutton', { name: /^X/ }), { target: { value: '654' } })
   server.setOffline(true)
   await screen.findByRole('alert')
   expect(geometry().x).toBe(321)
@@ -350,6 +350,7 @@ test('단축키로 요소를 지우고 되돌리고 복제한다', async () => {
   fireEvent.keyDown(target, { key: 'Delete' })
   await waitFor(() => expect(live().some((element) => element.id === bodyId)).toBe(false))
   await waitFor(() => expect(screen.queryByRole('button', { name: /^텍스트 조사 결과 요약/ })).toBeNull())
+  await waitFor(() => expect(document.activeElement?.hasAttribute('data-element')).toBe(true))
 
   fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
   const restored = await body()
@@ -505,6 +506,134 @@ test('박스 그라디언트와 반경을 저장하고 다시 열어 단색과 �
 })
 
 // 프로젝트 이미지 목록은 대역으로 주고 요소 추가와 삭제는 모킹 서버에 보낸다
+// 서식 막대와 요소 메뉴
+const fontId = 'd0429274-32ac-4c66-9447-186e94406e0d'
+const styleOf = (server: ReturnType<typeof setup>['server'], id = bodyId) =>
+  (server.getDocument().slides.flatMap((slide) => slide.elements).find((element) => element.id === id) as Extract<Element, { type: 'text' }>).style
+const undo = () => fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+
+test('글상자를 고르면 서식 막대에서 글꼴, 굵기, 정렬, 줄 간격을 바꾸고 하나씩 되돌린다', async () => {
+  const { server } = setup()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const path = String(input)
+    if (path === '/v1/templates') return Response.json({ items: [], allowedFonts: ['Pretendard', 'Noto Sans KR'], projectFontsEnabled: true })
+    if (path === `/v1/projects/${projectId}/design-fonts`) return Response.json({ items: [{
+      id: fontId, fileName: '팀 폰트.ttf', format: 'ttf', sizeBytes: 4, contentUrl: `/v1/projects/${projectId}/design-fonts/${fontId}/content` }] })
+    return new Response(null, { status: 404 })
+  })
+  mount(open(server.fetchAs(userA)))
+  fireEvent.keyDown(await body(), { key: ' ' })
+  const format = screen.getByRole('group', { name: '서식' })
+  // 디자인 설정과 같은 기본 글꼴과 프로젝트 글꼴을 고른다
+  await within(format).findByRole('option', { name: '팀 폰트' })
+  expect(within(format).getAllByRole('option').map((option) => option.textContent).slice(0, 3)).toEqual(['Pretendard', 'Noto Sans KR', '팀 폰트'])
+  fireEvent.change(within(format).getByRole('combobox', { name: '글꼴' }), { target: { value: `ProjectFont-${fontId}` } })
+  fireEvent.change(within(format).getByRole('combobox', { name: '굵기' }), { target: { value: '400' } })
+  fireEvent.click(within(format).getByRole('button', { name: '가운데' }))
+  fireEvent.change(within(format).getByRole('combobox', { name: '줄 간격' }), { target: { value: '2' } })
+  await waitFor(() => expect(styleOf(server)).toMatchObject({ fontFamily: `ProjectFont-${fontId}`, fontWeight: 400, align: 'center', lineHeight: 2 }))
+  expect(within(format).getByRole('button', { name: '가운데' }).getAttribute('aria-pressed')).toBe('true')
+  // 정보 영역에는 겹치는 서식을 두지 않는다
+  const inspector = screen.getByRole('complementary', { name: '요소 정보' })
+  expect(within(inspector).queryByRole('spinbutton', { name: /글자 크기/ })).toBeNull()
+  expect(within(inspector).getByRole('spinbutton', { name: /^X/ })).toBeTruthy()
+
+  // 고른 값마다 되돌리기 한 단계다
+  undo()
+  await waitFor(() => expect(styleOf(server)).toMatchObject({ align: 'center', lineHeight: 1.2 }))
+  undo()
+  await waitFor(() => expect(styleOf(server)).toMatchObject({ fontWeight: 400, align: 'left' }))
+  undo()
+  await waitFor(() => expect(styleOf(server)).toMatchObject({ fontFamily: `ProjectFont-${fontId}`, fontWeight: 700 }))
+  undo()
+  await waitFor(() => expect(styleOf(server).fontFamily).toBe('Pretendard'))
+})
+
+test('선택을 바꾸면 서식 막대가 요소 종류에 맞게 바뀐다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const format = () => screen.getByRole('group', { name: '서식' })
+  fireEvent.keyDown(await body(), { key: ' ' })
+  expect(within(format()).getByRole('combobox', { name: '글꼴' })).toBeTruthy()
+  fireEvent.keyDown(screen.getAllByRole('button', { name: '도형 사각형' }).at(-1)!, { key: ' ' })
+  expect(within(format()).queryByRole('combobox', { name: '글꼴' })).toBeNull()
+  expect(within(format()).getByRole('combobox', { name: '채우기 방식' })).toBeTruthy()
+  expect(within(format()).getByRole('spinbutton', { name: /모서리 반경/ })).toBeTruthy()
+  fireEvent.keyDown(screen.getAllByRole('button', { name: /^이미지/ }).find((button) => button.dataset.element)!, { key: ' ' })
+  expect(within(format()).getByRole('button', { name: '이미지 바꾸기' })).toBeTruthy()
+  expect(within(format()).getByRole('textbox', { name: '대체 텍스트' })).toBeTruthy()
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  await waitFor(() => expect(within(format()).queryAllByRole('button')).toEqual([]))
+  expect(format().textContent).toBe('요소를 고르면 여기에서 서식을 바꿀 수 있어요')
+})
+
+test('요소를 우클릭하거나 메뉴 키로 메뉴를 열고 방향키로 오가며 닫으면 연 곳으로 돌아간다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const count = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt).length
+  const before = count()
+  const target = await body()
+  target.focus()
+  fireEvent.pointerDown(target, { button: 2 })
+  fireEvent.contextMenu(target)
+  const menu = await screen.findByRole('menu', { name: '요소 메뉴' })
+  expect(document.activeElement?.textContent).toMatch(/^잘라내기/)
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  expect(document.activeElement?.textContent).toMatch(/^복사/)
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+  expect(document.activeElement?.textContent).toMatch(/^삭제/)
+  // Esc는 메뉴만 닫고 선택은 그대로 둔다
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(document.activeElement).toBe(target)
+  expect(target.getAttribute('aria-pressed')).toBe('true')
+  expect(menu.isConnected).toBe(false)
+
+  // Shift F10으로 열어 복사하고 다시 열어 붙여넣는다
+  fireEvent.keyDown(target, { key: 'F10', shiftKey: true })
+  fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^복사/ }))
+  expect(await screen.findByText('복사했어요')).toBeTruthy()
+  fireEvent.keyDown(target, { key: 'ContextMenu' })
+  fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^붙여넣기/ }))
+  await waitFor(() => expect(count()).toBe(before + 1))
+
+  // 더 보기로 연 메뉴는 Esc로 닫으면 더 보기로 돌아간다
+  const more = screen.getByRole('button', { name: '더 보기' })
+  fireEvent.click(more)
+  expect(more.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(document.activeElement).toBe(more)
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+
+  // 빈 곳을 우클릭하면 선택을 풀고 붙여넣기만 쓸 수 있다
+  const stage = document.querySelector('[data-element]')!.closest('[class*="stageArea"]')!.firstElementChild!
+  fireEvent.pointerDown(stage, { button: 2 })
+  fireEvent.contextMenu(stage)
+  const empty = await screen.findByRole('menu')
+  expect(within(empty).getAllByRole('menuitem').filter((item) => !(item as HTMLButtonElement).disabled).map((item) => item.textContent)).toEqual([expect.stringMatching(/^붙여넣기/)])
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+  // 연결이 끊긴 동안에는 복사만 쓸 수 있고 서식도 바꿀 수 없다
+  fireEvent.keyDown(target, { key: ' ' })
+  server.setOffline(true)
+  await screen.findByRole('alert')
+  expect((within(screen.getByRole('group', { name: '서식' })).getByRole('combobox', { name: '글꼴' }) as HTMLSelectElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }))
+  const offline = await screen.findByRole('menu')
+  expect(within(offline).getAllByRole('menuitem').filter((item) => !(item as HTMLButtonElement).disabled).map((item) => item.textContent)).toEqual([expect.stringMatching(/^복사/)])
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+  // 쓸 수 있는 항목이 없어도 메뉴로 포커스를 옮겨 Esc로 닫는다
+  fireEvent.pointerDown(stage, { button: 2 })
+  fireEvent.contextMenu(stage)
+  const none = await screen.findByRole('menu')
+  expect(within(none).getAllByRole('menuitem').every((item) => (item as HTMLButtonElement).disabled)).toBe(true)
+  expect(document.activeElement).toBe(none)
+  fireEvent.keyDown(none, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+})
+
 const imageUrl = (id: string) => `/v1/projects/${projectId}/images/${id}`
 const projectImages = ['f3', 'f2'].map((id) => ({
   fileObjectId: `0193a000-0000-7000-8000-0000000000${id}`, url: imageUrl(`0193a000-0000-7000-8000-0000000000${id}`),
