@@ -884,6 +884,27 @@ test('슬라이드를 지우기 전에 되돌릴 수 없다고 확인받고 지�
   expect(screen.getByRole('button', { name: '현재 슬라이드 삭제' }).getAttribute('aria-disabled')).toBe('true')
 })
 
+test('삭제를 확인하는 사이 그 슬라이드를 다른 팀원이 지우면 창을 닫고 옆 슬라이드는 지우지 않는다', async () => {
+  const { server } = setup()
+  const router = mount(open(server.fetchAs(userA)))
+  await body()
+  const [first] = exampleSnapshot.presentation!.slideIds
+  const teammate = open(server.fetchAs(userB))
+  await waitFor(() => expect(teammate.getState().loaded).toBe(true))
+  const added = await teammate.createSlide(slideId)
+  await waitFor(() => expect(slideLinks()).toHaveLength(3))
+
+  fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 삭제' }))
+  const dialog = await screen.findByRole('dialog', { name: '슬라이드를 지울까요?' })
+  expect(dialog.textContent).toContain('2번 슬라이드')
+  await teammate.deleteSlide(slideId)
+
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '슬라이드를 지울까요?' })).toBeNull())
+  expect(await screen.findByText('지우려던 슬라이드를 다른 팀원이 먼저 지워 삭제를 멈췄어요')).toBeTruthy()
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(added)))
+  expect(server.getDocument().slideIds).toEqual([first, added])
+})
+
 test('보던 슬라이드를 다른 팀원이 지우면 옆 슬라이드로 옮기고 알린다', async () => {
   const { server } = setup()
   const router = mount(open(server.fetchAs(userA)))
