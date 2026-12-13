@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react'
-import type { Element, ElementPatch, ImageElement, TextElement } from '../../../entities/presentation/schema.ts'
+import type { Element, ElementPatch, ImageElement, ShapeElement, TextElement } from '../../../entities/presentation/schema.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { projectFont } from '../fontChoices.ts'
 import type { FontChoice } from '../fontChoices.ts'
@@ -33,11 +33,15 @@ export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace 
   onReplace: () => void
 }) {
   if (element.type === 'text') return <TextFormat element={element} fonts={fonts} disabled={disabled} onEdit={onEdit} onDone={onDone} />
-  if (element.type === 'shape') return <ShapeAppearance element={element} disabled={disabled} onChange={(style) => onEdit({ style })}
-    onContent={(content) => onEdit({ content })} onDone={onDone} />
+  if (element.type === 'shape') return <>
+    <ShapeAppearance element={element} disabled={disabled} onChange={(style) => onEdit({ style })}
+      onContent={(content) => onEdit({ content })} onDone={onDone} />
+    <Flips element={element} disabled={disabled} onEdit={onEdit} onDone={onDone} />
+  </>
   if (element.type === 'image') return <>
     <Button variant="secondary" disabled={disabled} onClick={onReplace}>이미지 바꾸기</Button>
     <AltField element={element} disabled={disabled} onEdit={onEdit} />
+    <Flips element={element} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   </>
   return null
 }
@@ -95,6 +99,21 @@ function TextFormat({ element, fonts, disabled, onEdit, onDone }: {
       {gaps.map((value) => <option key={value} value={value}>{`자간 ${Math.round(value * 100)}%`}</option>)}
     </select>
   </>
+}
+
+// 도형과 이미지를 상자 안에서 거울처럼 뒤집는다
+function Flips({ element, disabled, onEdit, onDone }: { element: ShapeElement | ImageElement; disabled: boolean; onEdit: Edit; onDone: () => void }) {
+  return (
+    <div role="group" aria-label="뒤집기" className={styles.formatGroup}>
+      {([['flipX', '좌우 뒤집기'], ['flipY', '상하 뒤집기']] as const).map(([key, label]) => (
+        <Button key={key} variant="secondary" aria-pressed={Boolean(element.style[key])} disabled={disabled}
+          onClick={() => {
+            onEdit({ style: { ...element.style, [key]: !element.style[key] } })
+            onDone()
+          }}>{label}</Button>
+      ))}
+    </div>
+  )
 }
 
 function AltField({ element, disabled, onEdit }: { element: ImageElement; disabled: boolean; onEdit: Edit }) {

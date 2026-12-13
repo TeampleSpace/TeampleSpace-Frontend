@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncEx
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { materialsApi } from '../../../entities/material/api.ts'
-import type { Element, ImageElement, Presentation, ShapeElement, Slide } from '../../../entities/presentation/schema.ts'
+import type { Element, ElementPatch, ImageElement, Presentation, ShapeElement, Slide } from '../../../entities/presentation/schema.ts'
 import { ApiError } from '../../../shared/api/client.ts'
 import type { SlideViewer } from '../../../shared/lib/shellContext.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
@@ -15,9 +15,9 @@ import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } f
 import { kindName, slideName, summarize } from '../describe.ts'
 import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
-import { placeGroup } from '../selection.ts'
+import { isPinned, placeGroup } from '../selection.ts'
 import { align, distribute, restack } from '../arrange.ts'
-import type { Change, Order, Side } from '../arrange.ts'
+import type { Order, Side } from '../arrange.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
@@ -25,6 +25,7 @@ import { ElementMenu } from './ElementMenu.tsx'
 import type { MenuAction } from './ElementMenu.tsx'
 import { FormatBar } from './FormatBar.tsx'
 import { PositionField } from './PositionField.tsx'
+import { ElementLook } from './ElementLook.tsx'
 import { normalAngle } from '../resize.ts'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
@@ -97,7 +98,7 @@ const remember = (elements: Element[]) => {
 
 const unsavedText = '저장하지 못한 입력이 있어요'
 // 여러 요소를 옮기지 못했을 때의 안내. 선택이 바뀌거나 다시 연결되면 지운다
-const blockedText = { conflict: '충돌한 요소가 있어 옮기지 못했어요', offline: '연결이 끊겨 옮기지 못했어요' }
+const blockedText = { conflict: '충돌한 요소가 있어 옮기지 못했어요', offline: '연결이 끊겨 옮기지 못했어요', pinned: '잠근 요소라 바꾸지 못했어요. 우클릭 메뉴나 요소 정보에서 풀 수 있어요' }
 
 // 입력창, 선택 상자, 모달 안에서는 단축키를 쓰지 않고 기본 입력을 따른다
 function typing(target: EventTarget | null) {
@@ -459,7 +460,12 @@ function Workspace({
 
   const online = state.connection === 'online'
   const statusOf = (id: string) => state.elements[id]?.status ?? 'clean'
-  const locked = (id: string) => !online || statusOf(id) === 'conflict'
+  // 연결이 끊겼거나 충돌한 요소. 잠금도 바꿀 수 없다
+  const halted = (id: string) => !online || statusOf(id) === 'conflict'
+  const pinned = (id: string) => isPinned(slide.elements.find((element) => element.id === id))
+  const locked = (id: string) => halted(id) || pinned(id)
+  const blocked = (ids: string[]) =>
+    !online ? blockedText.offline : ids.some((id) => statusOf(id) === 'conflict') ? blockedText.conflict : blockedText.pinned
   const fit = fitScale(canvas, { width: areaSize.width || 1, height: areaSize.height || Infinity })
   const scale = zoom > 0 ? zoom : fit
 
@@ -567,6 +573,7 @@ function Workspace({
   function removeChosen(done = `삭제했어요. ${mod} + Z로 되돌릴 수 있어요`) {
     const ids = chosen.map((element) => element.id)
     if (ids.length === 0) return
+    if (ids.some(pinned)) return setMessage(blockedText.pinned)
     run(session.deleteElements(ids).then(() => {
       select([])
       // 지운 요소와 함께 빠진 포커스를 슬라이드의 첫 요소로 옮겨 키보드로 이어서 고르게 한다
@@ -614,6 +621,14 @@ function Workspace({
     openMenu({ x: event.clientX, y: event.clientY }, document.activeElement instanceof HTMLElement ? document.activeElement : null)
   }
 
+  // 도형과 이미지만 뒤집는다. 글상자는 글을 뒤집지 않는다
+  const flips = (key: 'flipX' | 'flipY') => chosen.flatMap((element) =>
+    element.type === 'shape' || element.type === 'image' ? [{ id: element.id, patch: { style: { ...element.style, [key]: !element.style[key] } } }] : [])
+  // 고른 요소가 모두 잠겨 있으면 풀고 아니면 모두 잠근다
+  const allPinned = chosen.length > 0 && chosen.every(({ id }) => pinned(id))
+  const pins = chosen.flatMap((element) =>
+    element.type === 'unknown' ? [] : [{ id: element.id, patch: { style: { ...element.style, locked: !allPinned } } }])
+
   const menuActions: MenuAction[] = [
     { label: '잘라내기', keys: `${mod} + X`, disabled: !online || chosen.length === 0, run: () => copyChosen(true) },
     { label: '복사', keys: `${mod} + C`, disabled: chosen.length === 0, run: () => copyChosen(false) },
@@ -622,6 +637,10 @@ function Workspace({
     { label: '삭제', keys: 'Delete', disabled: !online || chosen.length === 0, run: () => removeChosen() },
     { label: '정렬과 간격', sub: true, disabled: !online || chosen.length === 0, run: () => menu && openMenu(menu, menu.back, 'align') },
     { label: '앞뒤 순서', sub: true, disabled: !online || chosen.length === 0, run: () => menu && openMenu(menu, menu.back, 'order') },
+    arrangeAction('좌우 뒤집기', flips('flipX'), '좌우로 뒤집었어요'),
+    arrangeAction('상하 뒤집기', flips('flipY'), '상하로 뒤집었어요'),
+    { label: allPinned ? '잠금 풀기' : '잠그기', disabled: !online || pins.length === 0,
+      run: () => rearrange(pins, allPinned ? '잠금을 풀었어요' : '잠갔어요. 우클릭 메뉴나 요소 정보에서 풀 수 있어요', halted) },
   ]
 
   // 하나면 슬라이드에, 여럿이면 고른 범위에 맞춘다. 간격은 셋 이상일 때 같게 한다
@@ -633,14 +652,14 @@ function Workspace({
   const orderActions: MenuAction[] = orders.map(([move, label, keys, done]) =>
     ({ ...arrangeAction(label, restack(slide.elements, chosen.map(({ id }) => id), move), done), keys }))
 
-  function arrangeAction(label: string, changes: Change[], done: string): MenuAction {
+  function arrangeAction(label: string, changes: { id: string; patch: ElementPatch }[], done: string): MenuAction {
     return { label, disabled: !online || changes.length === 0, run: () => rearrange(changes, done) }
   }
 
   // 여러 요소를 한 번에 바꾸고 되돌리기 한 단계로 남긴다. 순서를 바꾸느라 고르지 않은 요소가 함께 바뀔 때도 같다
-  function rearrange(changes: Change[], done: string) {
+  function rearrange(changes: { id: string; patch: ElementPatch }[], done: string, stuck = locked) {
     if (changes.length === 0) return
-    if (changes.some(({ id }) => locked(id))) return setMessage(online ? blockedText.conflict : blockedText.offline)
+    if (changes.some(({ id }) => stuck(id))) return setMessage(blocked(changes.map(({ id }) => id)))
     // 앞서 고친 서식은 따로 한 단계로 끝낸다
     for (const { id } of chosen) session.endEdit(id)
     session.editMany(changes)
@@ -798,7 +817,8 @@ function Workspace({
         ))
     }
     if (key === 'KeyA') {
-      const ids = slide.elements.filter((element) => !element.deletedAt).map((element) => element.id)
+      // 잠근 요소는 전체 선택에서도 뺀다
+      const ids = slide.elements.filter((element) => !element.deletedAt && !isPinned(element)).map((element) => element.id)
       return handle(() => {
         // 브라우저가 고른 페이지 글은 풀고 요소만 고른다
         window.getSelection()?.removeAllRanges()
@@ -898,7 +918,7 @@ function Workspace({
             onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
             onChange={(id, patch, input) => session.edit(id, patch, input)}
             onChangeMany={(changes) => session.editMany(changes)}
-            onBlocked={() => setMessage(online ? blockedText.conflict : blockedText.offline)}
+            onBlocked={() => setMessage(blocked(chosen.map(({ id }) => id)))}
             onCommit={(id) => session.endEdit(id)}
             cursors={state.cursors
               .filter((cursor) => cursor.slideId === slide.id)
@@ -1014,6 +1034,10 @@ function Workspace({
                 disabled={locked(selected.id)}
                 onChange={(value) => session.edit(selected.id, { geometry: { ...selected.geometry, rotation: value } })} />
             </div>
+            {selected.type !== 'unknown' && (
+              <ElementLook element={selected} locked={locked(selected.id)} halted={halted(selected.id)}
+                onEdit={(patch) => session.edit(selected.id, patch)} onDone={() => session.endEdit(selected.id)} />
+            )}
           </>
         )}
       </aside>
