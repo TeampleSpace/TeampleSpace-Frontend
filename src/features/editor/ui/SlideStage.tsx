@@ -18,6 +18,7 @@ import { withText } from '../../../entities/presentation/schema.ts'
 import { textStyle } from '../../../entities/presentation/textStyle.ts'
 import { SlideRenderer } from '../../../entities/presentation/SlideRenderer.tsx'
 import { colorOf } from '../../presence/viewers.ts'
+import { rebased } from '../resize.ts'
 import { TransformFrame } from './TransformFrame.tsx'
 import styles from './SlideStage.module.css'
 
@@ -277,10 +278,12 @@ export function SlideStage({
   }
 
   // 손잡이로 바꾼 좌표 가운데 달라진 것만 보낸다. commit이면 한 번의 조작으로 저장한다
-  function applyTransform(next: Record<string, Geometry>, commit: boolean) {
+  // 끌기는 끌어 옮기기처럼 바꾼 만큼만 최신 좌표에 더해 그사이 들어온 팀원 변경을 지킨다
+  function applyTransform(next: Record<string, Geometry>, commit: boolean, base?: Record<string, Geometry>) {
     const same = (a: Geometry, b: Geometry) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.rotation === b.rotation
-    const changes = Object.entries(next).flatMap(([id, geometry]) => {
+    const changes = Object.entries(next).flatMap(([id, value]) => {
       const current = byId(id)?.geometry
+      const geometry = current && base?.[id] ? rebased(current, base[id], value) : value
       return current && !same(current, geometry) ? [{ id, patch: { geometry } }] : []
     })
     if (changes.length === 0) return

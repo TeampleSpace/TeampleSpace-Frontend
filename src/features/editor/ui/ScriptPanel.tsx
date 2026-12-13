@@ -113,13 +113,14 @@ export function ScriptPanel({ control, slide, slideCount, online }: {
               <>
                 {entry.stale && <p className={styles.staleNote}>대본을 만든 뒤 이 슬라이드가 바뀌었어요</p>}
                 <h4>키워드</h4>
-                <ul className={styles.chips}>
+                {/* 새로 만든 대본이 나타날 때 조사 대화와 같은 등장 효과를 다시 보인다 */}
+                <ul key={madeAt} className={`${styles.chips} motion-enter`}>
                   {entry.keywords.map((keyword, position) => <li key={position}>{keyword}</li>)}
                 </ul>
                 {entry.transition && (
                   <>
                     <h4>전환 멘트</h4>
-                    <p className={styles.transition}>{entry.transition}</p>
+                    <p key={madeAt} className={`${styles.transition} motion-enter`}>{entry.transition}</p>
                   </>
                 )}
               </>
