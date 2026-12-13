@@ -33,6 +33,13 @@ test('첫 방문에는 사용할 수 있는 기능을 안내하고 생성 모달
   fireEvent.click(screen.getByRole('button', { name: '프로젝트 만들기' }))
   expect(await screen.findByRole('dialog', { name: '새 프로젝트' })).toBeTruthy()
 })
+test('참여 중인 프로젝트가 있으면 이용 안내를 보여 주지 않는다', async () => {
+  vi.mocked(projectsApi.list).mockResolvedValue({ items: [project], nextCursor: null })
+  mount()
+  await screen.findByRole('link', { name: '팀 발표' })
+  expect(screen.getByText('참여 중인 프로젝트 1개')).toBeTruthy()
+  expect(screen.queryByRole('list', { name: '프로젝트 이용 안내' })).toBeNull()
+})
 test('프로젝트 카드는 한 겹으로 이름, 주제, 팀원 수, 최근 변경만 보여 준다', async () => {
   vi.mocked(projectsApi.list).mockResolvedValue({ items: [{ ...project, topic: '캠퍼스 일회용품 줄이기' }], nextCursor: null })
   mount()

@@ -73,7 +73,8 @@ export default function ProjectHome() {
     {visible?.nextCursor && <Button variant="secondary" loading={busy} onClick={() => void more()}>프로젝트 더 보기</Button>}
     {!searching && visible && <>
       {!empty && <div className={styles.row}><p className={styles.muted}>참여 중인 프로젝트 {visible.items.length}개{visible.nextCursor ? ' 이상' : ''}</p><Button variant="text" onClick={() => setModal('join')}>초대 링크로 참여</Button></div>}
-      <HowItWorks />
+      {/* 이용 안내는 처음 시작하는 사용자에게만 보여 준다 */}
+      {empty && <HowItWorks />}
     </>}
     </div>
     <CreateProject open={params.has('create')} onClose={() => setModal()} />
