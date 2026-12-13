@@ -15,6 +15,8 @@ import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } f
 import { kindName, slideName, summarize } from '../describe.ts'
 import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
+import { cropResult, fullArea } from '../crop.ts'
+import type { Rect } from '../crop.ts'
 import { groupOf, isPinned, placeGroup, withGroups } from '../selection.ts'
 import { align, distribute, restack } from '../arrange.ts'
 import type { Order, Side } from '../arrange.ts'
@@ -427,6 +429,8 @@ function Workspace({
   }), [session])
   // 이미지 추가 창. 바꿀 이미지가 있으면 바꾸기로 연다
   const [picking, setPicking] = useState<{ replace?: ImageElement; background?: boolean }>()
+  // 이미지를 자르는 중인 요소와 지금 고른 보일 영역. 요소 방향의 좌표다
+  const [crop, setCrop] = useState<{ id: string; version: number; frame: Rect }>()
   // 이미지는 처음 크기를 바꿀 때의 비율을 지켜 입력 중 반올림이 쌓이지 않게 한다
   const ratios = useRef(new Map<string, number>())
   // 요소 메뉴를 연 자리와 닫을 때 포커스를 돌려줄 곳
@@ -528,6 +532,8 @@ function Workspace({
   // 고른 요소. 다른 팀원이 지운 요소는 빼고 본다
   const chosen = slide.elements.filter((element) => selection.includes(element.id) && !element.deletedAt)
   const selected = chosen.length === 1 ? chosen[0] : undefined
+  // 고른 요소가 바뀌거나 잠기거나 다른 사람이 고치면 자르기를 멈춘다
+  const activeCrop = crop && selected?.type === 'image' && selected.id === crop.id && selected.version === crop.version && !locked(selected.id) ? crop : undefined
   const fonts = useFontChoices(projectId, selected?.type === 'text')
   const conflict = slide.elements.find((element) => statusOf(element.id) === 'conflict')
   const latest = conflict ? state.elements[conflict.id]?.serverLatest : undefined
@@ -563,6 +569,27 @@ function Workspace({
   }
 
   // 새로 생긴 요소를 고르고 키보드로 이어서 다룰 수 있게 포커스를 준다
+  // 자르기를 시작한다. 틀은 지금 보이는 영역에서 출발한다
+  function startCrop(element: ImageElement) {
+    session.endEdit(element.id)
+    setCrop({ id: element.id, version: element.version, frame: { x: 0, y: 0, width: element.geometry.width, height: element.geometry.height } })
+  }
+
+  // 고른 틀로 상자와 자르기 값을 한 번에 바꾼다. 자르기 값은 원본 전체를 고르면 빠진다
+  function finishCrop(element: ImageElement, frame: Rect) {
+    const result = cropResult(element.geometry, element.content.crop, frame)
+    const { crop: _before, ...rest } = element.content
+    session.edit(element.id, { geometry: result.geometry, content: result.crop ? { ...rest, crop: result.crop } : rest })
+    session.endEdit(element.id)
+    setCrop(undefined)
+    focusElement(element.id)
+  }
+
+  function cancelCrop(element: ImageElement) {
+    setCrop(undefined)
+    focusElement(element.id)
+  }
+
   function focusElement(id: string) {
     focusElements([id])
   }
@@ -809,7 +836,7 @@ function Workspace({
       if (key === 'PageDown') return handle(() => onGo('next'))
       if (key === 'Home') return handle(() => onGo('first'))
       if (key === 'End') return handle(() => onGo('last'))
-      if ((key === 'Delete' || key === 'Backspace') && chosen.length > 0) return handle(() => removeChosen())
+      if ((key === 'Delete' || key === 'Backspace') && chosen.length > 0) return activeCrop ? undefined : handle(() => removeChosen())
       // 무대에 포커스가 있을 때 메뉴 키나 Shift F10으로 요소 메뉴를 연다
       const active = document.activeElement
       if ((key === 'ContextMenu' || (event.shiftKey && key === 'F10')) && active instanceof HTMLElement && area?.contains(active)) {
@@ -917,7 +944,12 @@ function Workspace({
             <FormatBar key={selected.id} element={selected} fonts={fonts} disabled={locked(selected.id)}
               onEdit={(patch, input) => session.edit(selected.id, patch, input)}
               onDone={() => session.endEdit(selected.id)}
-              onReplace={() => selected.type === 'image' && setPicking({ replace: selected })} />
+              onReplace={() => selected.type === 'image' && setPicking({ replace: selected })}
+              cropping={Boolean(activeCrop)}
+              onCrop={() => selected.type === 'image' && startCrop(selected)}
+              onApplyCrop={() => selected.type === 'image' && activeCrop && finishCrop(selected, activeCrop.frame)}
+              onCancelCrop={() => selected.type === 'image' && cancelCrop(selected)}
+              onClearCrop={() => selected.type === 'image' && finishCrop(selected, fullArea(selected.geometry, selected.content.crop))} />
           ) : (
             <p>{chosen.length > 1 ? `${countLabel(chosen.length)}를 골랐어요` : '요소를 고르면 여기에서 서식을 바꿀 수 있어요'}</p>
           )}
@@ -947,6 +979,10 @@ function Workspace({
               .filter((cursor) => cursor.slideId === slide.id)
               .map((cursor) => ({ ...cursor, name: state.memberNames[cursor.userId] ?? '팀원' }))}
             onPointer={(point) => (point ? session.movePointer(slide.id, point.x, point.y) : session.movePointer(null))}
+            crop={activeCrop}
+            onCropFrame={(frame) => setCrop((current) => current && { ...current, frame })}
+            onCropApply={() => selected?.type === 'image' && activeCrop && finishCrop(selected, activeCrop.frame)}
+            onCropCancel={() => selected?.type === 'image' && cancelCrop(selected)}
           />
         </div>
         <div className={styles.stageFoot}>

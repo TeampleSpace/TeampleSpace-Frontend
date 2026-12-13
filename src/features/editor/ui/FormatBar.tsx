@@ -16,6 +16,7 @@ const weights = [
 const aligns = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] as const
 // 생성한 발표가 쓰는 1에서 2 사이 값을 모두 고를 수 있게 0.1씩 둔다
 const spacings = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.5, 3]
+const turnedHint = '회전하거나 뒤집은 이미지는 자를 수 없어요. 원래대로 돌린 뒤 잘라 주세요'
 // 글자 모양은 짧은 글자 단추로 두고 이름은 읽어 준다
 const shapes = [['italic', '기울임', 'I'], ['underline', '밑줄', 'U'], ['strike', '취소선', 'S']] as const
 const lists = [['none', '목록 없음'], ['bullet', '\u2022 글머리 기호'], ['number', '1. 번호 목록']] as const
@@ -24,13 +25,19 @@ const verticals = [['top', '세로 위쪽'], ['middle', '세로 가운데'], ['b
 const letters = [-0.1, -0.05, 0, 0.05, 0.1, 0.2, 0.5]
 
 // 선택한 요소 하나의 서식. 고르는 값은 바로 한 단계로 끝내고 입력하는 값은 칸을 떠날 때 끝낸다
-export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace }: {
+export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace, cropping = false, onCrop, onApplyCrop, onCancelCrop, onClearCrop }: {
   element: Element
   fonts: FontChoice[]
   disabled: boolean
   onEdit: Edit
   onDone: () => void
   onReplace: () => void
+  // 이미지를 자르는 중인지와 자르기 동작. 자르는 중에는 적용과 취소만 둔다
+  cropping?: boolean
+  onCrop?: () => void
+  onApplyCrop?: () => void
+  onCancelCrop?: () => void
+  onClearCrop?: () => void
 }) {
   if (element.type === 'text') return <TextFormat element={element} fonts={fonts} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   if (element.type === 'shape') return <>
@@ -38,8 +45,16 @@ export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace 
       onContent={(content) => onEdit({ content })} onDone={onDone} />
     <Flips element={element} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   </>
+  if (element.type === 'image' && cropping) return <>
+    <Button variant="primary" onClick={onApplyCrop}>적용</Button>
+    <Button variant="secondary" onClick={onCancelCrop}>취소</Button>
+    <p>밝은 틀을 끌거나 손잡이로 보일 영역을 골라요. Enter로 적용하고 Esc로 취소해요</p>
+  </>
+  const turned = element.type === 'image' && (element.geometry.rotation !== 0 || Boolean(element.style.flipX) || Boolean(element.style.flipY))
   if (element.type === 'image') return <>
     <Button variant="secondary" disabled={disabled} onClick={onReplace}>이미지 바꾸기</Button>
+    <Button variant="secondary" disabled={disabled || turned} title={turned ? turnedHint : undefined} onClick={onCrop}>자르기</Button>
+    {element.content.crop && <Button variant="secondary" disabled={disabled || turned} title={turned ? turnedHint : undefined} onClick={onClearCrop}>자르기 지우기</Button>}
     <AltField element={element} disabled={disabled} onEdit={onEdit} />
     <Flips element={element} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   </>

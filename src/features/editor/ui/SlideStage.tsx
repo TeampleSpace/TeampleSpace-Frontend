@@ -21,6 +21,8 @@ import rendererStyles from '../../../entities/presentation/SlideRenderer.module.
 import { fittedHeight } from '../textFit.ts'
 import { colorOf } from '../../presence/viewers.ts'
 import { rebased } from '../resize.ts'
+import { CropFrame } from './CropFrame.tsx'
+import type { Rect } from '../crop.ts'
 import { TransformFrame } from './TransformFrame.tsx'
 import styles from './SlideStage.module.css'
 
@@ -130,6 +132,11 @@ type Props = {
   cursors?: StageCursor[]
   // 내 포인터의 문서 좌표. 캔버스를 벗어나면 null이다
   onPointer?: (point: { x: number; y: number } | null) => void
+  // 이미지를 자르는 중이면 그 이미지와 지금 보일 영역. 적용과 취소는 부른 쪽이 맡는다
+  crop?: { id: string; frame: Rect }
+  onCropFrame?: (frame: Rect) => void
+  onCropApply?: () => void
+  onCropCancel?: () => void
 }
 
 const arrows: Record<string, [number, number]> = {
@@ -156,6 +163,10 @@ export function SlideStage({
   onBlocked,
   cursors = [],
   onPointer,
+  crop,
+  onCropFrame = () => {},
+  onCropApply = () => {},
+  onCropCancel = () => {},
 }: Props) {
   const [drag, setDrag] = useState<Drag>()
   const [marquee, setMarquee] = useState<Marquee>()
@@ -388,7 +399,8 @@ export function SlideStage({
 
   const editing = editingId ? byId(editingId) : undefined
   // 손잡이는 고른 요소 가운데 맨 위 요소 바로 뒤에 두어 탭 한 번에 닿게 한다. 글을 고치는 중이나 잠긴 요소가 있으면 두지 않는다
-  const framed = !editingId && chosen.length > 0 && !chosen.some(locked) ? elements.filter((element) => isChosen(element.id)) : []
+  const cropping = crop && chosen.length === 1 && chosen[0] === crop.id ? byId(crop.id) : undefined
+  const framed = !editingId && !cropping && chosen.length > 0 && !chosen.some(locked) ? elements.filter((element) => isChosen(element.id)) : []
   const frameAfter = framed.at(-1)?.id
 
   return (
@@ -407,7 +419,7 @@ export function SlideStage({
       onPointerCancel={() => setMarquee(undefined)}
       onPointerLeave={() => onPointer?.(null)}
     >
-      <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={editingId} />
+      <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={editingId ?? cropping?.id} />
       {/* 선택 표시와 손잡이는 슬라이드 밖으로 조금 나가도 보이게 슬라이드를 자르는 틀 밖의 층에 그린다 */}
       <div className={styles.overlay}>
         <div className={styles.layer} style={{ width: canvas.width, height: canvas.height, transform: `scale(${scale})` }}>
@@ -458,6 +470,9 @@ export function SlideStage({
                     if (beforeFocus.current?.id === element.id) beforeFocus.current = undefined
                   }}
                 />
+                {cropping?.type === 'image' && element.id === cropping.id && crop && (
+                  <CropFrame element={cropping} frame={crop.frame} scale={scale} onFrame={onCropFrame} onApply={onCropApply} onCancel={onCropCancel} />
+                )}
                 {element.id === frameAfter && (
                   <TransformFrame elements={framed.map(moved)} canvas={canvas} scale={scale} origin={frame} onPreview={setPreview} onApply={applyTransform}
                     onExit={() => stage.current?.querySelector<HTMLElement>(`[data-element="${element.id}"]`)?.focus()} />
