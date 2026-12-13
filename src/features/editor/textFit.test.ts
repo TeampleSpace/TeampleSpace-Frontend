@@ -19,8 +19,9 @@ test('목록과 굵게 준 구간을 렌더러와 같은 구조로 재고 자간
   const text = exampleSnapshot.presentation!.slides[0].elements.find((element): element is TextElement => element.type === 'text')!
   fittedHeight({ ...text, content: { text: '가나\n다', ranges: [{ start: 0, end: 1, bold: true }] }, style: { ...text.style, fontWeight: 400, list: 'bullet', letterSpacing: 0.1 } })
   const probe = document.body.querySelector<HTMLElement>('[aria-hidden="true"]')!
-  expect([...probe.children].map((line) => line.textContent)).toEqual(['•가나', '•다'])
-  expect(probe.querySelector<HTMLElement>('span[style]')?.style.fontWeight).toBe('700')
+  expect([...probe.children].map((line) => line.textContent)).toEqual(['\u2022가나', '\u2022다'])
+  expect((probe.children[0] as HTMLElement).style.paddingLeft).toBe('1.5em')
+  expect(probe.querySelector<HTMLElement>('span[style*="font-weight"]')?.style.fontWeight).toBe('700')
   expect(probe.style.letterSpacing).toBe('0.1em')
   fittedHeight(text)
   expect(probe.style.letterSpacing).toBe('')
