@@ -1538,6 +1538,61 @@ test('옮긴 직후 여러 요소를 지우면 삭제 응답이 늦어도 남은
   expect(live()).toHaveLength(count - 2)
 })
 
+test('여러 요소를 지우는 동안 선택을 풀어 편집 종료가 와도 저장을 보내지 않고 모두 지운다', async () => {
+  const { open, calls, control, server, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const count = live().length
+  a.editMany([{ id: titleId, patch: moved(serverElement(titleId), 1) }, { id: bodyId, patch: moved(serverElement(), 1) }])
+
+  let release = () => {}
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const done = a.deleteElements([titleId, bodyId])
+  await tick()
+  // 첫 삭제 응답을 기다리는 동안 빈 곳을 눌러 두 요소의 편집이 끝난다
+  a.endEdit(titleId)
+  a.endEdit(bodyId)
+  await tick(50)
+  release()
+  control.deleteGate = undefined
+  await done
+  await settle()
+  expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect(live()).toHaveLength(count - 2)
+})
+
+test('여러 요소를 지우는 동안 편집이 끝나고 삭제가 실패하면 지우지 못한 요소의 입력과 종료를 이어서 저장한다', async () => {
+  const { open, calls, control, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const body = serverElement()
+  a.editMany([{ id: titleId, patch: moved(serverElement(titleId), 1) }, { id: bodyId, patch: moved(body, 1) }])
+
+  let release = () => {}
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const done = a.deleteElements([titleId, bodyId])
+  await tick()
+  a.endEdit(titleId)
+  a.endEdit(bodyId)
+  // 첫 요소는 지워지고 두 번째 삭제는 다시 물어도 서버에 닿지 못한다
+  control.failDeletes = 2
+  release()
+  control.deleteGate = undefined
+  await expect(done).rejects.toThrow()
+  await settle()
+  const patches = calls.filter((call) => call.method === 'PATCH')
+  expect(patches.length).toBeGreaterThan(0)
+  expect(patches.every((call) => call.path.endsWith(bodyId) && JSON.parse(call.body!).finalizeGroup)).toBe(true)
+  expect(serverElement(titleId)).toBeUndefined()
+  expect(serverElement().geometry.x).toBe(body.geometry.x + 1)
+})
+
 test('여러 요소를 지우다 실패하면 지우지 못한 요소의 남은 입력을 이어서 저장한다', async () => {
   const { open, calls, control, serverElement } = setup()
   const a = open('user-a', { saveDelayMs: 10 })

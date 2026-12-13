@@ -613,6 +613,21 @@ export function createEditorSession(options: {
 
   // 같은 요소를 지우는 중이면 새로 보내지 않고 그 결과를 기다린다
   const deleting = new Map<string, Promise<void>>()
+  // 지우는 중인 요소는 자동 저장과 편집 종료 저장을 보내지 않는다
+  const held = new Set<string>()
+
+  // 지우는 동안 대상의 저장을 미루고, 끝나면 지우지 못한 요소만 남은 저장을 이어 간다
+  async function holding(ids: string[], work: () => Promise<void>) {
+    for (const id of ids) held.add(id)
+    try {
+      await work()
+    } finally {
+      for (const id of ids) {
+        held.delete(id)
+        if (entries.has(id) && !find(id)?.element.deletedAt) settle(id)
+      }
+    }
+  }
 
   function deleteElement(elementId: string): Promise<void> {
     const running = deleting.get(elementId)
@@ -623,7 +638,7 @@ export function createEditorSession(options: {
       recordAll()
       const shown = viewOf(elementId)
       const at = undoStack.length
-      await remove(elementId)
+      await holding([elementId], () => remove(elementId))
       push({ kind: 'delete', element: shown }, at)
     }).finally(() => deleting.delete(elementId))
     deleting.set(elementId, work)
@@ -640,29 +655,21 @@ export function createEditorSession(options: {
         throw new Error('저장이 끝난 뒤 다시 시도해 주세요')
       }
       recordAll()
-      // 앞 요소의 삭제 응답을 기다리는 동안 뒤 요소의 자동 저장이 나가 삭제가 막히지 않게 모두 멈춘다
-      for (const id of targets) {
-        const entry = entries.get(id)
-        clearTimeout(entry?.saveTimer)
-        if (entry) entry.saveTimer = undefined
-      }
       const at = undoStack.length
       const removed: Single[] = []
-      try {
-        for (const id of targets) {
-          if (find(id)?.element.deletedAt) continue
-          const shown = viewOf(id)
-          await remove(id)
-          removed.push({ kind: 'delete', element: shown })
+      // 앞 요소의 삭제 응답을 기다리는 동안 뒤 요소의 저장이 나가 삭제가 막히지 않게 모두 미룬다
+      await holding(targets, async () => {
+        try {
+          for (const id of targets) {
+            if (find(id)?.element.deletedAt) continue
+            const shown = viewOf(id)
+            await remove(id)
+            removed.push({ kind: 'delete', element: shown })
+          }
+        } finally {
+          if (removed.length > 0) push(bundle(removed), at)
         }
-      } finally {
-        if (removed.length > 0) push(bundle(removed), at)
-        // 지우지 못한 요소는 남은 입력 저장을 이어 간다
-        for (const id of targets) {
-          const entry = entries.get(id)
-          if (entry?.draft && !entry.flight && !entry.saveTimer && !find(id)?.element.deletedAt) send(id)
-        }
-      }
+      })
     })
   }
 
@@ -693,7 +700,7 @@ export function createEditorSession(options: {
   function send(elementId: string) {
     const entry = entries.get(elementId)
     // 같은 요소는 한 번에 한 요청만 보낸다. 진행 중 새 입력은 다음 요청으로 남긴다
-    if (!entry?.draft || entry.flight || !doc) return
+    if (!entry?.draft || entry.flight || !doc || held.has(elementId)) return
     if (connection !== 'online' || entry.status === 'conflict') return
 
     const { element } = locate(elementId)
@@ -729,7 +736,9 @@ export function createEditorSession(options: {
   // 내용 없이 묶음만 닫는다. 저장 요청과 다른 멱등 키와 식별자를 쓴다
   function sendFinalizeOnly(elementId: string, group: Group) {
     const entry = entryOf(elementId)
-    if (!doc || entry.flight || connection !== 'online') return
+    // 지우는 중이면 닫을 묶음으로 표시만 해 두고 삭제가 실패하면 이어서 닫는다
+    if (held.has(elementId)) group.closing = true
+    if (!doc || entry.flight || connection !== 'online' || held.has(elementId)) return
     if (entry.group === group) dropGroup(entry)
     entry.flight = {
       key: crypto.randomUUID(),
