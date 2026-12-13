@@ -6,6 +6,8 @@ import { createMockServer } from '../../mocks/server.ts'
 import { subscribeProjectEvents } from '../presence/projectEvents.ts'
 import { createEditorSession, elementLimit, tooManyElements } from './session.ts'
 import type { EditorSession } from './session.ts'
+import type { TextElement } from '../../entities/presentation/schema.ts'
+import { grownGeometry } from './textFit.ts'
 
 // 저장, 재시도, 충돌, 이벤트 처리를 모킹 서버로 확인한다
 
@@ -991,6 +993,99 @@ test('요소를 지우고 되돌리면 같은 내용의 새 요소가 생기고 
   await settle()
   expect(liveIds(a)).not.toContain(restored.id)
   expect(await a.redo()).toBe(false)
+})
+
+test('글이나 글자 크기를 바꿔 글이 상자를 넘으면 높이를 늘리고 되돌리기 한 번에 함께 돌아온다', async () => {
+  const { open, serverElement } = setup()
+  // 글자 수와 글자 크기를 곱한 만큼 높이가 필요하다고 잰다
+  const a = open('user-a', { fitText: (element) => element.content.text.length * element.style.fontSize })
+  await tick()
+  const start = serverElement()
+  if (start.type !== 'text') throw new Error('글상자가 아니다')
+  const { fontSize } = start.style
+  const lines = Math.floor(start.geometry.height / fontSize)
+  const geometry = () => serverElement().geometry
+
+  // 넘치지 않으면 높이를 바꾸지 않는다
+  a.edit(bodyId, text('가'.repeat(lines)))
+  a.endEdit(bodyId)
+  await settle()
+  expect(geometry()).toEqual(start.geometry)
+
+  a.edit(bodyId, text('가'.repeat(lines + 2)))
+  a.endEdit(bodyId)
+  await settle()
+  expect(geometry()).toEqual({ ...start.geometry, height: (lines + 2) * fontSize })
+
+  // 글이 줄어도 줄이지 않는다
+  a.edit(bodyId, text('가'))
+  a.endEdit(bodyId)
+  await settle()
+  expect(geometry().height).toBe((lines + 2) * fontSize)
+
+  // 사용자가 높이를 줄이거나 옮기기만 하면 재지 않는다
+  a.edit(bodyId, { geometry: { ...geometry(), height: fontSize } })
+  a.endEdit(bodyId)
+  await settle()
+  a.edit(bodyId, { geometry: { ...geometry(), x: start.geometry.x + 5 } })
+  a.endEdit(bodyId)
+  await settle()
+  expect(geometry()).toMatchObject({ x: start.geometry.x + 5, height: fontSize })
+
+  a.edit(bodyId, text('가'.repeat(lines + 5)))
+  a.endEdit(bodyId)
+  await settle()
+  const grown = geometry()
+  expect(grown.height).toBe((lines + 5) * fontSize)
+
+  a.edit(bodyId, { style: { ...start.style, fontSize: fontSize * 2 } })
+  a.endEdit(bodyId)
+  await settle()
+  expect(geometry().height).toBe((lines + 5) * fontSize * 2)
+
+  // 되돌리기 한 번에 글자 크기와 높이가 함께 돌아온다
+  expect(await a.undo()).toBe(true)
+  await settle()
+  const back = serverElement()
+  expect(back.geometry).toEqual(grown)
+  expect(back.type === 'text' && back.style.fontSize).toBe(fontSize)
+  expect(await a.undo()).toBe(true)
+  await settle()
+  expect(geometry().height).toBe(fontSize)
+  a.stop()
+})
+
+test('너비를 한 자씩 입력하는 동안 늘어난 높이는 편집을 끝내기 전에 원래 높이까지만 돌아간다', async () => {
+  const { open, serverElement } = setup()
+  // 한 줄에 너비 10당 한 글자가 들어가고 줄마다 20이 필요하다고 잰다
+  const a = open('user-a', { fitText: (element) => Math.ceil(element.content.text.length * 10 / element.geometry.width) * 20 })
+  await tick()
+  const { width, height } = serverElement().geometry
+  const live = () => a.getState().view!.slides.flatMap((slide) => slide.elements).find((element) => element.id === bodyId)!.geometry
+  a.edit(bodyId, text('가'.repeat(Math.floor(width / 10))))
+  a.endEdit(bodyId)
+  await settle()
+  expect(serverElement().geometry.height).toBe(height)
+
+  // 240을 2, 24, 240 순서로 입력하듯 너비를 바꾼다
+  for (const value of [2, 24, width]) a.edit(bodyId, { geometry: { ...live(), width: value } })
+  a.endEdit(bodyId)
+  await settle()
+  expect(serverElement().geometry).toMatchObject({ width, height })
+
+  // 사용자가 높이를 정하면 그 높이를 기준으로 늘린다
+  a.edit(bodyId, { geometry: { ...live(), height: 20 } })
+  a.edit(bodyId, { geometry: { ...live(), width: width / 2 } })
+  a.endEdit(bodyId)
+  await settle()
+  expect(serverElement().geometry).toMatchObject({ width: width / 2, height: 40 })
+  a.stop()
+})
+
+test('회전한 글상자는 위쪽 변이 제자리에 있도록 높이를 늘린다', () => {
+  const element = { geometry: { x: 100, y: 100, width: 200, height: 80, rotation: 90, z: 1 } } as TextElement
+  expect(grownGeometry(element, 120)).toEqual({ x: 80, y: 80, width: 200, height: 120, rotation: 90, z: 1 })
+  expect(grownGeometry({ ...element, geometry: { ...element.geometry, rotation: 0 } }, 120)).toMatchObject({ x: 100, y: 100, height: 120 })
 })
 
 test('편집을 끝낸 단위로 되돌리고 다시 실행한다', async () => {

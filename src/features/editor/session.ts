@@ -14,7 +14,9 @@ import type {
   Presentation,
   PresenceCursor,
   Slide,
+  TextElement,
 } from '../../entities/presentation/schema.ts'
+import { fittedHeight, grownGeometry } from './textFit.ts'
 import { ApiError, TransportError } from '../../shared/api/client.ts'
 import type { ApiClient } from '../../shared/api/client.ts'
 import { eventEnvelopeSchema } from '../../shared/api/contract.ts'
@@ -123,8 +125,11 @@ export function createEditorSession(options: {
   retryDelaysMs?: number[]
   requestTimeoutMs?: number
   onLog?: (message: string) => void
+  // 글상자 글 높이를 잰다. 기본은 화면과 같은 글꼴로 DOM에서 잰다
+  fitText?: (element: TextElement) => number | undefined
 }) {
   const { client, fetchImpl, projectId } = options
+  const fitText = options.fitText ?? fittedHeight
   const saveDelayMs = options.saveDelayMs ?? 600
   const groupIdleMs = options.groupIdleMs ?? 2000
   const groupMaxMs = options.groupMaxMs ?? 30000
@@ -176,6 +181,8 @@ export function createEditorSession(options: {
   const before = new Map<string, Record<string, unknown>>()
   // 함께 바꾼 요소들. 그중 하나의 편집을 끝내면 모두 한 단계로 남긴다
   const together = new Map<string, Set<string>>()
+  // 글에 맞춰 높이를 늘리기 전의 높이. 편집을 끝낼 때까지 이 아래로는 줄이지 않는다
+  const autoBase = new Map<string, number>()
   // 여러 요소를 한 번에 바꾸는 동안에는 화면을 한 번만 갱신한다
   let quiet = false
   let replaying = false
@@ -268,6 +275,7 @@ export function createEditorSession(options: {
     if (entry.status === 'conflict') return false
 
     if (!replaying) {
+      patch = grown(elementId, viewOf(elementId), patch)
       const current = viewOf(elementId) as Record<string, unknown>
       const saved = before.get(elementId) ?? {}
       for (const key of Object.keys(patch)) if (!(key in saved)) saved[key] = structuredClone(current[key])
@@ -293,6 +301,27 @@ export function createEditorSession(options: {
     return true
   }
 
+  // 글, 서식, 너비를 바꿔 글이 상자를 넘으면 같은 수정에 높이를 더해 되돌리기 한 단계로 묶는다
+  // 열기만 했을 때나 다른 팀원의 수정에는 재지 않는다
+  function grown(elementId: string, current: Element, patch: ElementPatch): ElementPatch {
+    if (current.type !== 'text') return patch
+    const next = applyPatch(current, patch) as TextElement
+    // 사용자가 정한 높이가 새 기준이다
+    if (next.geometry.height !== current.geometry.height) autoBase.delete(elementId)
+    const touched = next.content.text !== current.content.text || next.geometry.width !== current.geometry.width ||
+      JSON.stringify(next.style) !== JSON.stringify(current.style)
+    if (!touched) return patch
+    const need = fitText(next)
+    if (need === undefined) return patch
+    // 편집을 끝내기 전에는 늘린 만큼만 다시 줄일 수 있다. 너비를 한 자씩 입력하는 동안 커진 높이가 남지 않는다
+    const base = autoBase.get(elementId) ?? next.geometry.height
+    const height = Math.max(base, need)
+    if (height === next.geometry.height) return patch
+    if (height > base) autoBase.set(elementId, base)
+    else autoBase.delete(elementId)
+    return { ...patch, geometry: grownGeometry(next, height) }
+  }
+
   // 여러 요소를 한 번에 바꾼다. 받지 않는 요소는 건너뛰고 하나라도 바꿨으면 true를 돌려준다
   function editMany(changes: { id: string; patch: ElementPatch }[]): boolean {
     quiet = true
@@ -312,6 +341,7 @@ export function createEditorSession(options: {
 
   // 포커스를 잃거나 선택이 다른 요소로 옮겨 가면 남은 입력을 바로 저장하고 묶음을 닫는다
   function endEdit(elementId: string) {
+    autoBase.delete(elementId)
     record(elementId)
     const entry = entries.get(elementId)
     if (!entry) return
