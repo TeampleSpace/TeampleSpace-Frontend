@@ -28,15 +28,19 @@
 .quoteBox { flex-basis: 100%; display: flex; align-items: flex-start; gap: var(--space-12); padding: var(--space-12); border-radius: var(--radius-md); background: var(--color-subtle); }
 .quoteBox figure { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .quoteBox figcaption { font: var(--text-meta-strong); color: var(--color-secondary); }
-/* 긴 인용은 줄 수로 자르지 않고 안에서 스크롤해 끝까지 읽는다 */
-.quoteBox blockquote, .quoted { margin: 0; padding-left: var(--space-12); border-left: 3px solid var(--color-border-strong); color: var(--color-secondary); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 6lh; overflow-y: auto; }
+/* 긴 인용은 줄 수로 자르지 않고 안에서 스크롤해 끝까지 읽는다. 마크다운으로 그리되 제목과 표는 인용 글 크기에 맞춘다 */
+.quoteBox blockquote, .quoted { margin: 0; padding-left: var(--space-12); border-left: 3px solid var(--color-border-strong); color: var(--color-secondary); overflow-wrap: anywhere; max-height: 6lh; overflow-y: auto; }
 .quoted { margin-bottom: var(--space-8); font: var(--text-meta); max-height: 5lh; }
+.quoteBox blockquote :is(h1, h2, h3, h4, h5, h6), .quoted :is(h1, h2, h3, h4, h5, h6) { font: inherit; font-weight: 600; }
+.quoteBox blockquote table, .quoted table { font: inherit; }
 .composer textarea { flex: 1; min-width: 0; resize: vertical; padding: var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: inherit; }
 .composer textarea:focus-visible { outline: none; border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 540px) {
   .composer { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
   .quoteBox { flex-basis: auto; }
+  /* 좁은 화면에서는 인용과 대화 영역을 줄여 입력칸과 보내기 버튼이 창 안에 남게 한다 */
+  .quoteBox blockquote { max-height: 3lh; }
   .question { max-width: 100%; }
   .log, .threads { max-height: none; }
 }

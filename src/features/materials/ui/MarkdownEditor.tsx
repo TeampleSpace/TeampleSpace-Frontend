@@ -3,7 +3,7 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import type { BubbleMenuProps } from '@tiptap/react/menus'
 import type { ChainedCommands, Editor } from '@tiptap/react'
-import { CellSelection, isInTable, selectedRect } from '@tiptap/pm/tables'
+import { isInTable, selectedRect } from '@tiptap/pm/tables'
 import { PluginKey } from '@tiptap/pm/state'
 import type { Selection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -164,14 +164,16 @@ function useImageUpload(editor: Editor | null, projectId: string | undefined, ru
 // 선택 막대를 Esc로 닫을 때 숨기라고 알리는 키
 const barKey = new PluginKey('askBar')
 
-// 한 문단 안이면 글자만 넘기고 여러 문단이나 표 칸에 걸치면 표와 목록 모양이 남도록 마크다운으로 넘긴다
+// 고른 글은 한 문단 안이어도 마크다운으로 넘겨 화면과 AI가 같은 글을 읽게 한다. 표와 목록 모양도 남는다
+// 빈 문단은 빈 줄이나 nbsp 줄로 나오므로 빈 줄로 보고 이어진 빈 줄은 하나로 줄인다
 function picked(editor: Editor) {
   const { selection, doc, schema } = editor.state
-  if ((!(selection instanceof CellSelection) && selection.$from.sameParent(selection.$to)) || !editor.markdown) return doc.textBetween(selection.from, selection.to, '\n')
+  if (!editor.markdown) return doc.textBetween(selection.from, selection.to, '\n')
   const { content } = selection.content()
   // 여러 칸을 고르면 행만 나오므로 표로 감싼다
   const body = content.firstChild?.type.name === 'tableRow' ? schema.nodes.table.create(null, content) : content
   return editor.markdown.serialize(schema.topNodeType.create(null, body).toJSON())
+    .split('\n').map((line) => (line.trim() === '&nbsp;' ? '' : line)).join('\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
 }
 
 // 쓰는 자리에서 서식이 바로 보이는 마크다운 편집기. 바깥에는 마크다운 문자열만 주고받는다
@@ -212,7 +214,8 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
       if (dismissed.current && !state.selection.eq(dismissed.current)) dismissed.current = undefined
       return (view.hasFocus() || element.contains(document.activeElement)) && !!state.doc.textBetween(from, to).trim() && !dismissed.current
     }
-    return { options: { flip: inView, shift: () => ({ ...inView(), crossAxis: true }) }, shouldShow }
+    // 선택이 보이는 화면 밖으로 나가면 막대를 숨긴다
+    return { options: { flip: inView, shift: () => ({ ...inView(), crossAxis: true }), hide: () => ({ ...inView(), padding: 0 }) }, shouldShow }
   }, [])
 
   // 선택 막대 플러그인이 감싸개에 tabIndex 0을 주므로 탭 한 번에 버튼으로 가도록 되돌린다
@@ -310,7 +313,11 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
     {/* 막대의 이벤트는 원래 이벤트를 감싼 객체로 와서 key를 원래 이벤트에서 읽는다 */}
     {editor && onAsk && <BubbleMenu ref={bar} pluginKey={barKey} editor={editor} className={styles.selectionBar} role="toolbar" aria-label="고른 글"
       {...barProps} onKeyDown={(event) => { if (event.nativeEvent.key === 'Escape') dismiss(editor.view) }}>
-      <Button variant="text" onClick={() => onAsk(picked(editor), () => { if (!editor.isDestroyed) editor.commands.focus() })}>AI에게 묻기</Button>
+      <Button variant="text" onClick={() => {
+        // 창을 닫으면 스크롤하지 않고 초점만 돌려준 뒤 읽던 자리로 되돌린다
+        const { scrollX, scrollY } = window
+        onAsk(picked(editor), () => { if (editor.isDestroyed) return; editor.view.focus(); window.scrollTo(scrollX, scrollY) })
+      }}>AI에게 묻기</Button>
     </BubbleMenu>}
   </div>
 }
