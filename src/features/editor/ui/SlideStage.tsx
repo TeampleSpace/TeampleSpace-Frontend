@@ -224,13 +224,20 @@ export function SlideStage({
       return
     }
     // 맞춘 축은 계산한 좌표를 그대로 두고 나머지 축만 정수로 맞춘다. 홀수 크기 요소도 가운데에 놓인다
+    const cents = (value: number) => Math.round(value * 100) / 100
     const place = (value: number, axis: Guide['axis']) =>
-      drag.guides.some((guide) => guide.axis === axis) ? Math.round(value * 100) / 100 : Math.round(value)
+      drag.guides.some((guide) => guide.axis === axis) ? cents(value) : Math.round(value)
+    const group = drag.ids.flatMap((id) => byId(id)?.geometry ?? [])
+    if (group.length === 0) return
+    // 묶음을 감싼 상자로 이동량을 한 번만 맞추고 모든 요소에 같게 더해 요소 사이 간격을 지킨다
+    const area = union(group)
+    const dx = cents(place(area.x + drag.dx, 'x') - area.x)
+    const dy = cents(place(area.y + drag.dy, 'y') - area.y)
     const changes = drag.ids.flatMap((id) => {
       const geometry = byId(id)?.geometry
       if (!geometry) return []
-      const x = place(geometry.x + drag.dx, 'x')
-      const y = place(geometry.y + drag.dy, 'y')
+      const x = cents(geometry.x + dx)
+      const y = cents(geometry.y + dy)
       // 좌표 항목은 통째로 보낸다
       return x === geometry.x && y === geometry.y ? [] : [{ id, patch: { geometry: { ...geometry, x, y } } }]
     })
