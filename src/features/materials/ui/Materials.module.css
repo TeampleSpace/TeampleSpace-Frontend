@@ -88,6 +88,18 @@
 .comments { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
 .comment { display: flex; flex-direction: column; gap: var(--space-4, 4px); padding: var(--space-12) var(--space-16); border-radius: var(--radius-lg); background: var(--color-subtle); overflow-wrap: anywhere; }
 .comment .actions { gap: var(--space-8); }
+.comment:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+/* 노트가 달린 본문 글과 그 글을 옮겨 적은 인용 */
+.noteQuote { display: -webkit-box; margin: 0; padding: 2px 0 2px var(--space-8); border: 0; border-left: 3px solid var(--color-accent-bright); background: none; color: var(--color-secondary); font: var(--text-meta); text-align: left; white-space: pre-wrap; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+button.noteQuote { cursor: pointer; }
+button.noteQuote:hover { color: var(--color-ink); }
+.quoteChanged { display: block; color: var(--color-accent); font-weight: 600; }
+.noteDraft { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); }
+.noteDraft .noteQuote { flex: 1; min-width: 0; }
+.resolvedNotes > summary { cursor: pointer; padding: var(--space-4, 4px) 0; font: var(--text-meta); color: var(--color-secondary); }
+.resolvedNotes > ul { margin-top: var(--space-8); }
+.commentMark { background: color-mix(in srgb, var(--color-accent-bright) 16%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--color-accent-bright) 55%, transparent); }
+.commentDraft { background: color-mix(in srgb, var(--color-accent-bright) 30%, transparent); }
 .commentForm { display: flex; flex-direction: column; gap: var(--space-8); }
 .commentForm .actions { justify-content: flex-end; }
 .noteAuthor { font: var(--text-meta); color: var(--color-tertiary); }

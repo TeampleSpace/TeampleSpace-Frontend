@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { BlockerFunction } from 'react-router'
 import { useShell } from '../../../shared/lib/shellContext.ts'
@@ -23,6 +23,7 @@ import { AskDialog } from './AskDialog.tsx'
 import { ResearchDialog } from './ResearchDialog.tsx'
 import { MaterialDialogs } from './MaterialDialogs.tsx'
 import { TeamComments } from './TeamComments.tsx'
+import { commentLink } from '../commentAnchors.ts'
 import { MemoPad } from './MemoPad.tsx'
 import { MaterialJob } from './MaterialJob.tsx'
 import { MaterialAiSummary } from './MaterialAiSummary.tsx'
@@ -123,6 +124,9 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   const selectedId = chatting ? null : paramId ?? pinnedId
   const visibleList = list?.key === key ? list : null
   const visible = detail?.id === selectedId ? detail : null
+  // 메모 자료는 본문 표시와 팀 노트를 잇는다
+  const memoId = visible?.kind === 'memo' ? visible.id : undefined
+  const comments = useMemo(() => (memoId ? commentLink() : undefined), [memoId])
   const summaryTarget = visible?.status === 'ready' && visible.currentRevision ? `${visible.id}:${visible.currentRevision.id}` : null
   const currentSummaryTarget = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -404,14 +408,14 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
             {visible.verification && <MaterialVerification key={visible.id} material={visible} onChanged={apply} onError={onError} />}
             {/* 메모 자료는 본문을 바로 보여 주고 고친다. AI 요약은 그 아래에 둔다 */}
             {visible.kind === 'memo' && <MemoPad key={visible.id} material={visible} onSaved={apply} onDirtyChange={setMemoDirty} onError={onError}
-              onAsk={researchEnabled ? (text, back) => setAsking({ quote: { materialId: visible.id, text }, back }) : undefined} />}
+              onAsk={researchEnabled ? (text, back) => setAsking({ quote: { materialId: visible.id, text }, back }) : undefined} comments={comments} />}
             {/* 링크는 본문을 못 읽는 경우가 많아 AI 요약을 두지 않는다 */}
             {visible.kind === 'file' && !visible.currentRevision.excerpt
               ? <p className={styles.listNote}>자동으로 읽은 본문이 없어요. 발표에 쓸 내용은 노트로 추가하세요.</p>
               : visible.kind !== 'link' && <MaterialAiSummary key={visible.currentRevision.id} material={visible} onChanged={apply} onError={onError} onGone={summaryGone} />}
           </>}>
           <TeamComments key={visible.id} materialId={visible.id} noteRevision={detailRevision} researchProjectId={researchEnabled && visible.kind !== 'memo' ? project.id : undefined}
-            onDirtyChange={setNoteDirty} onError={onError} />
+            onDirtyChange={setNoteDirty} onError={onError} link={comments} />
         </MaterialDetail>}
         {!visible && selectedId && gone && <div className={styles.guidance}>
           <p>{detailError?.reason instanceof ApiError && detailError.reason.code === 'MATERIAL_DELETED' ? '삭제된 자료예요' : '자료를 찾을 수 없어요'}</p>
