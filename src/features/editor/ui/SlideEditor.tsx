@@ -14,6 +14,7 @@ import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
 import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } from '../coords.ts'
 import { describeElement, slideName } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
+import { placeGroup } from '../selection.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
@@ -49,6 +50,8 @@ const shortcuts: [string, string][] = [
   [`${mod} + X`, '선택한 요소 잘라내기'],
   [`${mod} + V`, '복사한 요소 붙여넣기'],
   [`${mod} + D`, '선택한 요소 복제'],
+  [`${mod} + A`, '슬라이드의 요소 모두 선택'],
+  ['Shift + 클릭, Shift + Enter', '선택에 요소를 더하거나 빼기'],
   ['Delete, Backspace', '선택한 요소 삭제'],
   ['방향키', '선택한 요소 1px 이동, Shift를 함께 누르면 10px 이동'],
   ['Enter', '선택한 글상자 수정'],
@@ -64,7 +67,7 @@ const shortcuts: [string, string][] = [
 ]
 
 // 붙여넣기에 쓰는 복사한 요소. 현재 탭에만 둔다
-let clipboard: Element | undefined
+let clipboard: Element[] = []
 
 const unsavedText = '저장하지 못한 입력이 있어요'
 
@@ -74,17 +77,10 @@ function typing(target: EventTarget | null) {
 }
 
 // 같은 자리에 겹치지 않게 옮기고 맨 위에 놓는다
-function placed(source: InsertElement, slide: Slide, canvas?: Presentation['canvas']): InsertElement {
-  const others = slide.elements.filter((element) => !element.deletedAt)
-  let { x, y } = source.geometry
-  while (others.some((element) => element.geometry.x === x && element.geometry.y === y)) {
-    if (canvas && (x + source.geometry.width + 20 > canvas.width || y + source.geometry.height + 20 > canvas.height)) break
-    x += 20
-    y += 20
-  }
-  const z = Math.max(0, ...others.map((element) => element.geometry.z)) + 1
-  return { ...source, geometry: { ...source.geometry, x, y, z } }
-}
+const placed = (source: InsertElement, slide: Slide, canvas?: Presentation['canvas']) => placeGroup([source], slide, canvas)[0]
+
+// 여러 요소를 고른 동안 쓰는 이름. 화면 낭독기에도 개수를 알린다
+const countLabel = (count: number) => `요소 ${count}개`
 
 // 이미지의 가로세로 비율. 읽지 못하면 4:3으로 둔다
 async function imageRatio(url: string) {
@@ -356,7 +352,7 @@ function Workspace({
   onGo: (target: 'prev' | 'next' | 'first' | 'last') => void
 }) {
 
-  const [selectedId, setSelectedId] = useState<string>()
+  const [selection, setSelection] = useState<string[]>([])
   const [editingId, setEditingId] = useState<string>()
   const [zoom, setZoom] = useState(0)
   // 닫아 둔 충돌 안내. 요소 정보에서 다시 열 수 있다
@@ -364,7 +360,7 @@ function Workspace({
   const [area, setArea] = useState<HTMLDivElement | null>(null)
   // 맞춤 배율에 쓰는 편집 영역 크기. 높이는 화면 아래까지 남은 공간이다
   const [areaSize, setAreaSize] = useState({ width: 0, height: 0 })
-  const selectedRef = useRef<string | undefined>(undefined)
+  const selectedRef = useRef<string[]>([])
   // 배율을 바꿀 때 기준이 된 화면 위치와 그 자리의 문서 좌표. 다시 그린 뒤 같은 점이 그 자리에 오게 스크롤한다
   const anchor = useRef<{ x: number; y: number; docX: number; docY: number }>(undefined)
   const [help, setHelp] = useState(false)
@@ -402,7 +398,7 @@ function Workspace({
   // 다른 슬라이드로 가거나 화면을 떠날 때 남은 입력을 바로 저장한다
   useEffect(
     () => () => {
-      if (selectedRef.current) session.endEdit(selectedRef.current)
+      for (const id of selectedRef.current) session.endEdit(id)
     },
     [session],
   )
@@ -454,20 +450,24 @@ function Workspace({
   const modified = slide.elements.some((element) =>
     ['dirty', 'saving', 'failed', 'conflict'].includes(statusOf(element.id)),
   )
-  const selected = slide.elements.find((element) => element.id === selectedId && !element.deletedAt)
+  // 고른 요소. 다른 팀원이 지운 요소는 빼고 본다
+  const chosen = slide.elements.filter((element) => selection.includes(element.id) && !element.deletedAt)
+  const selected = chosen.length === 1 ? chosen[0] : undefined
   const conflict = slide.elements.find((element) => statusOf(element.id) === 'conflict')
   const latest = conflict ? state.elements[conflict.id]?.serverLatest : undefined
 
-  function select(id: string | undefined) {
-    // 선택이 다른 요소로 옮겨 가면 이전 요소의 편집 묶음을 닫는다
-    if (selectedId && selectedId !== id) session.endEdit(selectedId)
-    if (editingId && editingId !== id) setEditingId(undefined)
-    selectedRef.current = id
-    setSelectedId(id)
+  function select(ids: string[]) {
+    // 선택에서 빠진 요소의 편집 묶음을 닫는다
+    const previous = selectedRef.current
+    for (const id of previous) if (!ids.includes(id)) session.endEdit(id)
+    if (editingId && !(ids.length === 1 && ids[0] === editingId)) setEditingId(undefined)
+    selectedRef.current = ids
+    setSelection(ids)
+    if (ids.length > 1 && ids.length !== previous.length) setMessage(`${countLabel(ids.length)}를 선택했어요`)
   }
 
   function startEditing(id: string) {
-    select(id)
+    select([id])
     setEditingId(id)
   }
 
@@ -476,7 +476,7 @@ function Workspace({
     session.resolveConflict(conflict.id, keep)
     if (keep === 'server') return
     // 내 입력을 다시 열어 두고 이어서 고치게 한다. 다른 요소로 옮기거나 편집을 끝내면 저장한다
-    if (conflict.type !== 'text') return select(conflict.id)
+    if (conflict.type !== 'text') return select([conflict.id])
     startEditing(conflict.id)
     // 이미 열려 있던 입력창이면 모달이 닫힌 뒤 포커스를 다시 준다
     requestAnimationFrame(() => area?.querySelector('textarea')?.focus())
@@ -484,8 +484,24 @@ function Workspace({
 
   // 새로 생긴 요소를 고르고 키보드로 이어서 다룰 수 있게 포커스를 준다
   function focusElement(id: string) {
-    select(id)
-    requestAnimationFrame(() => area?.querySelector<HTMLElement>(`[data-element="${id}"]`)?.focus())
+    focusElements([id])
+  }
+
+  function focusElements(ids: string[]) {
+    select(ids)
+    if (ids.length > 0) requestAnimationFrame(() => area?.querySelector<HTMLElement>(`[data-element="${ids[0]}"]`)?.focus())
+  }
+
+  // 고른 요소를 지운다. 여러 요소도 되돌리기 한 번으로 돌아온다
+  function removeChosen(done = `삭제했어요. ${mod} + Z로 되돌릴 수 있어요`) {
+    const ids = chosen.map((element) => element.id)
+    if (ids.length === 0) return
+    run(session.deleteElements(ids).then(() => select([])), ids.length > 1 ? `${countLabel(ids.length)}를 ${done}` : done)
+  }
+
+  function duplicate(sources: Element[], done: string) {
+    run(session.createElements(slide.id, (current) => placeGroup(sources, current))
+      .then((created) => focusElements(created.map((element) => element.id))), done)
   }
 
   function insert(kind: 'text' | 'rect' | 'ellipse') {
@@ -602,12 +618,9 @@ function Workspace({
       if (key === 'PageDown') return handle(() => onGo('next'))
       if (key === 'Home') return handle(() => onGo('first'))
       if (key === 'End') return handle(() => onGo('last'))
-      if ((key === 'Delete' || key === 'Backspace') && selected) {
-        return handle(() => {
-          const id = selected.id
-          run(session.deleteElement(id).then(() => select(undefined)), `삭제했어요. ${mod} + Z로 되돌릴 수 있어요`)
-        })
-      }
+      if ((key === 'Delete' || key === 'Backspace') && chosen.length > 0) return handle(() => removeChosen())
+      // 요소 밖에 포커스가 있어도 Esc로 선택을 푼다
+      if (key === 'Escape' && chosen.length > 0) return select([])
       return
     }
     if (event.altKey) return
@@ -623,20 +636,28 @@ function Workspace({
           redo ? '다시 실행했어요' : '되돌렸어요',
         ))
     }
-    if ((key === 'KeyC' || key === 'KeyX') && selected && !hasTextSelection) {
+    if (key === 'KeyA') {
+      const ids = slide.elements.filter((element) => !element.deletedAt).map((element) => element.id)
       return handle(() => {
-        clipboard = selected
-        if (key === 'KeyC') return setMessage('복사했어요')
-        const id = selected.id
-        run(session.deleteElement(id).then(() => select(undefined)), '잘라냈어요')
+        // 브라우저가 고른 페이지 글은 풀고 요소만 고른다
+        window.getSelection()?.removeAllRanges()
+        focusElements(ids)
+        if (ids.length === 1) setMessage(`${countLabel(1)}를 선택했어요`)
       })
     }
-    if (key === 'KeyV' && clipboard) {
-      const source = clipboard
-      return handle(() => run(session.createElement(slide.id, (current) => placed(source, current)).then((created) => focusElement(created.id)), '붙여넣었어요'))
+    if ((key === 'KeyC' || key === 'KeyX') && chosen.length > 0 && !hasTextSelection) {
+      return handle(() => {
+        clipboard = chosen
+        if (key === 'KeyX') return removeChosen('잘라냈어요')
+        setMessage(chosen.length > 1 ? `${countLabel(chosen.length)}를 복사했어요` : '복사했어요')
+      })
     }
-    if (key === 'KeyD' && selected) {
-      return handle(() => run(session.createElement(slide.id, (current) => placed(selected, current)).then((created) => focusElement(created.id)), '복제했어요'))
+    if (key === 'KeyV' && clipboard.length > 0) {
+      const sources = clipboard
+      return handle(() => duplicate(sources, '붙여넣었어요'))
+    }
+    if (key === 'KeyD' && chosen.length > 0) {
+      return handle(() => duplicate(chosen, '복제했어요'))
     }
   })
 
@@ -680,12 +701,15 @@ function Workspace({
             canvas={canvas}
             slide={slide}
             scale={scale}
-            selectedId={selectedId}
+            selectedIds={selection}
             editingId={editingId}
             locked={locked}
+            failed={(id) => statusOf(id) === 'failed'}
             onSelect={select}
             onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
             onChange={(id, patch, input) => session.edit(id, patch, input)}
+            onChangeMany={(changes) => session.editMany(changes)}
+            onBlocked={() => setMessage(online ? '충돌한 요소가 있어 옮기지 못했어요' : '연결이 끊겨 옮기지 못했어요')}
             onCommit={(id) => session.endEdit(id)}
             cursors={state.cursors
               .filter((cursor) => cursor.slideId === slide.id)
@@ -694,7 +718,7 @@ function Workspace({
           />
         </div>
         <div className={styles.stageFoot}>
-          <p>요소를 클릭해 선택하고 더블클릭해 글을 수정해요. 끌면 다른 요소와 가운데에 맞춰지고 Alt를 누르면 그대로 옮겨요</p>
+          <p>요소를 클릭해 선택하고 더블클릭해 글을 수정해요. 빈 곳이나 배경에서 끌거나 Shift를 누른 채 클릭하면 여러 요소를 골라요. 끌면 다른 요소와 가운데에 맞춰지고 Alt를 누르면 그대로 옮겨요</p>
           <p aria-live="polite" className={styles.shortcutMessage}>{message}</p>
           <Button variant="text" onClick={() => setHelp(true)}>
             단축키
@@ -722,6 +746,15 @@ function Workspace({
             <h2>슬라이드 요소 편집</h2>
             <p>연결이 복구되면 편집할 수 있어요. 미전송 입력은 현재 탭에만 보관돼요.</p>
           </>
+        ) : chosen.length > 1 ? (
+          <MultiDetails count={chosen.length}
+            conflicted={chosen.some((element) => statusOf(element.id) === 'conflict')}
+            failed={chosen.filter((element) => statusOf(element.id) === 'failed').map((element) => element.id)}
+            onReview={() => setDismissed(undefined)}
+            onRetry={(ids) => ids.forEach((id) => session.retry(id))}
+            onDuplicate={() => duplicate(chosen, '복제했어요')}
+            onDelete={() => removeChosen()}
+            onClear={() => select([])} />
         ) : !selected ? (
           <>
             <h2>슬라이드 요소 편집</h2>
@@ -842,6 +875,36 @@ function Workspace({
           ))}
         </dl>
       </Modal>
+    </>
+  )
+}
+
+// 여러 요소를 고른 동안의 요소 정보. 함께 쓸 수 있는 동작만 둔다
+function MultiDetails({ count, conflicted, failed, onReview, onRetry, onDuplicate, onDelete, onClear }: {
+  count: number; conflicted: boolean; failed: string[]
+  onReview: () => void; onRetry: (ids: string[]) => void; onDuplicate: () => void; onDelete: () => void; onClear: () => void
+}) {
+  return (
+    <>
+      <h2>{countLabel(count)} 선택</h2>
+      {conflicted && (
+        <div role="alert" className={styles.notice}>
+          <p>다른 팀원이 먼저 수정한 요소가 있어요</p>
+          <Button variant="secondary" onClick={onReview}>내용 확인</Button>
+        </div>
+      )}
+      {failed.length > 0 && (
+        <div role="alert" className={styles.notice}>
+          <p>{countLabel(failed.length)}를 저장하지 못했어요. 입력한 내용은 남아 있어요</p>
+          <Button variant="secondary" onClick={() => onRetry(failed)}>다시 시도</Button>
+        </div>
+      )}
+      <p>끌거나 방향키로 함께 옮겨요. Shift를 누른 채 클릭하면 선택에서 빼요.</p>
+      <div className={styles.multiActions}>
+        <Button variant="secondary" onClick={onDuplicate}>복제</Button>
+        <Button variant="secondary" onClick={onDelete}>삭제</Button>
+        <Button variant="text" onClick={onClear}>선택 해제</Button>
+      </div>
     </>
   )
 }

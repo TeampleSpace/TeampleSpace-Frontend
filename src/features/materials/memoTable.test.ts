@@ -35,7 +35,7 @@ function open(options: ConstructorParameters<typeof Editor>[0]) {
 
 const reopen = (markdown: string) => open({ extensions: memoExtensions(), content: markdown, contentType: 'markdown' })
 
-test('표가 든 메모를 GFM 표로 저장하고 다시 열어도 같은 표가 된다', () => {
+test('표가 든 노트를 GFM 표로 저장하고 다시 열어도 같은 표가 된다', () => {
   const first = reopen('앞 문단\n\n| 항목 | 비고 |\n| --- | --- |\n| **굵게** | [안내](https://example.com/a) |\n|  | a \\| b |\n| 첫 줄<br>둘째 줄 | 끝 |\n\n뒤 문단')
   const saved = first.getMarkdown()
   expect(saved).toContain('**굵게**')
@@ -57,7 +57,7 @@ test('도구로 넣은 빈 표도 저장하고 다시 열면 같은 크기의 �
   expect(reopened.getJSON()).toEqual(editor.getJSON())
 })
 
-test('조사 인용 [숫자]는 이스케이프하지 않고 저장하고 이미 이스케이프된 메모도 다시 저장하면 되돌린다', () => {
+test('조사 인용 [숫자]는 이스케이프하지 않고 저장하고 이미 이스케이프된 노트도 다시 저장하면 되돌린다', () => {
   const first = reopen('결과입니다 \\[1\\] 그리고 [2]\n\n| 항목 | 값 |\n| --- | --- |\n| 속도 | 120 \\[3\\] |\n\n글자 \\[4\\](괄호) 와 \\[5\\]: 뜻\n\n`코드 \\[6\\]`')
   const saved = first.getMarkdown()
   expect(saved).toContain('결과입니다 [1] 그리고 [2]')
@@ -71,7 +71,7 @@ test('조사 인용 [숫자]는 이스케이프하지 않고 저장하고 이미
   expect(reopened.getMarkdown()).toBe(saved)
 })
 
-test('공유 메모에서 두 팀원이 같은 표를 따로 고쳐도 둘의 변경이 모두 남는다', () => {
+test('공유 노트에서 두 팀원이 같은 표를 따로 고쳐도 둘의 변경이 모두 남는다', () => {
   // 연결이 끊긴 동안 쌓은 변경을 나중에 서로 주고받는다
   const docs = [new Y.Doc(), new Y.Doc()]
   let live = true

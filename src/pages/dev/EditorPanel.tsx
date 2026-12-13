@@ -94,12 +94,14 @@ export function EditorPanel({
           canvas={view.canvas}
           slide={slide}
           scale={scale}
-          selectedId={selectedId}
+          selectedIds={selectedId ? [selectedId] : []}
           editingId={editingId}
           locked={(id) => !online || state.elements[id]?.status === 'conflict'}
-          onSelect={select}
+          // 개발 화면은 요소 하나만 고른다. 여러 요소를 고르면 마지막 요소를 쓴다
+          onSelect={(ids) => select(ids.at(-1))}
           onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
           onChange={(id, patch, input) => session.edit(id, patch, input)}
+          onChangeMany={(changes) => session.editMany(changes)}
           onCommit={(id) => session.endEdit(id)}
         />
       </div>

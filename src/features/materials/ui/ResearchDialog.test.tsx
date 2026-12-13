@@ -42,7 +42,7 @@ test('긴 원문을 수정하거나 정리한 조사 결과는 유니코드 문�
   expect(parseResearchResult({ ...job, resultRef: { ...long, markdown: '🍀'.repeat(8000) } }).success).toBe(true)
 })
 
-test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결과를 출처와 함께 메모로 추가한다', async () => {
+test('응답을 못 받은 조사 요청은 같은 키로 다시 보내고 결과를 출처와 함께 노트로 추가한다', async () => {
   const start = vi.spyOn(researchApi, 'start').mockRejectedValueOnce(new TransportError('network')).mockResolvedValueOnce(queued)
   vi.spyOn(materialsApi, 'job').mockResolvedValue({ ...queued, status: 'succeeded', resultRef: result })
   const created = { id: 'memo' } as Material
