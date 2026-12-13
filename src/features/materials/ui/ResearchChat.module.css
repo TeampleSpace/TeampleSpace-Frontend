@@ -34,13 +34,18 @@
 .composer textarea { flex: 1; min-width: 0; resize: vertical; padding: var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: inherit; }
 .composer textarea:focus-visible { outline: none; border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* 좁은 화면은 자료 목록 아래에 놓여 화면 높이 안에서만 스크롤한다 */
-@media (max-width: 900px) {
-  .log, .threads { max-height: calc(100dvh - 140px); }
+/* 높이 맞춤을 쓰지 않는 화면은 페이지가 스크롤된다. 대화 영역과 그 아래 안내, 입력 줄이 한 화면에 들어오게 그 높이를 뺀다 */
+@media (max-width: 1100px) {
+  .log, .threads { max-height: calc(100dvh - 180px); }
+}
+/* 위쪽 고정 막대(56px)가 대화 영역을 가리지 않게 더 뺀다 */
+@media (max-width: 800px) {
+  .log, .threads { max-height: calc(100dvh - 56px - 180px); }
 }
 @media (max-width: 540px) {
   .composer { flex-direction: column; align-items: stretch; }
   .question { max-width: 100%; }
+  .log, .threads { max-height: calc(100dvh - 56px - 240px); }
 }
 
 /* 질문과 답변은 짧게 떠오르고 답변 안의 새 내용도 같은 방식으로 나타난다 */
