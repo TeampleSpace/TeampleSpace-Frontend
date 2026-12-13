@@ -35,7 +35,9 @@ test('요소가 다른 슬라이드를 가리키는 문서는 거절한다', () 
 
 test('모르는 종류나 값의 요소는 문서를 막지 않고 원래 종류를 kind에 둔 자리 표시 요소로 읽는다', () => {
   const heart = { ...star, content: { shape: 'heart' } }
-  for (const [raw, kind] of [[table, 'table'], [chart, 'chart'], [heart, 'shape']] as const) {
+  const longPalette = { ...chart, style: { ...chart.style, palette: Array(13).fill('#000000') } }
+  const ragged = { ...table, content: { ...table.content, cells: [...table.content.cells, [{ text: '하나' }]] } }
+  for (const [raw, kind] of [[ragged, 'table'], [longPalette, 'chart'], [heart, 'shape']] as const) {
     expect(elementSchema.parse(raw)).toEqual({
       id: raw.id, slideId: raw.slideId, version: raw.version, geometry: raw.geometry, sourceRefs: raw.sourceRefs,
       type: 'unknown', kind, content: raw.content, style: raw.style,
@@ -81,4 +83,9 @@ test('글을 고치면 고친 자리 뒤의 서식 구간이 함께 움직이고
   expect(withText(content, 'abXef').ranges).toEqual([{ start: 0, end: 2, bold: true }, { start: 2, end: 5, italic: true }])
   // 가운데를 지우면 그만큼 당긴다
   expect(withText(content, 'abef').ranges).toEqual([{ start: 0, end: 2, bold: true }, { start: 2, end: 4, italic: true }])
+})
+
+test('표와 차트 예제는 표와 차트 요소로 읽는다', () => {
+  expect(elementSchema.parse(chart)).toMatchObject({ type: 'chart', content: chart.content, style: chart.style })
+  expect(elementSchema.parse(table)).toMatchObject({ type: 'table', content: table.content, style: table.style })
 })

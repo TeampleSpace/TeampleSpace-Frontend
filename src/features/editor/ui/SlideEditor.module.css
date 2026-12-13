@@ -132,6 +132,7 @@
 .format label input[type='number'], .backgroundPanel label input[type='number'] { width: 52px; border: none; background: transparent; font: inherit; color: inherit; }
 .format input:disabled, .format select:disabled, .backgroundPanel input:disabled, .backgroundPanel select:disabled { opacity: 0.5; }
 .format .bold { font-weight: 700; }
+.format .cellName { white-space: nowrap; font: var(--text-label); }
 .format .italic { font-style: italic; }
 .format .underline { text-decoration: underline; }
 .format .strike { text-decoration: line-through; }
