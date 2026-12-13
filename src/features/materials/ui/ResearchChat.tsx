@@ -18,9 +18,9 @@ const actionOf = (job?: Job) => { const result = resultOf(job); return result &&
 const operationLabels = { append: '내용 추가', revise: '내용 수정', organize: '내용 정리' } as const
 
 // AI 탭의 조사 대화. 대화는 팀원 모두 읽고 질문한 팀원만 이어 묻고 자료로 추가한다
-// quote를 주면 입력창 위에 인용 상자로 붙이고 다음 질문과 함께 보낸다
-export function ResearchChat({ projectId, threadId, quote: initialQuote, onThread, onAdded, onOpenMaterial, onDirtyChange, onError }: {
-  projectId: string; threadId: string | null; quote?: ResearchQuote; onThread: (id: string | null, sent?: boolean) => void
+// quote를 주면 입력창 위에 인용 상자로 붙이고 다음 질문과 함께 보낸다. 지우거나 보내면 onQuoteClear로 알린다
+export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuoteClear, onThread, onAdded, onOpenMaterial, onDirtyChange, onError }: {
+  projectId: string; threadId: string | null; quote?: ResearchQuote; onQuoteClear?: () => void; onThread: (id: string | null, sent?: boolean) => void
   onAdded: (material?: Material) => void; onOpenMaterial: (id: string) => void
   onDirtyChange: (dirty: boolean) => void; onError: (reason: unknown) => void
 }) {
@@ -113,7 +113,7 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onThrea
       sendRetry.current = null
       watching.current.add(queued.id)
       setDraft('')
-      setQuote(undefined)
+      if (quote) { setQuote(undefined); onQuoteClear?.() }
       const root = queued.research?.threadId ?? queued.id
       if (followUp && threadId === root) setThread(current => current?.id === root ? { id: root, jobs: [...current.jobs, queued] } : current)
       onDirtyChange(false)
@@ -160,13 +160,14 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onThrea
     {quote && <div className={styles.quoteBox}>
       <figure>
         <figcaption>인용한 글</figcaption>
-        <blockquote>{quote.text}</blockquote>
-        {quote.cut && <p className={styles.note}>글이 길어 앞의 {quoteMax.toLocaleString()}자만 보내요</p>}
+        <blockquote tabIndex={0}>{quote.text}</blockquote>
+        {quote.cut && <p className={styles.note} role="status">글이 길어 앞의 {quoteMax.toLocaleString()}자만 보내요</p>}
       </figure>
-      <Button variant="text" disabled={busy === 'send'} onClick={() => { setQuote(undefined); document.getElementById(inputId)?.focus() }}>인용 지우기</Button>
+      <Button variant="text" disabled={busy === 'send'} onClick={() => { setQuote(undefined); onQuoteClear?.(); document.getElementById(inputId)?.focus() }}>인용 지우기</Button>
     </div>}
     <label htmlFor={inputId} className={styles.hidden}>{followUp ? '이어서 묻거나 요청하기' : '조사할 주제'}</label>
-    <textarea id={inputId} data-autofocus={initialQuote ? true : undefined} rows={2} maxLength={topicMax} value={draft} disabled={busy === 'send'}
+    {/* 보내는 동안 막아도 초점은 남겨 한도 안내 같은 창이 닫히면 입력창으로 돌아오게 한다 */}
+    <textarea id={inputId} data-autofocus={initialQuote ? true : undefined} rows={2} maxLength={topicMax} value={draft} readOnly={busy === 'send'}
       placeholder={quote ? '예: 이 부분을 더 자세히 조사해 줘' : followUp ? '예: 두 번째 내용을 더 알려 줘, 표로 정리해서 자료에 추가해 줘' : '예: 배열과 연결 리스트의 삽입 비용을 예시로 비교'}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
@@ -248,7 +249,7 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
   </>
   return <>
     <div className={styles.question}>
-      {research?.quote && <blockquote className={styles.quoted} aria-label="인용한 글">{research.quote.text}</blockquote>}
+      {research?.quote && <blockquote className={styles.quoted} aria-label="인용한 글" tabIndex={0}>{research.quote.text}</blockquote>}
       <p>{researchTopic(job)}</p>
       <small>{research?.requester?.name ?? '팀원'} · {formatWhen(job.createdAt)}
         {operation !== 'new' && research?.materialTitle && ` · ${research.materialTitle}에 ${operationLabels[operation]}`}
