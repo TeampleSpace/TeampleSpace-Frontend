@@ -30,3 +30,17 @@ export function slideName(slide: Slide, index: number): string {
   }
   return title?.text ?? `슬라이드 ${index + 1}`
 }
+
+// 충돌 안내에 보여 줄 요소 내용. 위치와 크기와 각도는 서로 다를 때만 덧붙인다. 글이 아닌 요소는 위치를 늘 붙인다
+export function summarize(element: Element | undefined, other: Element | undefined): string {
+  if (!element) return '불러오는 중'
+  const label = element.type === 'text' ? element.content.text : describeElement(element)
+  const { x, y, width, height, rotation } = element.geometry
+  const base = other?.geometry
+  const details = [
+    (element.type !== 'text' || (base && (base.x !== x || base.y !== y))) && `위치 X ${x}, Y ${y}`,
+    base && (base.width !== width || base.height !== height) && `너비 ${width}, 높이 ${height}`,
+    base && base.rotation !== rotation && `각도 ${rotation}도`,
+  ].filter(Boolean)
+  return details.length ? `${label} (${details.join(', ')})` : label
+}

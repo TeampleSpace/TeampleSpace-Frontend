@@ -12,7 +12,7 @@ import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
 import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } from '../coords.ts'
-import { describeElement, slideName } from '../describe.ts'
+import { slideName, summarize } from '../describe.ts'
 import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import { placeGroup } from '../selection.ts'
@@ -186,15 +186,6 @@ function Resizer({ label, storageKey, cssVar, min, max, initial, side, className
       }}
     />
   )
-}
-
-// 충돌 안내에 보여 줄 요소 내용. 위치는 서로 다를 때만 덧붙인다
-function summarize(element: Element | undefined, other: Element | undefined): string {
-  if (!element) return '불러오는 중'
-  const label = element.type === 'text' ? element.content.text : describeElement(element)
-  const { x, y } = element.geometry
-  const moved = other && (other.geometry.x !== x || other.geometry.y !== y)
-  return moved || element.type !== 'text' ? `${label} (위치 X ${x}, Y ${y})` : label
 }
 
 type Props = {
