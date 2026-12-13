@@ -416,7 +416,7 @@ export function createMockServer(
       const id = body.slideId ?? `slide_${doc.slides.length + 1}`
       // 복제는 요소마다 새 식별자를 받는다
       const elements = (source?.elements ?? []).map((element) => ({ ...structuredClone(element), id: `${id}_${element.id}`, slideId: id, version: 1 }))
-      resource = { id, presentationId: doc.id, generation: doc.generation, version: 1, layoutId: source?.layoutId, elementIds: elements.map((element) => element.id), elements }
+      resource = { id, presentationId: doc.id, generation: doc.generation, version: 1, layoutId: source?.layoutId, ...(source?.background ? { background: structuredClone(source.background) } : {}), elementIds: elements.map((element) => element.id), elements }
       const at = body.afterSlideId ? doc.slides.findIndex((slide) => slide.id === body.afterSlideId) + 1 : 0
       doc.slides.splice(at, 0, resource)
     } else if (kind === 'slide.deleted') {
@@ -435,6 +435,33 @@ export function createMockServer(
     doc.version += 1
     const change = { ...(resource ? { resource } : {}), ...(tombstone ? { tombstone } : {}), slideIds: doc.slideIds, presentationVersion: doc.version, orderVersion: doc.orderVersion, generation: doc.generation }
     const { eventId } = emit(kind, actorId, { clientMutationId: body.clientMutationId, resourceId: resource?.id ?? removeId ?? doc.id }, change)
+    const response = { clientMutationId: body.clientMutationId, ...change, eventId }
+    listResults.set(body.clientMutationId, response)
+    return json(200, response)
+  }
+
+  // 슬라이드 배경 수정. 세대만 비교하고 마지막 저장이 이긴다. 같은 요청을 다시 보내면 처음 결과를 돌려준다
+  function updateSlide(actorId: string, slideId: string, init: RequestInit): Response {
+    const body = JSON.parse(String(init.body)) as { generation: number; clientMutationId: string; patch: { background?: Record<string, unknown> | null } }
+    const replay = listResults.get(body.clientMutationId)
+    if (replay) return json(200, replay)
+    const slide = doc.slides.find((candidate) => candidate.id === slideId)
+    if (!slide) return json(statusOf('NOT_FOUND'), errorBody('NOT_FOUND', '대상을 찾을 수 없어요.'))
+    if (body.generation !== doc.generation) {
+      return json(statusOf('VERSION_CONFLICT'), errorBody('VERSION_CONFLICT', '발표가 바뀌었어요.', { fieldErrors: [] }))
+    }
+    const input = body.patch.background
+    // url은 서버가 정하므로 보내면 거절한다
+    if (input === undefined || (input && 'url' in input)) {
+      return json(statusOf('VALIDATION_FAILED'), errorBody('VALIDATION_FAILED', '입력을 확인해 주세요.', { fieldErrors: [] }))
+    }
+    const background = (input?.type === 'image' ? { ...input, url: `/v1/projects/${doc.projectId}/images/${String(input.fileObjectId)}` } : input) as Slide['background'] | null
+    if (background) slide.background = background
+    else delete slide.background
+    slide.version += 1
+    doc.version += 1
+    const change = { background, slideVersion: slide.version, presentationVersion: doc.version, generation: doc.generation }
+    const { eventId } = emit('slide.updated', actorId, { clientMutationId: body.clientMutationId, resourceId: slideId, resourceVersion: slide.version }, change)
     const response = { clientMutationId: body.clientMutationId, ...change, eventId }
     listResults.set(body.clientMutationId, response)
     return json(200, response)
@@ -550,6 +577,8 @@ export function createMockServer(
     if (create) return createElement(actorId, create[1], init)
     const remove = method === 'DELETE' && path.match(/^\/v1\/slides\/([^/]+)\/elements\/([^/]+)$/)
     if (remove) return deleteElement(actorId, remove[1], remove[2], init)
+    const slidePatch = method === 'PATCH' && path.match(/^\/v1\/slides\/([^/]+)$/)
+    if (slidePatch) return updateSlide(actorId, slidePatch[1], init)
     const listed = changeSlides(actorId, method, path, init)
     if (listed) return listed
     return json(statusOf('NOT_FOUND'), errorBody('NOT_FOUND', '대상을 찾을 수 없어요.'))

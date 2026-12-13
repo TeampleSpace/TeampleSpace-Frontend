@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import type { Slide } from '../../../entities/presentation/schema.ts'
+import { SlideBackground } from '../../../entities/presentation/SlideBackground.tsx'
+import type { Presentation, Slide } from '../../../entities/presentation/schema.ts'
 import { ApiError, TransportError } from '../../../shared/api/client.ts'
 import type { SlideViewer } from '../../../shared/lib/shellContext.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
@@ -12,6 +13,7 @@ import styles from './SlideEditor.module.css'
 
 type Props = {
   session: EditorSession
+  canvas: Presentation['canvas']
   slides: Slide[]
   index: number
   base: string
@@ -26,7 +28,7 @@ const failText = (error: unknown) =>
     : error instanceof Error ? error.message : '처리하지 못했어요. 다시 시도해 주세요'
 
 // 슬라이드 목록과 추가, 복제, 삭제, 순서 바꾸기. 좁은 화면에서는 가로 줄로 보인다
-export function SlideList({ session, slides, index, base, viewers, online, onRemove }: Props) {
+export function SlideList({ session, canvas, slides, index, base, viewers, online, onRemove }: Props) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
@@ -99,7 +101,10 @@ export function SlideList({ session, slides, index, base, viewers, online, onRem
               onDragEnd={() => setDrag(undefined)}
             >
               <Link to={`${base}/${candidate.id}`} aria-current={candidate.id === current.id ? 'page' : undefined}>
-                {slideName(candidate, position)}
+                <span className={styles.slideSwatch} aria-hidden="true" style={{ aspectRatio: `${canvas.width} / ${canvas.height}` }}>
+                  <SlideBackground background={candidate.background} width={canvas.width} height={canvas.height} />
+                </span>
+                <span>{slideName(candidate, position)}</span>
               </Link>
               {viewers.filter((viewer) => viewer.slideId === candidate.id).map((viewer) => (
                 <span className={styles.slideViewer} key={viewer.userId} role="note" aria-label={`${viewer.name}, ${position + 1}페이지 보는 중`}>
