@@ -31,7 +31,9 @@ export function fittedHeight(element: TextElement): number | undefined {
   }
   const { fontFamily, fontSize, fontWeight, lineHeight } = textStyle(element)
   probe.style.cssText = `visibility:hidden;pointer-events:none;left:-100000px;top:0;width:${element.geometry.width}px;font-family:${fontFamily};font-size:${fontSize}px;font-weight:${fontWeight};line-height:${lineHeight}`
-  probe.textContent = element.content.text
+  // 끝 개행 뒤에도 입력창은 커서가 놓일 줄이 필요하다. 보이지 않는 글자로 그 줄을 함께 잰다
+  const { text } = element.content
+  probe.textContent = text.endsWith('\n') ? `${text}\u200b` : text
   return Math.ceil(probe.getBoundingClientRect().height) || undefined
 }
 
