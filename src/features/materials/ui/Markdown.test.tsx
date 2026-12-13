@@ -35,3 +35,11 @@ test('메모 이미지는 프로젝트 이미지 주소만 그리고 열리지 �
   expect(screen.getByText('이미지를 불러오지 못했어요 팀 사진')).toBeTruthy()
   expect(screen.queryByRole('img')).toBeNull()
 })
+
+test('부모가 다시 그려도 표를 새로 붙이지 않아 가로 스크롤 위치가 남는다', () => {
+  const text = '| 항목 | 비고 |\n| --- | --- |\n| 가 | 나 |'
+  const { container, rerender } = render(<div data-band="0"><Markdown>{text}</Markdown></div>)
+  const region = within(container).getByRole('region', { name: '표' })
+  rerender(<div data-band="1"><Markdown>{text}</Markdown></div>)
+  expect(within(container).getByRole('region', { name: '표' })).toBe(region)
+})

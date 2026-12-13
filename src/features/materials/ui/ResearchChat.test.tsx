@@ -310,3 +310,33 @@ test('이어 묻기가 한 쪽을 넘으면 다음 쪽까지 이어 읽는다', 
   expect(thread.items.map((item) => item.id)).toEqual(['latest', 'first'])
   expect(new URL(request.mock.calls[1][0], 'http://local').searchParams.get('cursor')).toBe('page-2')
 })
+
+test('맨 아래를 보던 중에 대화 영역 높이가 바뀌면 바로 맨 아래로 맞추고 위를 읽는 중이면 그대로 둔다', async () => {
+  const original = HTMLElement.prototype.scrollTo
+  const scrollTo = vi.fn()
+  HTMLElement.prototype.scrollTo = scrollTo
+  let resized = () => {}
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resized = callback } observe() {} disconnect() {} })
+  try {
+    vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '큐'))
+    vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [job('next', '원형 큐')], nextCursor: null })
+    mount('root')
+    expect(await screen.findByText('원형 큐 정리')).toBeTruthy()
+    const log = screen.getByRole('log')
+    const set = (name: string, value: number) => Object.defineProperty(log, name, { configurable: true, value })
+    set('scrollHeight', 1000); set('clientHeight', 300); set('scrollTop', 700)
+    fireEvent.scroll(log)
+    scrollTo.mockClear()
+    // 위쪽 띠가 생겨 대화 영역이 줄었다
+    set('clientHeight', 238)
+    resized()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'instant' })
+    // 위를 읽는 중이면 높이가 바뀌어도 읽던 자리를 두고 맨 아래로 버튼을 보인다
+    set('scrollTop', 200)
+    fireEvent.scroll(log)
+    scrollTo.mockClear()
+    resized()
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '맨 아래로' })).toBeTruthy()
+  } finally { HTMLElement.prototype.scrollTo = original; vi.unstubAllGlobals() }
+})
