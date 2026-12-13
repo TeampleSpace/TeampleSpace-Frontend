@@ -28,8 +28,8 @@
 
 .text {
   white-space: pre-wrap;
-  /* 슬라이드 글상자는 앱 화면과 달리 글자 단위로 줄을 바꾼다. 출력 파일과 비교할 항목이다 */
-  word-break: normal;
+  /* 서버 배치 계산처럼 띄어쓰기에서 줄을 바꾸고 한 줄보다 긴 낱말만 글자 단위로 나눈다 */
+  word-break: keep-all;
   overflow-wrap: anywhere;
   letter-spacing: 0;
 }

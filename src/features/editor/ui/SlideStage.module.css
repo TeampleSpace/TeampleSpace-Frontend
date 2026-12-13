@@ -38,7 +38,8 @@
   resize: none;
   overflow: hidden;
   white-space: pre-wrap;
-  word-break: normal;
+  /* 보기와 같은 기준으로 줄을 바꿔 편집을 시작하고 끝낼 때 줄 위치가 그대로다 */
+  word-break: keep-all;
   overflow-wrap: anywhere;
   letter-spacing: 0;
 }
