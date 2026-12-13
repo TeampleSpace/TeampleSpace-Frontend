@@ -655,7 +655,7 @@ test('요소를 우클릭하거나 메뉴 키로 메뉴를 열고 방향키로 �
   expect(document.activeElement?.textContent).toMatch(/^복사/)
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
-  expect(document.activeElement?.textContent).toMatch(/^앞뒤 순서/)
+  expect(document.activeElement?.textContent).toMatch(/^잠그기/)
   // Esc는 메뉴만 닫고 선택은 그대로 둔다
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
