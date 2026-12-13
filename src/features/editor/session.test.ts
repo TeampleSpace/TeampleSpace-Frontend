@@ -55,6 +55,8 @@ function setup() {
     // 커서 위치 전송만 실패한다
     failPresence?: boolean
     postGate?: Promise<void>
+    // 삭제는 반영하고 응답만 늦춘다
+    deleteGate?: Promise<void>
     // 요소 추가를 서버가 요소 수 상한으로 거절한다
     limitPosts?: boolean
     // 이벤트 연결마다 다시 동기화하라는 신호만 보내고 닫는다
@@ -114,6 +116,10 @@ function setup() {
       }
       if (method === 'POST' && path.endsWith('/elements') && control.postGate) {
         const gate = control.postGate
+        return inner(input, init).then((response) => gate.then(() => response))
+      }
+      if (method === 'DELETE' && control.deleteGate) {
+        const gate = control.deleteGate
         return inner(input, init).then((response) => gate.then(() => response))
       }
       if (method === 'PATCH' && control.patchGate) {
@@ -1506,6 +1512,45 @@ test('여러 요소를 지우면 요소마다 삭제를 보내고 되돌리기 �
   expect(await a.redo()).toBe(true)
   await settle()
   expect(live()).toHaveLength(count - 2)
+})
+
+test('옮긴 직후 여러 요소를 지우면 삭제 응답이 늦어도 남은 자동 저장이 끼어들지 않고 모두 지운다', async () => {
+  const { open, calls, control, server, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const count = live().length
+  a.editMany([{ id: titleId, patch: moved(serverElement(titleId), 1) }, { id: bodyId, patch: moved(serverElement(), 1) }])
+
+  let release = () => {}
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const done = a.deleteElements([titleId, bodyId])
+  // 첫 삭제 응답을 기다리는 동안 자동 저장 시간이 지나간다
+  await tick(50)
+  release()
+  control.deleteGate = undefined
+  await done
+  await settle()
+  expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect(live()).toHaveLength(count - 2)
+})
+
+test('여러 요소를 지우다 실패하면 지우지 못한 요소의 남은 입력을 이어서 저장한다', async () => {
+  const { open, calls, control, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const title = serverElement(titleId)
+  const body = serverElement()
+  a.editMany([{ id: titleId, patch: moved(title, 1) }, { id: bodyId, patch: moved(body, 1) }])
+  // 첫 삭제가 서버에 닿지 못하고 다시 물어도 닿지 못한다
+  control.failDeletes = 2
+  await expect(a.deleteElements([titleId, bodyId])).rejects.toThrow()
+  await settle()
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect([serverElement(titleId).geometry.x, serverElement().geometry.x]).toEqual([title.geometry.x + 1, body.geometry.x + 1])
 })
 
 test('여러 요소를 붙여넣으면 되돌리기 한 번으로 모두 지운다', async () => {

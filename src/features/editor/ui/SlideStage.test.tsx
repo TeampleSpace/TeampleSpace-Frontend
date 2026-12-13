@@ -224,3 +224,20 @@ test('Tab으로 옮겨 가며 고른 요소도 Shift와 Enter로 앞서 고른 �
   fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
   expect(onSelect).toHaveBeenLastCalledWith([target.id])
 })
+
+test('정수와 소수 좌표가 섞인 묶음을 끌어도 모든 요소를 같은 거리만큼 옮겨 간격을 지킨다', () => {
+  const a = { ...target, id: 'a', geometry: { ...target.geometry, x: 0.5 } }
+  const b = { ...title, id: 'b', geometry: { ...title.geometry, x: 100 } }
+  const onChangeMany = vi.fn()
+  const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [a, b] }} scale={1} selectedIds={['a', 'b']} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany} onCommit={vi.fn()} />)
+  const hit = view.container.querySelector<HTMLElement>('[data-element="a"]')!
+  fireEvent.pointerDown(hit, { clientX: 10, clientY: a.geometry.y + 5, button: 0, pointerId: 1 })
+  // Alt를 눌러 맞춤 없이 10만큼 옮긴다
+  fireEvent.pointerMove(hit, { clientX: 20, clientY: a.geometry.y + 5, pointerId: 1, altKey: true })
+  fireEvent.pointerUp(hit, { pointerId: 1 })
+  const [changes] = onChangeMany.mock.calls[0] as [{ id: string; patch: { geometry: { x: number } } }[]]
+  const x = Object.fromEntries(changes.map((change) => [change.id, change.patch.geometry.x]))
+  expect(x.b - x.a).toBe(b.geometry.x - a.geometry.x)
+  expect(x).toEqual({ a: 11, b: 110.5 })
+})
