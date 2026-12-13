@@ -577,7 +577,7 @@ function Workspace({
 
   // 고른 틀로 상자와 자르기 값을 한 번에 바꾼다. 자르기 값은 원본 전체를 고르면 빠진다
   function finishCrop(element: ImageElement, frame: Rect) {
-    const result = cropResult(element.geometry, element.content.crop, frame)
+    const result = cropResult(element.geometry, element.content.crop, frame, { x: element.style.flipX, y: element.style.flipY })
     const { crop: _before, ...rest } = element.content
     session.edit(element.id, { geometry: result.geometry, content: result.crop ? { ...rest, crop: result.crop } : rest })
     session.endEdit(element.id)
