@@ -22,3 +22,26 @@ export function clientToDoc(
 ) {
   return deltaToDoc(clientX - stage.left, clientY - stage.top, scale)
 }
+
+// 고를 수 있는 배율 범위와 확대 축소 단계
+export const zoomRange = { min: 0.25, max: 4 }
+const zoomSteps = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+
+// 범위 안으로 넣고 백분율 한 자리까지만 남긴다
+export function clampZoom(value: number) {
+  return Math.min(zoomRange.max, Math.max(zoomRange.min, Math.round(value * 100) / 100))
+}
+
+// 지금 배율보다 한 단계 크거나 작은 배율. 맞춤처럼 단계 사이의 배율에서도 가까운 다음 단계로 간다
+export function stepZoom(current: number, direction: 1 | -1) {
+  const next = direction > 0
+    ? zoomSteps.find((step) => step > current + 0.001)
+    : zoomSteps.findLast((step) => step < current - 0.001)
+  return next ?? (direction > 0 ? zoomRange.max : zoomRange.min)
+}
+
+// 배율을 바꾼 뒤 화면의 client 위치가 같은 문서 좌표 doc을 가리키도록 스크롤을 더 옮길 거리
+// frameStart는 바뀐 배율로 그린 캔버스의 화면 위치다
+export function anchorShift(frameStart: number, client: number, doc: number, scale: number) {
+  return frameStart + doc * scale - client
+}
