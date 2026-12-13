@@ -23,10 +23,10 @@ const job = (id: string, topic: string, requester = me, extra: Partial<Job> = {}
 const memo = (status: 'unverified' | 'verified') => ({ id: 'memo', verification: { status, verifiedBy: null, verifiedAt: null } }) as unknown as Material
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
-function mount(threadId: string | null) {
+function mount(threadId: string | null, quote?: { materialId: string; text: string }) {
   const props = { onThread: vi.fn(), onAdded: vi.fn(), onOpenMaterial: vi.fn(), onDirtyChange: vi.fn(), onError: vi.fn() }
   const session = { user: { id: me.id } as User, setUser: vi.fn(), refresh: vi.fn(), capabilities: null, loading: false, error: undefined }
-  render(<SessionContext value={session}><ResearchChat projectId="project" threadId={threadId} {...props} /></SessionContext>)
+  render(<SessionContext value={session}><ResearchChat projectId="project" threadId={threadId} quote={quote} {...props} /></SessionContext>)
   return props
 }
 
@@ -39,7 +39,7 @@ test('새 대화를 시작하면 첫 조사로 대화를 연다', async () => {
   expect(props.onDirtyChange).toHaveBeenLastCalledWith(true)
   fireEvent.keyDown(screen.getByLabelText('조사할 주제'), { key: 'Enter' })
   await vi.waitFor(() => expect(props.onThread).toHaveBeenCalledWith('root', true))
-  expect(start).toHaveBeenCalledWith('project', '스택', expect.any(String), undefined)
+  expect(start).toHaveBeenCalledWith('project', '스택', expect.any(String), undefined, undefined)
 })
 
 test('내 대화는 결과를 자료로 추가하고 마지막 답변에 이어 묻는다', async () => {
@@ -60,7 +60,7 @@ test('내 대화는 결과를 자료로 추가하고 마지막 답변에 이어 
   expect(screen.getByText('자료에 추가해 달라고 말하면 마지막 답변을 자료로 추가해요. 표로 정리해 달라고 함께 말할 수 있어요')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('이어서 묻거나 요청하기'), { target: { value: '괄호 검사 예시' } })
   fireEvent.click(screen.getByRole('button', { name: '보내기' }))
-  await vi.waitFor(() => expect(start).toHaveBeenCalledWith('project', '괄호 검사 예시', expect.any(String), { followUpJobId: 'second' }))
+  await vi.waitFor(() => expect(start).toHaveBeenCalledWith('project', '괄호 검사 예시', expect.any(String), { followUpJobId: 'second' }, undefined))
   expect(props.onThread).not.toHaveBeenCalled()
 })
 
@@ -277,4 +277,43 @@ test('이어 묻기가 한 쪽을 넘으면 다음 쪽까지 이어 읽는다', 
   const thread = await api.thread('project', 'root')
   expect(thread.items.map((item) => item.id)).toEqual(['latest', 'first'])
   expect(new URL(request.mock.calls[1][0], 'http://local').searchParams.get('cursor')).toBe('page-2')
+})
+
+test('고른 글을 인용 상자로 붙여 질문과 함께 보내고 지우면 일반 질문으로 보낸다', async () => {
+  vi.spyOn(researchApi, 'threads').mockResolvedValue({ items: [], nextCursor: null })
+  const start = vi.spyOn(researchApi, 'start').mockResolvedValue({ ...job('root', '더 알려 줘'), status: 'queued' })
+  const props = mount(null, { materialId: 'memo', text: '  교내 카페 컵 배출량은 하루 평균 1200개다 ' })
+  expect(screen.getByText('교내 카페 컵 배출량은 하루 평균 1200개다')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '더 알려 줘' } })
+  fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
+  await vi.waitFor(() => expect(props.onThread).toHaveBeenCalledWith('root', true))
+  expect(start).toHaveBeenCalledWith('project', '더 알려 줘', expect.any(String), undefined, { materialId: 'memo', text: '교내 카페 컵 배출량은 하루 평균 1200개다' })
+  expect(screen.queryByText('인용한 글')).toBeNull()
+
+  cleanup()
+  mount(null, { materialId: 'memo', text: '지울 인용' })
+  fireEvent.click(screen.getByRole('button', { name: '인용 지우기' }))
+  expect(screen.queryByText('지울 인용')).toBeNull()
+  expect(document.activeElement).toBe(screen.getByLabelText('조사할 주제'))
+  fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '일반 질문' } })
+  fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
+  await vi.waitFor(() => expect(start).toHaveBeenLastCalledWith('project', '일반 질문', expect.any(String), undefined, undefined))
+})
+
+test('긴 인용은 상한까지만 보내고 줄였다고 알리며 대화에는 질문이 인용한 글을 보인다', async () => {
+  vi.spyOn(researchApi, 'threads').mockResolvedValue({ items: [], nextCursor: null })
+  const start = vi.spyOn(researchApi, 'start').mockResolvedValue({ ...job('root', '요약해 줘'), status: 'queued' })
+  mount(null, { materialId: 'memo', text: '가'.repeat(3200) })
+  expect(screen.getByText('글이 길어 앞의 3,000자만 보내요')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '요약해 줘' } })
+  fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
+  await vi.waitFor(() => expect(start).toHaveBeenCalled())
+  expect(start.mock.calls[0][4]?.text).toHaveLength(3000)
+
+  cleanup()
+  const quoted = job('root', '이 부분을 더 자세히 조사해 줘', me, { research: { topic: '이 부분을 더 자세히 조사해 줘', operation: 'new', requester: me, threadId: 'root', quote: { materialId: 'memo', text: '하루 평균 1200개' } } })
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(quoted)
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [], nextCursor: null })
+  mount('root')
+  expect((await screen.findByLabelText('인용한 글')).textContent).toBe('하루 평균 1200개')
 })
