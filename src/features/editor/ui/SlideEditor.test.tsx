@@ -1635,6 +1635,25 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   expect(sent.find((request) => request.method === 'POST' && request.body.element)!.body.element!.type).toBe('table')
 })
 
+test('한글 조합이 끝나면 마지막 조합 입력과 글이 같아도 저장하고 상한을 넘긴 조합은 되돌린다', async () => {
+  const { server, serverText } = setup()
+  mount(open(server.fetchAs(userA)))
+  fireEvent.doubleClick(await body())
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  const before = serverText()
+  fireEvent.compositionStart(editor)
+  typeText('조합한 본문')
+  fireEvent.compositionEnd(editor)
+  await waitFor(() => expect(serverText()).toBe('조합한 본문'))
+  expect(screen.getByRole('textbox', { name: '텍스트 편집' })).toBe(editor)
+
+  fireEvent.compositionStart(editor)
+  typeText('a'.repeat(2001))
+  fireEvent.compositionEnd(editor)
+  await waitFor(() => expect(editor.textContent).toBe('조합한 본문'))
+  expect(before).not.toBe('조합한 본문')
+})
+
 test('편집 중에 구간을 그대로 보이고 고른 글만 단축키로 굵게 한 뒤 입력창 안에서 되돌린다', async () => {
   const { server } = setup(seeded())
   mount(open(server.fetchAs(userA)))
