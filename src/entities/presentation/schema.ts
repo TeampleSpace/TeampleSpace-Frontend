@@ -71,12 +71,22 @@ export const textElementSchema = z.object({
 export const shapeElementSchema = z.object({
   ...elementBase,
   type: z.literal('shape'),
-  content: z.looseObject({ shape: z.enum(['rect', 'ellipse']) }),
+  content: z.looseObject({
+    shape: z.enum(['rect', 'ellipse', 'line', 'triangle', 'star', 'polygon', 'bubble']),
+    // 별은 꼭짓점 수와 안쪽 반지름 비율, 다각형은 변 수. 없으면 5, 0.5, 6
+    points: z.number().int().min(4).max(12).optional(),
+    innerRatio: z.number().min(0.2).max(0.8).optional(),
+    sides: z.number().int().min(5).max(12).optional(),
+  }),
   style: z.looseObject({
     fill: color.nullable(),
     stroke: color.nullable(),
     strokeWidth: z.number().min(0),
     cornerRadius: z.number().min(0).optional(),
+    strokeDash: z.enum(['solid', 'dash', 'dot']).optional(),
+    // 선 도형의 양 끝 모양
+    lineStart: z.enum(['none', 'arrow']).optional(),
+    lineEnd: z.enum(['none', 'arrow']).optional(),
     gradient: z.object({ startColor: color, endColor: color, angle: z.number().min(0).max(360) }).optional(),
   }),
 })
