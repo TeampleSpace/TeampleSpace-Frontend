@@ -131,6 +131,8 @@ export function TextEditor({ element, readOnly, formatRef, onInput, onLimit, onD
 }) {
   const box = useRef<HTMLDivElement>(null)
   const composing = useRef(false)
+  // 조합을 시작할 때의 글. 상한을 넘긴 조합을 되돌릴 때 쓴다
+  const before = useRef<Content | undefined>(undefined)
   const escaped = useRef(false)
   const mark = useRef<Mark>({ start: element.content.text.length, end: element.content.text.length })
   // 다시 그린 뒤 놓을 커서
@@ -276,12 +278,19 @@ export function TextEditor({ element, readOnly, formatRef, onInput, onLimit, onD
       onInput={() => read(!composing.current)}
       onCompositionStart={() => {
         remember('type')
+        before.current = content
         composing.current = true
       }}
       onCompositionEnd={() => {
-        // 조합이 끝난 글자부터 저장 대기 시간을 센다
         composing.current = false
-        read(true)
+        const text = box.current ? textOf(box.current) : content.text
+        // 상한을 넘긴 조합은 조합 전 글로 되돌린다
+        if (text.length > maxLength) {
+          const back = before.current ?? content
+          return back === content ? sync(true) : onInput(back, false)
+        }
+        // 마지막 조합 입력과 글이 같아도 조합이 끝났다고 알려 저장 대기 시간을 센다
+        onInput(text === content.text ? content : withText(content, text), false)
       }}
       onPaste={(event) => {
         event.preventDefault()
