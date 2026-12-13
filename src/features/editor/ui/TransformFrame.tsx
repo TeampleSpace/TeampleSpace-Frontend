@@ -30,7 +30,8 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
   origin: () => { left: number; top: number } | undefined
   onPreview: (next?: Next) => void
   // commit이면 한 번의 조작이 끝났다. 키보드 조절은 방향키 이동처럼 이어서 쌓는다
-  onApply: (next: Next, commit: boolean) => void
+  // 끌기는 시작 때 좌표 base를 함께 보내 바꾼 만큼만 최신 좌표에 더하게 한다
+  onApply: (next: Next, commit: boolean, base?: Next) => void
   onExit: () => void
 }) {
   const [active, setActive] = useState<Active>()
@@ -96,7 +97,7 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
       if (active?.pointerId !== event.pointerId) return
       const next = compute(event, active)
       stop()
-      onApply(next, true)
+      onApply(next, true, mapped(active.base))
     },
     onPointerCancel: stop,
     onLostPointerCapture: () => { if (active) stop() },
@@ -135,7 +136,8 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
     onApply(mapped([{ ...single.geometry, rotation: normalAngle(values[event.key]) }]), false)
   }
 
-  const handleStyle = (left: string, top: string, cursor?: string): CSSProperties => ({ left, top, cursor, transform: `translate(-50%, -50%) scale(${1 / scale})` })
+  const handleStyle = (left: string, top: string, cursor?: string, handle?: Handle): CSSProperties =>
+    ({ left, top, cursor, transform: `translate(-50%, -50%) scale(${1 / scale})`, '--hx': handle?.x ?? 0, '--hy': handle?.y ?? 0 } as CSSProperties)
 
   return (
     <div className={styles.transform} data-transform={single ? 'one' : 'group'}
@@ -159,7 +161,7 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
       {handles.map((handle) => (
         <button key={handle.name} type="button" className={styles.resizeHandle} data-handle={handle.name}
           aria-label={`${handle.label} 크기 조절`} title={image ? '끌어서 크기 조절, Shift를 누르면 비율을 풀어요' : '끌어서 크기 조절, Shift를 누르면 비율 유지'}
-          style={handleStyle(`${(handle.x + 1) * 50}%`, `${(handle.y + 1) * 50}%`, cursorOf(handle, rotation))}
+          style={handleStyle(`${(handle.x + 1) * 50}%`, `${(handle.y + 1) * 50}%`, cursorOf(handle, rotation), handle)}
           onKeyDown={(event) => resizeKey(event, handle)}
           {...pointer((event) => ({ pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY }, base: geometries, handle }))} />
       ))}

@@ -89,3 +89,18 @@ export function rotated(initial: number, center: { x: number; y: number }, start
   const value = initial + angle(now) - angle(start)
   return normalAngle(step ? Math.round(value / 15) * 15 : value)
 }
+
+// 손잡이로 바꾼 만큼만 놓는 순간의 최신 좌표에 더한다. 끄는 도중 팀원이 바꾼 값을 덮지 않는다
+// base는 끌기 시작 때, next는 손잡이로 계산한 좌표다. 끌어 옮기기와 같은 방식이다
+export function rebased(current: Geometry, base: Geometry, next: Geometry): Geometry {
+  const shift = (key: 'x' | 'y' | 'width' | 'height') =>
+    current[key] === base[key] ? next[key] : Math.round((current[key] + next[key] - base[key]) * 100) / 100
+  return {
+    ...current,
+    x: shift('x'),
+    y: shift('y'),
+    width: Math.max(minSize, shift('width')),
+    height: Math.max(minSize, shift('height')),
+    rotation: normalAngle(current.rotation + next.rotation - base.rotation),
+  }
+}

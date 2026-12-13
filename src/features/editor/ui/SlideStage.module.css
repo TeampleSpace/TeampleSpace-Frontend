@@ -136,11 +136,14 @@
 .transform { position: absolute; z-index: 4; pointer-events: none; }
 .transform[data-transform='group'] { border: calc(1px / var(--stage-scale)) solid var(--color-accent-bright); }
 .resizeHandle,
-.rotateHandle { position: absolute; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; }
+.rotateHandle { position: absolute; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; --reach: 5px; }
 @media (pointer: coarse) {
   .resizeHandle,
-  .rotateHandle { width: 24px; height: 24px; }
+  .rotateHandle { width: 24px; height: 24px; --reach: 9px; }
 }
+/* 누르는 영역은 바깥으로 밀고 보이는 점은 제자리에 둔다. 최소 크기로 줄여도 마주 보는 손잡이가 겹치지 않는다 */
+.resizeHandle { translate: calc(var(--hx) * var(--reach) / var(--stage-scale)) calc(var(--hy) * var(--reach) / var(--stage-scale)); }
+.resizeHandle::before { translate: calc(var(--hx) * -1 * var(--reach)) calc(var(--hy) * -1 * var(--reach)); }
 .resizeHandle::before,
 .rotateHandle::before { content: ''; box-sizing: border-box; width: 6px; height: 6px; border: 1px solid var(--color-accent-bright); background: white; }
 .rotateHandle::before { border-radius: 50%; }

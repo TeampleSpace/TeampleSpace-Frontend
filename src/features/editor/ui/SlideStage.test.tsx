@@ -320,6 +320,21 @@ test('손잡이를 끄는 동안 화면에서만 크기를 바꾸고 놓으면 �
   expect(onCommit).toHaveBeenCalledTimes(2)
 })
 
+test('손잡이를 끄는 도중 팀원이 옮긴 요소는 놓을 때 그 자리를 지키고 바꾼 크기만 더한다', () => {
+  const onChangeMany = vi.fn()
+  const stage = (current: typeof slide) => <SlideStage canvas={presentation.canvas} slide={current} scale={1} selectedIds={[target.id]} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={onChangeMany} onCommit={vi.fn()} />
+  const view = render(stage(slide))
+  const edge = view.getByRole('button', { name: '오른쪽 크기 조절' })
+  const pointer = { pointerId: 1, isPrimary: true, button: 0 }
+  fireEvent.pointerDown(edge, { ...pointer, clientX: 0, clientY: 0 })
+  fireEvent.pointerMove(edge, { ...pointer, clientX: 30, clientY: 0 })
+  const moved = { ...target.geometry, x: target.geometry.x + 50, y: target.geometry.y - 20 }
+  view.rerender(stage({ ...slide, elements: slide.elements.map((element) => element.id === target.id ? { ...element, geometry: moved } : element) }))
+  fireEvent.pointerUp(edge, { ...pointer, clientX: 30, clientY: 0 })
+  expect(onChangeMany).toHaveBeenCalledExactlyOnceWith([{ id: target.id, patch: { geometry: { ...moved, width: target.geometry.width + 30 } } }])
+})
+
 test('이미지 손잡이는 Shift가 비율을 푼다고 안내한다', () => {
   const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' } }
   const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}
