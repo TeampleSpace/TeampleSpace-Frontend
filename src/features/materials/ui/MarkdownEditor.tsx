@@ -323,9 +323,15 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
     {editor && (onAsk || comments) && <BubbleMenu ref={bar} pluginKey={barKey} editor={editor} className={styles.selectionBar} role="toolbar" aria-label="고른 글"
       {...barProps} onKeyDown={(event) => { if (event.nativeEvent.key === 'Escape') dismiss(editor.view) }}>
       {state?.picked && onAsk && <Button variant="text" onClick={() => {
-        // 창을 닫으면 스크롤하지 않고 초점만 돌려준 뒤 읽던 자리로 되돌린다
-        const { scrollX, scrollY } = window
-        onAsk(picked(editor), () => { if (editor.isDestroyed) return; editor.view.focus(); window.scrollTo(scrollX, scrollY) })
+        // 창을 닫으면 스크롤하지 않고 초점만 돌려준 뒤 고른 글을 열 때와 같은 화면 높이에 둔다
+        // 창이 열린 동안 위쪽 글이 늘거나 줄어도 고른 글을 따라간다
+        const top = () => editor.view.coordsAtPos(editor.state.selection.from).top
+        const before = top()
+        onAsk(picked(editor), () => {
+          if (editor.isDestroyed) return
+          editor.view.focus()
+          window.scrollTo(window.scrollX, window.scrollY + top() - before)
+        })
       }}>AI에게 묻기</Button>}
       {state?.picked && comments && <Button variant="text" onClick={() => {
         const anchor = anchorOf(editor.state)
