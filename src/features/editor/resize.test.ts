@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { minSize, normalAngle, resizeGroup, resizeOne, rotated } from './resize.ts'
+import { bounds, union } from './selection.ts'
 
 const base = { x: 100, y: 100, width: 200, height: 100, rotation: 0, z: 1 }
 
@@ -17,6 +18,9 @@ test('비율을 지키면 많이 바뀐 축에 맞추고 변 손잡이는 다른
   const small = resizeOne(base, { x: 1, y: 1 }, { x: -1000, y: -1000 }, true)
   expect(small.width / small.height).toBe(2)
   expect(small.height).toBe(minSize)
+  // 모서리를 한 축으로만 줄여도 바뀐 축을 따라 줄어든다
+  expect(resizeOne(base, { x: 1, y: 1 }, { x: -100, y: 0 }, true)).toMatchObject({ x: 100, y: 100, width: 100, height: 50 })
+  expect(resizeOne(base, { x: -1, y: -1 }, { x: 0, y: 50 }, true)).toMatchObject({ x: 200, y: 150, width: 100, height: 50 })
 })
 
 test('회전한 요소는 요소 방향으로 늘리고 반대쪽 모서리의 화면 위치를 그대로 둔다', () => {
@@ -45,6 +49,27 @@ test('여러 요소는 감싸는 상자의 반대쪽 변을 기준으로 함께 
   // 위쪽 손잡이로 줄이면 아래 변이 그대로다
   const [c] = resizeGroup([left, right], { x: 0, y: -1 }, { x: 0, y: 50 }, false)
   expect(c).toMatchObject({ y: 50, height: 50 })
+})
+
+test('비스듬히 돈 요소가 섞인 묶음은 늘 비율을 지켜 모든 요소의 화면 상자를 같은 배율로 옮긴다', () => {
+  const plain = { ...base, x: 0, y: 0, width: 100, height: 100 }
+  const slanted = { ...base, x: 200, y: 0, width: 100, height: 50, rotation: 45 }
+  const area = union([plain, slanted].map(bounds))
+  // 오른쪽 변 손잡이로 가로만 두 배로 끌어도 세로도 두 배가 된다
+  const next = resizeGroup([plain, slanted], { x: 1, y: 0 }, { x: area.width, y: 0 }, false)
+  const middle = area.y + area.height / 2
+  for (const [before, after] of [[plain, next[0]], [slanted, next[1]]]) {
+    const old = bounds(before)
+    const now = bounds(after)
+    expect(after.rotation).toBe(before.rotation)
+    expect(now.x).toBeCloseTo(area.x + (old.x - area.x) * 2, -0.5)
+    expect(now.width).toBeCloseTo(old.width * 2, -0.5)
+    expect(now.y).toBeCloseTo(middle + (old.y - middle) * 2, -0.5)
+    expect(now.height).toBeCloseTo(old.height * 2, -0.5)
+  }
+  // 90도 단위로 돈 요소만 있으면 가로만 늘린다. 90도 돈 요소는 높이가 화면 가로다
+  const [a, b] = resizeGroup([plain, { ...slanted, rotation: 90 }], { x: 1, y: 0 }, { x: 100, y: 0 }, false)
+  expect([a.width, a.height, b.width, b.height]).toEqual([136, 100, 100, 68])
 })
 
 test('각도는 가운데에서 본 포인터 방향만큼 돌리고 Shift면 15도 단위로 맞춘다', () => {
