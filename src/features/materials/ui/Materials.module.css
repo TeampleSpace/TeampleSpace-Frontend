@@ -109,6 +109,14 @@
 .editorInput :global(.selectedCell) { background: var(--color-muted); }
 .plain { white-space: pre-wrap; }
 
+/* 조사 대화는 넓은 화면에서 남은 높이를 모두 쓰고 대화 영역만 스크롤한다 */
+/* ponytail: 위에 요청 알림 띠가 뜨면 그 높이만큼 페이지가 스크롤된다. 자주 보이면 띠 높이를 빼서 계산한다 */
+@media (min-width: 901px) {
+  .chatPage { height: calc(100dvh - 2 * var(--space-page)); min-height: 560px; }
+  .chatPage .workspace { flex: 1; min-height: 0; align-items: stretch; }
+  .chatPage .list { overflow-y: auto; }
+  .chatPage .detail { min-height: 0; }
+}
 @media (max-width: 900px) {
   .heading { flex-wrap: wrap; }
   .workspace { flex-direction: column; }

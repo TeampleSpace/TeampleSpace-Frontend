@@ -4,20 +4,27 @@
 .header h2 { font: var(--text-emphasis); color: var(--color-ink); }
 .header p { margin-top: var(--space-8); font: var(--text-meta); color: var(--color-secondary); }
 .headerActions { display: flex; gap: var(--space-8); }
-.log { flex: 1; min-height: 240px; max-height: calc(100vh - 360px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-16); padding-right: var(--space-8); }
+.logArea { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.log { flex: 1; min-height: 240px; overflow-y: auto; scroll-behavior: smooth; display: flex; flex-direction: column; gap: var(--space-20); padding-right: var(--space-8); }
+.toBottom { position: absolute; bottom: var(--space-12); inset-inline: 0; width: fit-content; margin-inline: auto; box-shadow: var(--shadow-popover); animation: chat-enter var(--motion-normal) var(--motion-ease-out); }
 .question { align-self: flex-end; max-width: min(80%, 560px); padding: var(--space-12) var(--space-16); border-radius: var(--radius-lg); background: var(--color-subtle); }
 .question p { color: var(--color-ink); overflow-wrap: anywhere; white-space: pre-wrap; }
 .question small, .threads small { display: block; margin-top: var(--space-8); font: var(--text-meta); color: var(--color-secondary); }
 .answer { align-self: flex-start; width: min(100%, 720px); display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-16) var(--space-20); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); font-weight: 600; color: var(--color-ink); }
-.markdown { overflow-wrap: anywhere; }
+/* 서버가 단계와 진행률을 주지 않아 끝을 모르는 막대로만 보여 준다 */
+.bar { position: relative; flex-basis: 100%; height: 4px; overflow: hidden; border-radius: var(--radius-full); background: var(--color-muted); }
+.bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--color-primary); animation: chat-bar 1.4s ease-in-out infinite; }
+/* 긴 답변을 읽기 편하게 글자와 줄 간격을 키우고 한 줄 길이를 줄인다 */
+.markdown { max-width: 40em; overflow-wrap: anywhere; font: var(--text-lead); line-height: 1.75; }
+.markdown > div { gap: var(--space-12); }
 .sourcesTitle { font: var(--text-meta); font-weight: 600; color: var(--color-ink); }
 .sources { display: grid; gap: var(--space-8); margin: 0; padding-left: var(--space-20); }
 .sources a { color: var(--color-link); overflow-wrap: anywhere; }
 .offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--color-border); }
 .offer p { font-weight: 600; color: var(--color-ink); }
 .note { font: var(--text-meta); color: var(--color-secondary); }
-.threads { flex: 1; min-height: 240px; max-height: calc(100vh - 360px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); padding-right: var(--space-8); }
+.threads { flex: 1; min-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-8); padding-right: var(--space-8); }
 .threads h3 { font: var(--text-meta); font-weight: 600; color: var(--color-ink); }
 .threads ul { display: grid; list-style: none; margin: 0; padding: 0; }
 .threads li + li { border-top: 1px solid var(--color-border); }
@@ -27,11 +34,27 @@
 .composer textarea { flex: 1; min-width: 0; resize: vertical; padding: var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: inherit; }
 .composer textarea:focus-visible { outline: none; border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 좁은 화면은 자료 목록 아래에 놓여 화면 높이 안에서만 스크롤한다 */
+@media (max-width: 900px) {
+  .log, .threads { max-height: calc(100dvh - 140px); }
+}
 @media (max-width: 540px) {
   .composer { flex-direction: column; align-items: stretch; }
   .question { max-width: 100%; }
-  .log, .threads { max-height: none; }
 }
+
+/* 질문과 답변은 짧게 떠오르고 답변 안의 새 내용도 같은 방식으로 나타난다 */
+.question, .answer, .answer > * { animation: chat-enter var(--motion-enter) var(--motion-ease-out) both; }
+.answer.fresh { animation: chat-confirm 900ms var(--motion-ease-out); }
+.placeholder { display: flex; flex-direction: column; gap: var(--space-20); }
+.placeholder > div { display: flex; flex-direction: column; gap: var(--space-12); }
+.placeholderQuestion, .placeholderAnswer { display: block; border-radius: var(--radius-lg); background: var(--color-subtle); animation: chat-pulse 1.2s ease-in-out infinite alternate; }
+.placeholderQuestion { align-self: flex-end; width: min(60%, 320px); height: 48px; }
+.placeholderAnswer { width: min(100%, 720px); height: 120px; }
+@keyframes chat-enter { from { opacity: 0; transform: translateY(6px); } }
+@keyframes chat-confirm { from { border-color: var(--color-primary); background: var(--color-primary-soft); } }
+@keyframes chat-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes chat-pulse { to { opacity: 0.5; } }
 /* 말로 자료에 추가한 턴. 추가 결과 줄과 확인 전 배지, 추가한 내용 접기 */
 .added { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .added p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--color-ink); }
