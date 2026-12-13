@@ -30,7 +30,11 @@ export function fittedHeight(element: TextElement): number | undefined {
     document.body.append(probe)
   }
   const { fontFamily, fontSize, fontWeight, lineHeight } = textStyle(element)
-  probe.style.cssText = `visibility:hidden;pointer-events:none;left:-100000px;top:0;width:${element.geometry.width}px;font-family:${fontFamily};font-size:${fontSize}px;font-weight:${fontWeight};line-height:${lineHeight}`
+  // 글꼴 이름은 팀원이 정한 글이라 속성마다 따로 넣는다. 잘못된 값은 그 속성만 무시된다
+  Object.assign(probe.style, {
+    visibility: 'hidden', pointerEvents: 'none', left: '-100000px', top: '0', width: `${element.geometry.width}px`,
+    fontFamily, fontSize: `${fontSize}px`, fontWeight: String(fontWeight), lineHeight: String(lineHeight),
+  })
   // 끝 개행 뒤에도 입력창은 커서가 놓일 줄이 필요하다. 보이지 않는 글자로 그 줄을 함께 잰다
   const { text } = element.content
   probe.textContent = text.endsWith('\n') ? `${text}\u200b` : text
