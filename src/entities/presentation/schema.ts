@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { tidyRanges } from './textRanges.ts'
 import { chartContentSchema, chartStyleSchema } from './chart.ts'
+import { tableContentSchema, tableStyleSchema } from './table.ts'
 
 // 백엔드 저장소의 공통 계약을 옮긴 문서 형식이다
 // 기준은 contracts/schemas/document.schema.json과 api.schema.json이며 형식을 따로 만들지 않는다
@@ -139,6 +140,14 @@ export const imageElementSchema = z.object({
   style: z.looseObject(commonStyle),
 })
 
+// 표. 내용과 스타일의 한도는 table.ts에 있다
+export const tableElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('table'),
+  content: tableContentSchema,
+  style: tableStyleSchema,
+})
+
 // 차트. 내용과 스타일의 한도는 chart.ts에 있다
 export const chartElementSchema = z.object({
   ...elementBase,
@@ -154,7 +163,7 @@ const unknownElementSchema = z
   .transform(({ type, ...element }) => ({ ...element, type: 'unknown' as const, kind: type }))
 
 export const elementSchema = z.union([
-  z.discriminatedUnion('type', [textElementSchema, shapeElementSchema, imageElementSchema, chartElementSchema]),
+  z.discriminatedUnion('type', [textElementSchema, shapeElementSchema, imageElementSchema, tableElementSchema, chartElementSchema]),
   unknownElementSchema,
 ])
 export type Element = z.infer<typeof elementSchema>
@@ -163,6 +172,7 @@ export type ShapeElement = z.infer<typeof shapeElementSchema>
 export type TextElement = z.infer<typeof textElementSchema>
 export type ImageElement = z.infer<typeof imageElementSchema>
 export type ChartElement = z.infer<typeof chartElementSchema>
+export type TableElement = z.infer<typeof tableElementSchema>
 
 // 글을 바꾸면 앞뒤로 같은 부분을 뺀 가운데를 고친 자리로 보고 서식 구간을 옮긴다
 // 고친 자리 끝에 닿은 구간은 새 글까지 늘리고 빈 구간은 뺀다. 대리 쌍 가운데에 걸린 경계는 앞으로 당긴다

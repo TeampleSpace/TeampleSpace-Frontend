@@ -7,6 +7,7 @@ import type {
   Presentation,
   ShapeElement,
   Slide,
+  TableElement,
 } from '../../../entities/presentation/schema.ts'
 import { clientToDoc, deltaToDoc } from '../coords.ts'
 import { describeElement } from '../describe.ts'
@@ -18,6 +19,8 @@ import { colorOf } from '../../presence/viewers.ts'
 import { rebased } from '../resize.ts'
 import { CropFrame } from './CropFrame.tsx'
 import { TextEditor } from './TextEditor.tsx'
+import { CellEditor, TableHandles } from './TableTools.tsx'
+import { cellAt, clampCell, type Cell } from '../tableCells.ts'
 import type { RangeTarget } from './TextEditor.tsx'
 import type { Rect } from '../crop.ts'
 import { TransformFrame } from './TransformFrame.tsx'
@@ -65,6 +68,10 @@ type Props = {
   // 편집 중인 글상자에서 고른 글에 서식을 주는 통로와 구간 상한 안내
   rangeTarget?: MutableRefObject<RangeTarget | null>
   onRangeLimit?: () => void
+  // 표에서 고른 셀과 셀을 고칠 때 한도를 넘은 이유
+  cell?: Cell
+  onCell?: (cell: Cell) => void
+  onNotice?: (reason: string) => void
   cursors?: StageCursor[]
   // 내 포인터의 문서 좌표. 캔버스를 벗어나면 null이다
   onPointer?: (point: { x: number; y: number } | null) => void
@@ -99,6 +106,9 @@ export function SlideStage({
   onBlocked,
   rangeTarget,
   onRangeLimit,
+  cell = { row: 0, col: 0 },
+  onCell = () => {},
+  onNotice = () => {},
   cursors = [],
   onPointer,
   crop,
@@ -308,7 +318,7 @@ export function SlideStage({
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       onSelect([element.id])
-      if (event.key === 'Enter' && element.type === 'text' && !locked(element.id)) {
+      if (event.key === 'Enter' && (element.type === 'text' || element.type === 'table') && !locked(element.id)) {
         onEditingChange(element.id)
       }
       return
@@ -358,7 +368,8 @@ export function SlideStage({
       onPointerCancel={() => setMarquee(undefined)}
       onPointerLeave={() => onPointer?.(null)}
     >
-      <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={editingId ?? cropping?.id} />
+      {/* 표는 셀 입력창이 셀만 덮어 표를 그대로 그린다 */}
+      <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={(editing?.type === 'text' ? editing.id : undefined) ?? cropping?.id} />
       {/* 선택 표시와 손잡이는 슬라이드 밖으로 조금 나가도 보이게 슬라이드를 자르는 틀 밖의 층에 그린다 */}
       <div className={styles.overlay}>
         <div className={styles.layer} style={{ width: canvas.width, height: canvas.height, transform: `scale(${scale})` }}>
@@ -393,8 +404,12 @@ export function SlideStage({
                     pressed.current = undefined
                     setDrag(undefined)
                   }}
-                  onDoubleClick={() => {
-                    if (element.type === 'text' && !locked(element.id)) onEditingChange(element.id)
+                  onClick={(event) => {
+                    if (element.type === 'table') onCell(pointCell(element, event.nativeEvent))
+                  }}
+                  onDoubleClick={(event) => {
+                    if (element.type === 'table' && !locked(element.id)) onCell(pointCell(element, event.nativeEvent))
+                    if ((element.type === 'text' || element.type === 'table') && !locked(element.id)) onEditingChange(element.id)
                   }}
                   onKeyDown={(event) => onKeyDown(event, element)}
                   // Tab으로 옮겨 온 요소를 선택해 단축키가 포커스된 요소에 적용되게 한다
@@ -465,6 +480,29 @@ export function SlideStage({
               <span>{cursor.name}</span>
             </div>
           ))}
+          {editing?.type === 'table' && (
+            <CellEditor
+              key={editing.id}
+              element={editing}
+              cell={clampCell(cell, editing.content)}
+              scale={scale}
+              readOnly={locked(editing.id)}
+              onCell={onCell}
+              onLimit={onNotice}
+              onInput={(content, composing) => onChange(editing.id, { content }, { composing })}
+              onDone={(escaped) => {
+                onCommit(editing.id)
+                onEditingChange(undefined)
+                if (!escaped) return
+                const hit = stage.current?.querySelector<HTMLElement>(`[data-element="${editing.id}"]`)
+                requestAnimationFrame(() => hit?.focus())
+              }}
+            />
+          )}
+          {framed.length === 1 && framed[0].type === 'table' && (
+            <TableHandles element={moved(framed[0]) as TableElement} scale={scale}
+              onChange={(content) => onChange(framed[0].id, { content })} onCommit={() => onCommit(framed[0].id)} />
+          )}
           {editing?.type === 'text' && (
             <TextEditor
               key={editing.id}
@@ -486,6 +524,12 @@ export function SlideStage({
       </div>
     </div>
   )
+}
+
+// 누른 자리의 셀. offsetX와 offsetY는 회전 전 상자 안의 좌표다
+function pointCell(element: TableElement, event: MouseEvent): Cell {
+  const { width, height } = element.geometry
+  return cellAt(element.content, width, height, event.offsetX, event.offsetY, element.style.flipX, element.style.flipY)
 }
 
 function CornerHandle({ element, scale, drag, setDrag, onCommit }: {

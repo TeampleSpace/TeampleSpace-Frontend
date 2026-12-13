@@ -23,6 +23,9 @@ import type { Order, Side } from '../arrange.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { BackgroundPanel } from './BackgroundPanel.tsx'
 import { ChartPanel } from './ChartPanel.tsx'
+import { TableFormat } from './TableFormat.tsx'
+import { clampCell, type Cell } from '../tableCells.ts'
+import { defaultTableStyle, TABLE_LIMITS } from '../../../entities/presentation/table.ts'
 import { defaultChartContent, defaultChartStyle, type ChartKind } from '../../../entities/presentation/chart.ts'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
@@ -57,7 +60,7 @@ const saveLabels: Record<SaveStatus, string> = {
 }
 
 const chartKinds = [['bar', '막대 차트'], ['line', '꺾은선 차트'], ['pie', '원 차트']] as const
-const typeLabels = { text: '텍스트', shape: '도형', image: '이미지', chart: '차트', unknown: '표시하지 못하는 요소' }
+const typeLabels = { text: '텍스트', shape: '도형', image: '이미지', chart: '차트', table: '표', unknown: '표시하지 못하는 요소' }
 // 표시하지 못하는 요소는 내용을 다룰 수 없어 위치와 크기, 삭제만 받는다
 type ShapeKind = ShapeElement['content']['shape']
 const shapeKinds: [ShapeKind, string][] = [
@@ -411,6 +414,9 @@ function Workspace({
   const [editingId, setEditingId] = useState<string>()
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect')
   const [chartKind, setChartKind] = useState<ChartKind>('bar')
+  const [tableSize, setTableSize] = useState({ rows: 3, columns: 3 })
+  // 고른 표에서 서식과 편집이 향하는 셀
+  const [cell, setCell] = useState<Cell>({ row: 0, col: 0 })
   const [zoom, setZoom] = useState(0)
   // 닫아 둔 충돌 안내. 요소 정보에서 다시 열 수 있다
   const [dismissed, setDismissed] = useState<string>()
@@ -720,13 +726,16 @@ function Workspace({
     rearrange(restack(slide.elements, chosen.map(({ id }) => id), move), done)
   }
 
-  function insert(kind: 'text' | ShapeKind | { chart: ChartKind }) {
-    const [boxWidth, boxHeight] = typeof kind === 'object' ? [480, 300]
+  function insert(kind: 'text' | ShapeKind | { chart: ChartKind } | { rows: number; columns: number }) {
+    const [boxWidth, boxHeight] = typeof kind === 'object' ? 'chart' in kind ? [480, 300] : [kind.columns * 160, kind.rows * 48]
       : kind === 'text' ? [360, 72] : kind === 'line' ? [240, 24] : square.includes(kind) ? [160, 160] : [200, 120]
     const width = Math.min(canvas.width, boxWidth)
     const height = Math.min(canvas.height, boxHeight)
     const geometry = { x: Math.round((canvas.width - width) / 2), y: Math.round((canvas.height - height) / 2), width, height, rotation: 0, z: 0 }
-    const element: InsertElement = typeof kind === 'object'
+    const element: InsertElement = typeof kind === 'object' && 'rows' in kind
+      ? { type: 'table', geometry, sourceRefs: [], style: defaultTableStyle,
+        content: { cells: Array.from({ length: kind.rows }, () => Array.from({ length: kind.columns }, () => ({ text: '' }))), headerRow: true } }
+      : typeof kind === 'object'
       ? { type: 'chart', geometry, sourceRefs: [], content: { ...defaultChartContent, kind: kind.chart }, style: defaultChartStyle }
       : kind === 'text'
       ? { type: 'text', geometry, sourceRefs: [], content: { text: '텍스트 입력' },
@@ -943,6 +952,13 @@ function Workspace({
               {chartKinds.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
             <Button variant="secondary" disabled={!online} onClick={() => insert({ chart: chartKind })}>차트 추가</Button>
+            <select aria-label="표 행 수" value={tableSize.rows} disabled={!online} onChange={(event) => setTableSize({ ...tableSize, rows: Number(event.target.value) })}>
+              {Array.from({ length: TABLE_LIMITS.rows }, (_, index) => <option key={index} value={index + 1}>{index + 1}행</option>)}
+            </select>
+            <select aria-label="표 열 수" value={tableSize.columns} disabled={!online} onChange={(event) => setTableSize({ ...tableSize, columns: Number(event.target.value) })}>
+              {Array.from({ length: TABLE_LIMITS.columns }, (_, index) => <option key={index} value={index + 1}>{index + 1}열</option>)}
+            </select>
+            <Button variant="secondary" disabled={!online} onClick={() => { setCell({ row: 0, col: 0 }); insert(tableSize) }}>표 추가</Button>
             <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
           </div>
           <Button variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(menu) && !menu?.list}
@@ -967,6 +983,11 @@ function Workspace({
               onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget, 'order')}>순서</Button>
           </>}
           {selected ? (
+            selected.type === 'table' ? (
+              <TableFormat key={selected.id} element={selected} cell={clampCell(cell, selected.content)} disabled={locked(selected.id)}
+                onContent={(content) => session.edit(selected.id, { content })} onDone={() => session.endEdit(selected.id)}
+                onCell={setCell} onNotice={setMessage} />
+            ) :
             <FormatBar key={selected.id} element={selected} fonts={fonts} disabled={locked(selected.id)}
               onEdit={(patch, input) => session.edit(selected.id, patch, input)}
               onRange={(change) => editingId === selected.id && (rangeTarget.current?.(change) ?? false)}
@@ -1008,6 +1029,9 @@ function Workspace({
             onBlocked={() => setMessage(blocked(chosen.map(({ id }) => id)))}
             rangeTarget={rangeTarget}
             onRangeLimit={() => setMessage('글자 서식 구간은 200개까지 둘 수 있어요')}
+            cell={cell}
+            onCell={setCell}
+            onNotice={setMessage}
             onCommit={(id) => session.endEdit(id)}
             cursors={state.cursors
               .filter((cursor) => cursor.slideId === slide.id)

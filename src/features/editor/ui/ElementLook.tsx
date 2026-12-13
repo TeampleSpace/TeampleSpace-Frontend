@@ -1,9 +1,9 @@
-import type { ChartElement, ElementPatch, ImageElement, ShapeElement, TextElement } from '../../../entities/presentation/schema.ts'
+import type { ChartElement, TableElement, ElementPatch, ImageElement, ShapeElement, TextElement } from '../../../entities/presentation/schema.ts'
 import { PositionField } from './PositionField.tsx'
 import { ColorField } from './ShapeAppearance.tsx'
 import styles from './SlideEditor.module.css'
 
-type Style = TextElement['style'] | ShapeElement['style'] | ImageElement['style'] | ChartElement['style']
+type Style = TextElement['style'] | ShapeElement['style'] | ImageElement['style'] | ChartElement['style'] | TableElement['style']
 
 // 처음 켰을 때의 그림자. 오른쪽 아래로 옅게 떨어진다
 const firstShadow = { color: '#000000', blur: 8, offsetX: 4, offsetY: 4, opacity: 0.35 }
@@ -13,7 +13,7 @@ const clear = (opacity = 1) => Math.round((1 - opacity) * 100)
 // 요소 정보의 투명도, 그림자, 잠금. 잠근 요소는 잠금만 풀 수 있다
 // 고르는 값은 바로 한 단계로 끝내고 입력하는 값은 다른 숫자 칸처럼 이어서 고친다
 export function ElementLook({ element, locked, halted, onEdit, onDone }: {
-  element: TextElement | ShapeElement | ImageElement | ChartElement
+  element: TextElement | ShapeElement | ImageElement | ChartElement | TableElement
   // 잠갔거나 연결이 끊겼거나 충돌한 요소
   locked: boolean
   // 연결이 끊겼거나 충돌한 요소. 잠금을 바꿀 수 없다
