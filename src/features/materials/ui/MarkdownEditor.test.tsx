@@ -15,6 +15,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
   Range.prototype.getBoundingClientRect = () => new DOMRect()
+  window.scrollTo = () => {}
 })
 
 test('마크다운을 서식이 적용된 모습으로 보여 주고 서식 도구로 바꾼 결과를 마크다운으로 내보낸다', async () => {
@@ -263,4 +264,76 @@ test('등록 응답을 기다리는 동안 취소하거나 다른 이미지를 �
 
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![셋째 사진](/v1/projects/p1/images/f3)')))
   expect([...body.querySelectorAll('img[src]')].map((image) => image.getAttribute('src'))).toEqual(['/v1/projects/p1/images/f3'])
+})
+
+test('선택 막대는 Esc로 닫아도 고른 글과 편집기 초점을 지키고 표에 걸친 글은 표 모양 그대로 넘긴다', async () => {
+  const onAsk = vi.fn()
+  render(<MarkdownEditor id="memo" value={'첫 문단\n\n| 항목 | 값 |\n| --- | --- |\n| 속도 | 120 |'} onChange={vi.fn()} onAsk={onAsk} />)
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
+  const editor = (body as unknown as { editor: Editor }).editor
+  let end = 0
+  editor.state.doc.descendants((node, pos) => { if (node.text === '120') end = pos + 3 })
+  const bar = () => screen.queryByRole('toolbar', { name: '고른 글' })
+  const pick = async (from: number, to: number) => {
+    act(() => { editor.chain().focus().setTextSelection({ from, to }).run() })
+    return screen.findByRole('button', { name: 'AI에게 묻기' }, { timeout: 2000 })
+  }
+
+  // 편집기에서 Esc를 누르면 막대만 닫는다
+  await pick(1, 3)
+  fireEvent.keyDown(body, { key: 'Escape' })
+  await waitFor(() => expect(bar()).toBeNull())
+  expect(editor.state.selection.from).toBe(1)
+  expect(editor.state.selection.to).toBe(3)
+  expect(document.activeElement).toBe(body)
+
+  // 막대 버튼에서 Esc를 누르면 편집기로 돌아간다
+  const ask = await pick(1, end)
+  ask.focus()
+  fireEvent.keyDown(ask, { key: 'Escape' })
+  await waitFor(() => expect(bar()).toBeNull())
+  expect(document.activeElement).toBe(body)
+  expect(editor.state.selection.to).toBe(end)
+
+  // 문단과 표에 걸친 글은 마크다운으로 넘기고 창을 닫으면 편집기로 초점을 돌린다
+  const again = await pick(2, end)
+  fireEvent.click(again)
+  expect(onAsk.mock.calls[0][0]).toMatch(/^ 문단\n+\| 항목 +\| 값 +\|\n\| -+ \| -+ \|\n\| 속도 +\| 120 +\|/)
+  again.blur()
+  act(() => onAsk.mock.calls[0][1]())
+  expect(document.activeElement).toBe(body)
+  expect(editor.state.selection.from).toBe(2)
+})
+
+test('한 문단 안의 고른 글도 마크다운으로 넘기고 이어진 빈 줄은 하나로 줄이며 창을 닫으면 읽던 자리로 돌아간다', async () => {
+  const onAsk = vi.fn()
+  const scrollTo = vi.spyOn(window, 'scrollTo')
+  render(<MarkdownEditor id="memo" value={'2 \\* 3 \\* 4 snake_case_name'} onChange={vi.fn()} onAsk={onAsk} />)
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
+  const editor = (body as unknown as { editor: Editor }).editor
+  const ask = async (from: number, to: number) => {
+    act(() => { editor.chain().focus().setTextSelection({ from, to }).run() })
+    fireEvent.click(await screen.findByRole('button', { name: 'AI에게 묻기' }, { timeout: 2000 }))
+    return onAsk.mock.calls.at(-1)!
+  }
+
+  // 글자 그대로의 별표는 기울임으로 읽히지 않게 마크다운으로 넘긴다
+  const [text] = await ask(1, editor.state.doc.content.size - 1)
+  expect(text).toBe('2 \\* 3 \\* 4 snake\\_case\\_name')
+
+  // 빈 문단이 여럿 이어져도 빈 줄 하나로 넘긴다
+  act(() => { editor.commands.setContent({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '앞 문단' }] }, { type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' },
+    { type: 'paragraph', content: [{ type: 'text', text: '뒤 문단' }] },
+  ] }) })
+  Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
+  const [gap, back] = await ask(1, editor.state.doc.content.size - 1)
+  expect(gap).toBe('앞 문단\n\n뒤 문단')
+
+  // 창이 닫히기 전에 화면이 움직였어도 열 때의 자리로 되돌리고 초점은 편집기로 보낸다
+  Object.defineProperty(window, 'scrollY', { value: 41, configurable: true })
+  act(() => back())
+  expect(document.activeElement).toBe(body)
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
 })

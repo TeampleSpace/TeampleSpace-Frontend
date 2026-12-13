@@ -24,6 +24,8 @@ import {
 } from '../entities/presentation/schema.ts'
 import { createEditorSession } from '../features/editor/session.ts'
 import { createMaterialsApi } from '../entities/material/api.ts'
+import { createResearchApi } from '../entities/material/research.ts'
+import type { ResearchQuote } from '../entities/material/research.ts'
 import { outlineSchema } from '../features/outline/model.ts'
 import { templatePreviewSchema } from '../features/design/api.ts'
 import {
@@ -35,6 +37,7 @@ import { createMaterialsMock } from '../mocks/materials.ts'
 import { exampleSnapshot } from '../mocks/example.ts'
 import { createMockServer } from '../mocks/server.ts'
 import { createApiClient } from '../shared/api/client.ts'
+import type { ApiClient } from '../shared/api/client.ts'
 import {
   capabilitiesSchema,
   errorBodySchema,
@@ -250,6 +253,19 @@ test('모킹 서버의 응답과 이벤트, 편집 세션이 보내는 요청이
   expect(check('document.schema.json', server.getDocument())).toEqual([])
 })
 
+
+test('인용을 붙인 조사 요청이 계약 예제와 같고 작업에 담긴 인용을 읽는다', async () => {
+  const request = example('material-research-quote-request.json') as { topic: string; followUpJobId: string; quote: ResearchQuote }
+  const bodies: unknown[] = []
+  const client = { request: async (_path: string, _schema: unknown, options: { body: unknown }) => {
+    bodies.push(options.body)
+    return jobSchema.parse(example('job-research-quoted.json'))
+  } } as unknown as ApiClient
+  const job = await createResearchApi(client).start('project', request.topic, 'key', { followUpJobId: request.followUpJobId }, request.quote)
+  expect(bodies).toEqual([request])
+  expect(check(stage2('MaterialResearchJobRequest'), bodies[0])).toEqual([])
+  expect(job.research?.quote).toEqual(request.quote)
+})
 
 test('인증 기능 지원 응답을 화면 계약으로 읽을 수 있다', () => {
   expect(authCapabilitiesSchema.safeParse(example('capabilities.json')).success).toBe(true)

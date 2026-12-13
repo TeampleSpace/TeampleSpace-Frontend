@@ -109,6 +109,16 @@
 .editorInput :global(.selectedCell) { background: var(--color-muted); }
 .plain { white-space: pre-wrap; }
 
+/* 조사 대화는 넓고 높은 화면에서 화면 틀의 위쪽 띠를 뺀 남은 높이를 모두 쓰고 대화 영역만 스크롤한다 */
+/* 기준 크기를 0으로 두어 목록 길이가 화면 틀 높이를 늘리지 않게 한다 */
+/* 최소 높이는 머리글과 안내, 입력 줄(약 383)에 대화 영역 240을 더한 값이라 띠가 둘 떠도 겹치지 않고 페이지가 조금 스크롤된다 */
+/* 대화 칸이 좁은 1100 이하와 대화 영역이 너무 낮아지는 760 미만은 높이를 맞추지 않고 페이지를 스크롤한다 */
+@media (min-width: 1101px) and (min-height: 760px) {
+  .chatPage { flex: 1 1 0; min-height: 640px; }
+  .chatPage .workspace { flex: 1; min-height: 0; align-items: stretch; }
+  .chatPage .list { overflow-y: auto; }
+  .chatPage .detail { min-height: 0; }
+}
 @media (max-width: 900px) {
   .heading { flex-wrap: wrap; }
   .workspace { flex-direction: column; }
@@ -144,6 +154,13 @@
 .editor:focus-within { border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .editor[data-disabled] { background: var(--color-subtle); }
 /* 표 편집 메뉴가 편집기 밖으로 나올 수 있게 바깥을 자르지 않고 도구 줄 모서리만 둥글린다 */
+/* 문서에서 글을 고르면 그 위에 뜨는 선택 막대 */
+.selectionBar { z-index: 5; width: max-content; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-popover); }
+.selectionBar button { min-height: 32px; padding: 4px 10px; font: var(--text-button-secondary); white-space: nowrap; }
+/* 홀로 놓인 글자 버튼의 왼쪽 당김을 막대 안에서는 쓰지 않는다 */
+.selectionBar button:only-child { margin: 0; }
+/* 문서에서 연 조사 대화 창. 대화가 창 안에서만 스크롤한다 */
+.askChat { display: flex; flex-direction: column; height: min(640px, calc(100dvh - 200px)); min-height: 360px; }
 .editorTools { position: relative; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-bottom: 1px solid var(--color-border); border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; background: var(--color-canvas); }
 .editorTools button:not([role='menuitem']) { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-sm); font: var(--text-button-secondary); }
 .editorTools button[aria-pressed='true'] { background: var(--color-muted); color: var(--color-ink); font-weight: 600; }
