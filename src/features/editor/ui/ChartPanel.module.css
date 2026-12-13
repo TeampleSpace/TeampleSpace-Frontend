@@ -1,0 +1,19 @@
+/* 차트 편집 패널. 서식 막대의 입력 칸 모양을 따른다 */
+.panel { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.panel select, .panel label, .panel button { box-sizing: border-box; min-height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: var(--text-nav); white-space: nowrap; }
+.panel select { padding-inline: var(--space-8); }
+.panel label { display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); }
+.panel button { padding-inline: var(--space-8); cursor: pointer; }
+.panel input:disabled, .panel select:disabled, .panel button:disabled { opacity: 0.5; }
+.panel label input[type='text'], .panel label > input:not([type]) { border: none; background: transparent; font: inherit; color: inherit; }
+.tableBox { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); max-width: 100%; overflow-x: auto; }
+.table { border-collapse: separate; border-spacing: 4px; }
+.table caption { text-align: left; font: var(--text-meta); color: var(--color-tertiary); }
+.table th, .table td { padding: 0; font-weight: 400; text-align: left; vertical-align: top; }
+.table input { box-sizing: border-box; width: 96px; min-height: 32px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: var(--text-body); }
+.table th button { display: block; width: 100%; margin-top: 4px; min-height: 28px; font: var(--text-caption); }
+.table td button { min-height: 32px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hint { margin: 0; font: var(--text-caption); color: var(--color-tertiary); }
+.notice { margin: 0; min-height: 1em; font: var(--text-caption); color: var(--color-accent); }
