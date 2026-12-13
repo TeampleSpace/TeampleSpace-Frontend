@@ -3,17 +3,132 @@
 계약이 바뀐 내용을 최근 것부터 적는다. 프론트엔드는 다시 복사할 때 자기가 복사했던 지점 이후의 항목을 본다.
 각 항목의 제목 아래에 그 변경이 머지된 main의 커밋을 적는다. 복사할 때 그 커밋을 프론트엔드의 계약 기록에 적는다.
 
-지금의 기준 커밋은 `282c10e`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+지금의 기준 커밋은 `cebed9b`다. 스키마, 예제, 오류 목록이 마지막으로 바뀐 커밋이다.
+
+## 2026-12-14 슬라이드 차트 요소
+
+기준 커밋은 `cebed9b`다.
+
+- 요소 종류에 `chart`를 더했다. 요소 추가 요청의 종류에도 있다
+- `content`는 `ChartContent`다. 필수 `kind`(`bar`, `line`, `pie`), `categories`(1자에서 50자 글 1개에서 20개), `series`(1개에서 6개의 `ChartSeries`)와 선택 `title`(100자)이고 다른 키는 거절한다
+- `ChartSeries`는 `{ name, values }`다. `name`은 50자까지, `values`는 수 배열이고 길이가 `categories`와 같다. 값은 유한한 수이고 절댓값이 1조 미만이다. 글 길이는 글자 수로 센다
+- `pie`는 첫 계열만 그린다. 다른 계열도 받아 저장하지만 그리지 않는다. 첫 계열 값은 0 이상이고 모두 0이면 받은 뒤 빈 원으로 그린다
+- `style`은 `ChartStyle`이다. 필수 `fontFamily`, `fontSize`, `color`, `palette`(색 1개에서 12개), 선택 `showLegend`(없으면 true), `showValues`(없으면 false)와 공통 항목이다. `palette`는 계열 순서대로, `pie`는 항목 순서대로 쓰고 모자라면 처음부터 다시 쓴다
+- 맞지 않으면 추가와 수정 모두 `VALIDATION_FAILED`다. `kind`만 바꾸는 수정도 `content`를 통째로 보내고 그 안에서 판정한다
+- AI 슬라이드 수정과 발표 대본 생성은 차트의 글을 읽지 않는다. 발표 생성이 그리는 차트는 지금처럼 도형과 글상자다
+- 예제 `element-chart.json`과 잘못된 예제 `invalid/element-chart-palette-too-long.json`을 추가했다
+
+## 2026-12-14 슬라이드 표 요소
+
+기준 커밋은 `18a7a9f`다.
+
+- 요소 종류에 `table`을 더했다. 모르는 종류는 자리만 표시하는 처리를 먼저 배포한 뒤 쓴다. `chart`는 아직 `VALIDATION_FAILED`다
+- `content`는 `TableContent`다. `cells`는 행 배열이고 각 행은 셀 배열이며 행 1에서 20, 열 1에서 10, 모든 행의 셀 수가 같다. 병합 셀은 없다
+- 셀은 `{ text, fill?, color?, bold?, align? }`이고 다른 키는 거절한다. `text`는 500자(글자 수)까지, `fill`은 색 또는 null이다
+- `columnWidths`는 열 수만큼, `rowHeights`는 행 수만큼의 양수 상대 비율이고 선택 값이다. `headerRow`가 true이면 첫 행에 `style.headerFill`과 `style.headerColor`를 쓴다
+- `style`은 `TableStyle`이다. 필수는 `fontFamily`, `fontSize`, `color`, `borderColor`(색 또는 null), `borderWidth`(0 이상), 선택은 `fill`(색 또는 null), `headerFill`, `headerColor`, `align`, `verticalAlign`, `lineHeight`와 공통 항목이다
+- 셀 하나를 고쳐도 `content`를 통째로 보낸다. 같은 표의 동시 수정은 나중 저장이 `VERSION_CONFLICT`다. `content` 64KB 상한이 같아서 가장 큰 표에 긴 글을 채우면 `VALIDATION_FAILED`다
+- AI 슬라이드 수정과 발표 대본 생성은 표의 글을 읽지 않는다
+- 예제 `element-table.json`과 잘못된 예제 `invalid/element-table-merged-cell.json`을 추가했다
+
+## 2026-12-14 슬라이드 복제
+
+기준 커밋은 `b94e716`다.
+
+- 슬라이드 추가 `POST /v1/presentations/{presentationId}/slides`에 `sourceSlideId`(선택)를 더했다. 없으면 지금과 같이 빈 슬라이드를 만든다. 있으면 원본의 `layoutId`, `background`, 지우지 않은 요소를 새 슬라이드로 복사하고 위치는 지금처럼 `afterSlideId`로 정한다
+- `sourceSlideId`와 `layoutId`를 함께 보내면 `VALIDATION_FAILED`(422)다. 원본이 이 발표의 지금 세대에 남은 슬라이드가 아니면 `VALIDATION_FAILED`(422)와 `fieldErrors`의 `sourceSlideId`, `INVALID`이고 다른 프로젝트의 슬라이드도 같은 오류다
+- 새 슬라이드의 `slideId`는 지금처럼 클라이언트가 만들고 복사한 요소의 식별자는 서버가 만든다. 요소는 버전 1에서 시작하고 위치와 크기, 회전, 쌓임 순서(같은 `z` 안의 순서 포함), 내용, 스타일, `sourceRefs`, 이미지의 `fileObjectId`, `url`, `materialId`가 그대로다. `style.groupId`는 원본 묶음마다 새 값 하나로 바뀐다
+- 응답과 `slide.created` 이벤트의 `resource`에 복사된 요소와 배경이 모두 담긴다. 변경 이력에는 남지 않는다
+- 스키마 `SlideCreateRequest`에 `sourceSlideId`와 `layoutId`를 함께 받지 않는 조건을 더했다. 예제 `slide-duplicate-request.json`, `invalid/slide-duplicate-request-with-layout.json`, `slide-duplicate-response.json`을 추가했다
+
+## 2026-12-14 글상자 서식 구간과 문단 스타일
+
+기준 커밋은 `d98ef17`다.
+
+- 글상자 `content.ranges`를 선택으로 받는다. 구간은 `{ start, end, bold?, italic?, underline?, strike?, color? }`이고 서식 키가 하나 이상 있어야 하며 200개까지다. 정의는 `document.schema.json`의 `TextContent`, `TextRange`에 있다
+- `start`, `end`는 `text`의 UTF-16 코드 단위 위치(JS 문자열 인덱스)다. 0 이상, `start`가 `end`보다 작고 `end`는 글의 UTF-16 길이 이하다. 글 길이 2000자는 글자 수로 세니 이모지 하나는 구간 위치로 두 단위다. 줄바꿈은 한 단위다
+- 구간은 `start` 순으로 정렬하고 겹치지 않는다. 맞닿는 것은 된다. 글 밖, 겹침, 뒤집힌 순서, 서식 없는 구간, 201개 이상은 추가와 수정 모두 `VALIDATION_FAILED`다. 대리 쌍 가운데를 자르는지는 서버가 보지 않는다
+- `content`는 통째로 바뀐다. `text`를 바꾸는 수정은 `ranges`도 같이 보내고, 빠뜨리면 구간이 사라진다. AI 슬라이드 수정이 글을 바꾼 글상자도 구간이 사라지고 변경 기록의 전 상태에는 구간이 남는다
+- 글상자 `style`에 선택 항목 `italic`, `underline`, `strike`(boolean), `list`(`none`, `bullet`, `number`), `verticalAlign`(`top`, `middle`, `bottom`), `letterSpacing`(-0.2에서 2)을 받는다
+- 예제 `element-text-ranges.json`과 잘못된 예제 `invalid/element-text-range-without-format.json`을 추가했다
+
+## 2026-12-14 슬라이드 배경
+
+기준 커밋은 `f44fbd1`다.
+
+- 슬라이드에 선택 항목 `background`를 더했다. 단색 `{ type: "color", color }`, 그라디언트 `{ type: "gradient", startColor, endColor, angle }`(도형의 `gradient`와 같은 규칙), 이미지 `{ type: "image", fileObjectId, url, fit? }` 가운데 하나다. `fit`은 `cover` 또는 `contain`이고 없으면 `cover`로 본다. 정하지 않은 슬라이드에는 항목이 없어 기존 발표의 응답은 그대로다
+- 슬라이드 수정 `PATCH /v1/slides/{slideId}`를 더했다. `Idempotency-Key`가 필수이고 본문은 `{ generation, clientMutationId, patch: { background } }`다. `background`가 null이면 지운다. `patch`에 `background`가 없거나 다른 키가 있으면 `VALIDATION_FAILED`(422)다
+- 세대만 비교하고 슬라이드 버전은 비교하지 않아 마지막 저장이 이긴다. 세대가 다르거나 지운 슬라이드면 `VERSION_CONFLICT`(409)다. 저장하면 `slideVersion`과 `presentationVersion`이 1씩 오르고 같은 값을 다시 저장해도 오른다
+- 이미지 배경은 요소 이미지와 같이 그 프로젝트의 PNG, JPEG, WebP 파일만 되고 그 밖은 `VALIDATION_FAILED`다. `url`은 서버가 요소 이미지와 같은 주소로 붙이고 요청에 넣으면 `VALIDATION_FAILED`다. 모르는 키와 모르는 `type`도 같다
+- 응답은 `MutationResponse`이고 `background`(지웠으면 null), `slideVersion`, `presentationVersion`, `generation`, `clientMutationId`, `eventId`를 담는다
+- 이벤트 종류 `slide.updated`를 더했다. `resourceId`가 슬라이드, `resourceVersion`이 새 슬라이드 버전이고 `presentationVersion`과 `generation`을 싣는다. `payload`는 응답에서 `clientMutationId`와 `eventId`를 뺀 같은 값이다. 변경 이력에는 남지 않는다
+- 스키마 `SlideBackground`, `ColorBackground`, `GradientBackground`, `ImageBackground`(문서), `SlideUpdateRequest`(API)를 추가하고 `Slide`, `DocumentChange`, `Event`, `EventType`을 고쳤다. 예제 `slide-update-request.json`, `slide-update-request-clear.json`, `invalid/slide-update-request-with-url.json`, `slide-update-response.json`, `event-slide-updated.json`을 추가했다
+
+## 2026-12-14 도형 종류와 선 모양
+
+기준 커밋은 `81f17d6`다.
+
+- 도형 `content.shape`에 `line`, `triangle`, `star`, `polygon`, `bubble`을 더했다. `rect`, `ellipse`는 그대로다. 그리는 방법은 `README.md`의 문서 형식과 `document.schema.json`의 `ShapeContent`에 있다
+- `star`는 `content.points`(4에서 12 정수, 없으면 5)와 `content.innerRatio`(0.2에서 0.8, 없으면 0.5), `polygon`은 `content.sides`(5에서 12 정수, 없으면 6)를 선택으로 받는다. 다른 도형에 오면 `VALIDATION_FAILED`다. 서버는 없는 값을 채우지 않는다
+- 모든 도형의 `style.strokeDash`는 `solid`, `dash`, `dot`이고 없으면 `solid`다
+- `line`의 `style.lineStart`, `style.lineEnd`는 `none` 또는 `arrow`이고 없으면 `none`이다. 선이 아닌 도형에 오면 `VALIDATION_FAILED`다. 선도 `fill` 키는 있어야 하고 null이어도 된다
+- `gradient`는 `line`이 아닌 도형에만 받는다. `cornerRadius`는 모든 도형에 받고 그릴 때는 `rect`와 `bubble`만 쓴다
+- 수정에서 `content`나 `style` 한쪽만 보내도 저장된 다른 쪽과 맞춰 본다. `lineEnd`가 있는 선을 `content`만 바꿔 사각형으로 만들거나 그라디언트가 있는 도형을 선으로 바꾸면 `VALIDATION_FAILED`이고, 맞지 않는 항목을 뺀 `style`을 함께 보내야 한다
+- 예제 `element-shape-line-arrow.json`, `element-shape-star.json`과 잘못된 예제 `invalid/element-shape-line-gradient.json`, `invalid/element-shape-sides-on-star.json`을 추가했다
+
+## 2026-12-14 자료 댓글의 글 위치와 해결
+
+기준 커밋은 `1bfc0a5`다.
+
+- 댓글 작성 `POST /v1/materials/{materialId}/comments`에 `anchor`(선택) `{ exact, prefix, suffix, start, end }`를 받는다. `exact`는 필수로 1자에서 1000자, `prefix`와 `suffix`는 각 100자 이하, `start`와 `end`는 화면이 만든 위치 문자열로 각 1자에서 1000자이고 둘 다 있거나 둘 다 없다. 모르는 키나 틀린 형식은 `VALIDATION_FAILED`(422)다. 서버는 뜻을 해석하지 않고 그대로 돌려준다
+- 댓글 응답과 목록에 `anchor`가 담긴다. 위치 없는 댓글에는 항목이 없고 기존 댓글은 그대로다
+- 해결 `PATCH /v1/materials/{materialId}/comments/{commentId}`를 더했다. 본문은 `{ resolved }`이고 응답은 댓글이다. 자료에 쓸 수 있는 팀원이면 누구나 해결하고 다시 연다. 해결한 댓글에 `resolvedAt`, `resolvedBy`(`userId`, `name`)가 담기고 해결되지 않은 댓글에는 항목이 없다. 같은 상태로 다시 보내면 그대로 돌려준다. 지운 댓글과 다른 자료의 댓글은 `NOT_FOUND`(404)다
+- 이벤트 종류 `material.comment.updated`를 더했다. 해결하거나 다시 열 때만 남고 payload는 `materialId`, `commentId`다
+- 스키마 `MaterialCommentAnchor`, `MaterialCommentUpdateRequest`를 추가하고 `MaterialComment`, `MaterialCommentRequest`, `EventType`을 고쳤다. 예제 `material-comment-anchored.json`, `material-comment-request-anchor.json`, `material-comment-request-anchor-invalid.json`, `material-comment-update-request.json`을 추가했다
+
+## 2026-12-14 슬라이드 요소 공통 속성
+
+기준 커밋은 `e907b50`다.
+
+- 글상자, 도형, 이미지의 `style`에 선택 항목 `opacity`, `shadow`, `locked`, `groupId`, `flipX`, `flipY`를 넣을 수 있다. 정의는 `document.schema.json`의 `TextStyle`, `ShapeStyle`, `ImageStyle`, `Shadow`, `GroupId`에 있다
+- `opacity`는 0에서 1이다. `shadow`는 `color`, `blur`(0에서 100), `offsetX`와 `offsetY`(각각 -100에서 100, 캔버스 단위), `opacity`(0에서 1)를 모두 담는다. `locked`, `flipX`, `flipY`는 boolean이고 `groupId`는 소문자 UUID다
+- 이미지의 `style`은 지금까지 빈 객체만 받았고 이제 공통 항목만 받는다
+- 서버는 저장만 한다. 잠긴 요소의 수정을 거절하지 않고 같은 `groupId`의 짝을 보지 않는다. 범위를 벗어난 값과 모르는 키는 추가와 수정 모두 `VALIDATION_FAILED`다
+- `content`와 `style`은 각각 JSON으로 64KB까지다. 넘으면 추가와 수정 모두 `VALIDATION_FAILED`다
+- 없는 항목은 응답에도 넣지 않는다. 기존 문서의 응답과 `schemaVersion` 1은 그대로다. 글만 바꾸는 AI 슬라이드 수정은 `style`을 그대로 둔다
+- 예제 `element-shape-common-style.json`과 잘못된 예제 `invalid/element-shadow-out-of-range.json`을 추가했다
+
+## 2026-12-14 조사 요청의 인용
+
+기준 커밋은 `3e3b682`다.
+
+- 조사 요청 `POST /v1/projects/{projectId}/research-jobs`에 `quote`(선택) `{ materialId, text }`를 받는다. 새 조사, 이어 묻기(`followUpJobId`), 기존 자료 반영(`materialId`, `operation`) 모두에 붙일 수 있다. 인용 없는 요청은 그대로다
+- `text`는 앞뒤 공백을 뺀 1자 이상 3000자 이하이고 그 밖이나 `quote`에 다른 키가 있으면 `VALIDATION_FAILED`(422)다. `materialId`가 다른 프로젝트 자료, 지운 자료, 없는 자료이면 `NOT_FOUND`(404)다. 글이 자료에 실제로 있는지는 확인하지 않는다
+- 작업 목록과 상세의 `research.quote`에 `{ materialId, text }`가 담긴다. 인용 없는 조사에는 항목이 없다
+- 조사 답변은 인용 글을 근거로 삼고, 이어 묻는 조사에는 앞선 차례의 인용도 함께 간다
+- 스키마 `ResearchQuote`를 추가하고 `MaterialResearchJobRequest`와 `Job.research`에 `quote`를 더했다. 예제 `material-research-quote-request.json`, `material-research-quote-request-invalid.json`, `job-research-quoted.json`을 추가했다
 
 ## 2026-12-12 결제 수단 변경
 
-기준 커밋은 `06c3e0c`다.
+기준 커밋은 `f3c67cc`다.
 
 - 결제 시작 `POST /v1/billing/checkouts`에 `kind: card_change`를 받는다. 본문은 `{ kind }`뿐이고 카드 등록과 확인, 상태 조회는 구독 시작과 같다. 설명은 `billing.md`의 결제 수단 변경에 있다
 - 응답의 `planKey`는 지금 요금제, `amountMinor`는 0이다. 재시도 중인 구독이면 확인 뒤 새 카드로 바로 결제하며 `amountMinor`가 구독 금액이 된다
 - 새 카드로 한 밀린 결제가 거절되면 결제는 `succeeded`이고 `failure`에 결제 실패 코드가 담긴다. 카드는 바뀌고 구독은 재시도 중 그대로다
 - 살아 있는 구독이 없거나 환불을 처리하는 중이면 `BILLING_SUBSCRIPTION_NOT_ACTIVE`(409)다
+- 새 카드로 한 밀린 결제는 결제 내역에 `payment`로 나오고 거절되면 `failed`다
+- 새 카드로 결제하는 동안 해지하면 승인 결과를 본 뒤 처리한다. 결제 전에 기간이 지났으면 결제하지 않고 `amountMinor`가 0이다
 - 예제 `checkout-card-change.json`을 추가했다
+
+## 2026-12-12 탈퇴 때 저장한 카드 삭제
+
+- 탈퇴 `DELETE /v1/me`가 끝나면 저장한 카드의 빌링키를 토스에서 지우도록 맡기고 카드 정보를 비운다. 토스 삭제가 실패해도 탈퇴 응답은 그대로 202이고 서버가 다시 시도한다. 결제 기록은 그대로 남는다
+- 요청과 응답 형식, 스키마, 오류 코드는 바뀌지 않는다
+
+## 2026-12-12 환불 조건의 AI 작업 사용
+
+- 환불 판정 `refund.reason`의 `used`에 한도에서 차감하지 않는 목차 생성과 슬라이드 AI 수정 작업도 센다. 기준 결제 뒤에 두 작업을 요청했으면 `eligible`이 false이고 환불 요청은 `BILLING_REFUND_NOT_ALLOWED`(409)다. 전에는 한도에서 차감하는 작업만 셌다
+- 실패하거나 취소된 작업과 결제 전 작업은 그대로 세지 않고, 자료를 올리면 자동으로 도는 본문 추출은 세지 않는다. 사용량 한도와 스키마, 오류 코드는 바뀌지 않는다
 
 ## 2026-12-12 결제 내역과 구독 중 탈퇴
 

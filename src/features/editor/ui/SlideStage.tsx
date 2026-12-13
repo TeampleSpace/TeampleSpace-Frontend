@@ -14,6 +14,7 @@ import { describeElement } from '../describe.ts'
 import { boxFrom, coversCanvas, touching, union } from '../selection.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
+import { withText } from '../../../entities/presentation/schema.ts'
 import { textStyle } from '../../../entities/presentation/textStyle.ts'
 import { SlideRenderer } from '../../../entities/presentation/SlideRenderer.tsx'
 import { colorOf } from '../../presence/viewers.ts'
@@ -481,7 +482,7 @@ export function SlideStage({
               element={editing}
               readOnly={locked(editing.id)}
               onInput={(value, composing) =>
-                onChange(editing.id, { content: { text: value } }, { composing })
+                onChange(editing.id, { content: withText(editing.content, value) }, { composing })
               }
               onDone={(escaped) => {
                 onCommit(editing.id)

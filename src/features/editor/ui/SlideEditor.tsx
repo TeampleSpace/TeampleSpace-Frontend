@@ -40,7 +40,10 @@ const saveLabels: Record<SaveStatus, string> = {
   conflict: '확인이 필요한 수정이 있어요',
 }
 
-const typeLabels = { text: '텍스트', shape: '도형', image: '이미지' }
+const typeLabels = { text: '텍스트', shape: '도형', image: '이미지', unknown: '표시하지 못하는 요소' }
+// 표시하지 못하는 요소는 내용을 다룰 수 없어 위치와 크기, 삭제만 받는다
+const notCopyable = '표시하지 못하는 요소는 복사하거나 복제할 수 없어요'
+const hasUnknown = (elements: Element[]) => elements.some((element) => element.type === 'unknown')
 
 const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl'
 
@@ -513,6 +516,7 @@ function Workspace({
   }
 
   function duplicate(sources: Element[], done: string) {
+    if (hasUnknown(sources)) return setMessage(notCopyable)
     run(session.createElements(slide.id, (current) => placeGroup(sources, current))
       .then((created) => focusElements(created.map((element) => element.id))), done)
   }
@@ -538,7 +542,7 @@ function Workspace({
       session.endEdit(target.id)
       await saved(target.id)
       // 계약에 파일 교체가 없어 같은 자리, 크기, 겹침 순서로 새로 놓은 뒤 원래 이미지를 지운다
-      const created = await session.createElement(slide.id, { type: 'image', geometry: target.geometry, content, style: {}, sourceRefs: [] })
+      const created = await session.createElement(slide.id, { type: 'image', geometry: target.geometry, content, style: target.style, sourceRefs: [] })
       setPicking(undefined)
       focusElement(created.id)
       run(session.deleteElement(target.id), '이미지를 바꿨어요')
@@ -664,6 +668,7 @@ function Workspace({
     }
     if ((key === 'KeyC' || key === 'KeyX') && chosen.length > 0 && !hasTextSelection) {
       return handle(() => {
+        if (hasUnknown(chosen)) return setMessage(notCopyable)
         clipboard = chosen
         if (key === 'KeyX') return removeChosen('잘라냈어요')
         setMessage(chosen.length > 1 ? `${countLabel(chosen.length)}를 복사했어요` : '복사했어요')

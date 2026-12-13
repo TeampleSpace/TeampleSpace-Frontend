@@ -1,7 +1,12 @@
-import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import { BubbleMenu } from '@tiptap/react/menus'
+import type { BubbleMenuProps } from '@tiptap/react/menus'
 import type { ChainedCommands, Editor } from '@tiptap/react'
 import { isInTable, selectedRect } from '@tiptap/pm/tables'
+import { PluginKey } from '@tiptap/pm/state'
+import type { Selection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { memoExtensions } from '../memoExtensions.ts'
 import type { CaretUser } from '../memoExtensions.ts'
 import type { Awareness } from 'y-protocols/awareness'
@@ -156,12 +161,28 @@ function useImageUpload(editor: Editor | null, projectId: string | undefined, ru
   }
 }
 
+// 선택 막대를 Esc로 닫을 때 숨기라고 알리는 키
+const barKey = new PluginKey('askBar')
+
+// 고른 글은 한 문단 안이어도 마크다운으로 넘겨 화면과 AI가 같은 글을 읽게 한다. 표와 목록 모양도 남는다
+// 빈 문단은 빈 줄이나 nbsp 줄로 나오므로 빈 줄로 보고 이어진 빈 줄은 하나로 줄인다
+function picked(editor: Editor) {
+  const { selection, doc, schema } = editor.state
+  if (!editor.markdown) return doc.textBetween(selection.from, selection.to, '\n')
+  const { content } = selection.content()
+  // 여러 칸을 고르면 행만 나오므로 표로 감싼다
+  const body = content.firstChild?.type.name === 'tableRow' ? schema.nodes.table.create(null, content) : content
+  return editor.markdown.serialize(schema.topNodeType.create(null, body).toJSON())
+    .split('\n').map((line) => (line.trim() === '&nbsp;' ? '' : line)).join('\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
+}
+
 // 쓰는 자리에서 서식이 바로 보이는 마크다운 편집기. 바깥에는 마크다운 문자열만 주고받는다
 // doc을 주면 여러 명이 함께 고치는 공유 문서를 보여 주고 value는 쓰지 않는다. page면 회색 바탕 위 종이 모양으로 그린다
 // projectId를 주면 도구 줄의 이미지와 붙여넣기로 프로젝트 이미지를 넣는다
-export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId }: {
+// onAsk를 주면 글을 골랐을 때 그 위에 선택 막대를 띄우고 고른 글과 편집기로 초점을 돌려 선택을 다시 보이게 할 함수를 넘긴다
+export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, page, projectId, onAsk }: {
   id: string; value: string; disabled?: boolean; onChange: (value: string) => void; doc?: Y.Doc
-  cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean; projectId?: string
+  cursors?: { awareness: Awareness; user: CaretUser }; page?: boolean; projectId?: string; onAsk?: (text: string, back: () => void) => void
 }) {
   // 편집기에서 마지막으로 내보낸 값. 같은 값이 다시 들어오면 내용을 덮어쓰지 않는다
   const emitted = useRef(value)
@@ -171,13 +192,45 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
   const picker = useRef<HTMLInputElement>(null)
   // 붙여넣기 처리는 편집기를 만들 때 한 번 정해지므로 최신 함수를 참조로 부른다
   const paste = useRef<(files: File[]) => void>(() => {})
+  const bar = useRef<HTMLDivElement>(null)
+  const toolbar = useRef<HTMLDivElement>(null)
+  // Esc로 닫은 선택. 선택이 바뀌기 전에는 막대를 다시 띄우지 않는다
+  const dismissed = useRef<Selection>(undefined)
+  const dismiss = (view: EditorView) => {
+    dismissed.current = view.state.selection
+    view.dispatch(view.state.tr.setMeta(barKey, 'hide'))
+    view.focus()
+  }
+  // 막대 설정은 그릴 때마다 플러그인에 다시 보내지 않도록 한 번만 만든다
+  const barProps = useMemo(() => {
+    // 고정된 서식 도구 줄 아래의 보이는 화면 안에만 둔다. 화면보다 긴 선택이면 화면 끝에 붙인다
+    // 간격 8은 자리를 잡은 뒤에 더해지므로 여백을 그만큼 넉넉히 둔다
+    const inView = () => {
+      const top = Math.max(0, toolbar.current?.getBoundingClientRect().bottom ?? 0)
+      return { padding: 16, rootBoundary: { x: 0, y: top, width: window.innerWidth, height: Math.max(0, window.innerHeight - top) } }
+    }
+    const shouldShow: BubbleMenuProps['shouldShow'] = ({ view, element, state, from, to }) => {
+      // 다른 곳을 골랐다가 같은 글을 다시 고르면 막대를 띄운다
+      if (dismissed.current && !state.selection.eq(dismissed.current)) dismissed.current = undefined
+      return (view.hasFocus() || element.contains(document.activeElement)) && !!state.doc.textBetween(from, to).trim() && !dismissed.current
+    }
+    // 선택이 보이는 화면 밖으로 나가면 막대를 숨긴다
+    return { options: { flip: inView, shift: () => ({ ...inView(), crossAxis: true }), hide: () => ({ ...inView(), padding: 0 }) }, shouldShow }
+  }, [])
 
+  // 선택 막대 플러그인이 감싸개에 tabIndex 0을 주므로 탭 한 번에 버튼으로 가도록 되돌린다
+  useEffect(() => { if (bar.current) bar.current.tabIndex = -1 })
   const editor = useEditor({
     extensions: memoExtensions(doc, cursors),
     ...(doc ? {} : { content: value, contentType: 'markdown' as const }),
     editable: !disabled,
     editorProps: {
       attributes: { id, class: page ? `${styles.editorInput} ${memo.paper}` : styles.editorInput, role: 'textbox', 'aria-multiline': 'true', 'aria-label': '노트 내용' },
+      handleKeyDown: (view, event) => {
+        if (event.key !== 'Escape' || event.isComposing || !bar.current?.isConnected) return false
+        dismiss(view)
+        return true
+      },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
         if (!files.length) return false
@@ -214,7 +267,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
   useEffect(() => { paste.current = (files) => { if (!table && !disabled) images.pick(files, '붙여 넣은 이미지') } })
 
   return <div className={page ? undefined : styles.editor} data-disabled={disabled || undefined}>
-    <div className={page ? memo.tools : styles.editorTools} role="toolbar" aria-label="마크다운 서식">
+    <div ref={toolbar} className={page ? memo.tools : styles.editorTools} role="toolbar" aria-label="마크다운 서식">
       {tools.map((tool, index) => <Fragment key={tool.label}>
         {page && index > 0 && tools[index - 1].group !== tool.group && <span className={memo.divider} aria-hidden="true" />}
         <Button variant="text" disabled={disabled || !editor}
@@ -257,5 +310,14 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
         event.preventDefault(); editor.commands.focus('end')
       }}><EditorContent editor={editor} /></div>
       : <EditorContent editor={editor} />}
+    {/* 막대의 이벤트는 원래 이벤트를 감싼 객체로 와서 key를 원래 이벤트에서 읽는다 */}
+    {editor && onAsk && <BubbleMenu ref={bar} pluginKey={barKey} editor={editor} className={styles.selectionBar} role="toolbar" aria-label="고른 글"
+      {...barProps} onKeyDown={(event) => { if (event.nativeEvent.key === 'Escape') dismiss(editor.view) }}>
+      <Button variant="text" onClick={() => {
+        // 창을 닫으면 스크롤하지 않고 초점만 돌려준 뒤 읽던 자리로 되돌린다
+        const { scrollX, scrollY } = window
+        onAsk(picked(editor), () => { if (editor.isDestroyed) return; editor.view.focus(); window.scrollTo(scrollX, scrollY) })
+      }}>AI에게 묻기</Button>
+    </BubbleMenu>}
   </div>
 }

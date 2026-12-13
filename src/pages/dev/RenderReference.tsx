@@ -47,6 +47,7 @@ function summary(element: Element): string {
     const corner = cornerRadius ? ` 모서리 ${cornerRadius}` : ''
     return `${element.content.shape} 채움 ${fill ?? '없음'} 선 ${stroke ?? '없음'} ${strokeWidth}${corner}`
   }
+  if (element.type === 'unknown') return `모르는 요소 ${element.kind}`
   const crop = element.content.crop
   const cropText = crop ? ` 자르기 ${crop.x}, ${crop.y}, ${crop.width}, ${crop.height}` : ''
   return `파일 ${element.content.fileObjectId}${cropText}`
