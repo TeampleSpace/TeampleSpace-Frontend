@@ -501,7 +501,9 @@ test('요소를 고르지 않았을 때 슬라이드 배경을 바꾸면 목록 
   expect(document.querySelectorAll('[data-background="color"]')).toHaveLength(2)
 
   fireEvent.change(kind, { target: { value: 'gradient' } })
+  // 한 글자씩 입력해도 칸을 떠날 때 한 단계로 남는다
   const angle = screen.getByRole('spinbutton', { name: /배경 그라디언트 각도/ })
+  fireEvent.change(angle, { target: { value: '4' } })
   fireEvent.change(angle, { target: { value: '45' } })
   fireEvent.blur(angle)
   await waitFor(() => expect(saved()).toEqual({ type: 'gradient', startColor: '#1C1C1A', endColor: '#42618B', angle: 45 }))

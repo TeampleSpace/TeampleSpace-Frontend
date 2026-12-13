@@ -377,8 +377,9 @@ export function createEditorSession(options: {
     for (const [elementId, entry] of entries) if (entry.draft) endEdit(elementId)
     for (const [slideId, entry] of backgrounds) {
       endBackground(slideId)
-      if (entry.timer) sendBackground(slideId)
-      if (entry.failed) return true
+      if (entry.timer) void sendBackground(slideId)
+      // 보내는 중이라 차례를 기다리는 값, 실패한 값, 연결이 끊긴 채 보내는 값은 남는 입력이다
+      if (entry.dirty || entry.failed || (connection !== 'online' && entry.busy)) return true
     }
     // 아직 보내지 못하고 차례를 기다리는 추가나 삭제가 있으면 떠나기 전에 알린다
     if (waiting > 0) return true

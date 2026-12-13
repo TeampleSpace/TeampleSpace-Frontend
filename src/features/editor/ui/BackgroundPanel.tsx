@@ -52,7 +52,7 @@ export function BackgroundPanel({ background, failed, disabled, onChange, onDone
         <ColorField label="배경 끝 색상" text="끝" color={background.endColor} disabled={disabled}
           onChange={(endColor) => onChange({ ...background, endColor })} />
         <PositionField label="배경 그라디언트 각도" unit="도" min={0} max={360} value={background.angle} disabled={disabled}
-          onChange={(angle) => pick({ ...background, angle })} />
+          onChange={(angle) => onChange({ ...background, angle })} />
       </>}
       {background?.type === 'image' && <div className={styles.backgroundImage}>
         <select aria-label="배경 이미지 맞춤" value={background.fit ?? 'cover'} disabled={disabled}

@@ -1952,3 +1952,39 @@ test('배경을 저장하지 못하면 실패로 남기고 다시 시도하면 �
   expect(server.getDocument().slides.find((slide) => slide.id === slideId)?.background).toEqual({ type: 'color', color: '#123456' })
   a.stop()
 })
+
+test('떠나기 전 배경은 바로 보내고 차례를 기다리는 값이나 끊긴 동안의 값은 남는 입력으로 센다', async () => {
+  const { server, control, calls, open } = setup()
+  const a = open('user-a')
+  await settle()
+
+  // 기다리지 않고 바로 보내고 보낸 요청은 남는 입력으로 세지 않는다
+  a.setBackground(slideId, { type: 'color', color: '#111111' })
+  expect(a.flush()).toBe(false)
+  await tick(1)
+  expect(slidePatches(calls)).toHaveLength(1)
+  await settle()
+
+  // 보내는 중에 다시 바꾼 값은 앞 요청이 끝나야 보낼 수 있다
+  let release = () => {}
+  control.patchGate = new Promise((resolve) => {
+    release = resolve
+  })
+  a.setBackground(slideId, { type: 'color', color: '#222222' })
+  await tick(300)
+  a.setBackground(slideId, { type: 'color', color: '#333333' })
+  expect(a.flush()).toBe(true)
+  control.patchGate = undefined
+  release()
+  await tick(300)
+  await settle()
+  expect(a.flush()).toBe(false)
+  expect(server.getDocument().slides.find((slide) => slide.id === slideId)?.background).toEqual({ type: 'color', color: '#333333' })
+
+  // 연결이 끊긴 뒤의 값
+  server.setOffline(true)
+  await tick()
+  a.setBackground(slideId, { type: 'color', color: '#444444' })
+  expect(a.flush()).toBe(true)
+  a.stop()
+})
