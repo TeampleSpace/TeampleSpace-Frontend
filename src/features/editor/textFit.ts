@@ -30,8 +30,10 @@ function paint(target: HTMLElement, element: TextElement) {
     const line = document.createElement('div')
     if (block.marker) {
       line.className = styles.item
+      line.style.paddingLeft = `${block.indent}em`
       const marker = document.createElement('span')
       marker.className = styles.marker
+      Object.assign(marker.style, { width: `${block.indent}em`, marginLeft: `-${block.indent}em` })
       marker.textContent = block.marker
       line.append(marker)
     }

@@ -15,7 +15,7 @@ import { boxFrom, coversCanvas, touching, union } from '../selection.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
 import { withText } from '../../../entities/presentation/schema.ts'
-import { textStyle } from '../../../entities/presentation/textStyle.ts'
+import { textBlocks, textStyle } from '../../../entities/presentation/textStyle.ts'
 import { SlideRenderer, TextBody } from '../../../entities/presentation/SlideRenderer.tsx'
 import rendererStyles from '../../../entities/presentation/SlideRenderer.module.css'
 import { fittedHeight } from '../textFit.ts'
@@ -63,6 +63,7 @@ function TextEditor({
   // 세로 정렬은 구간 서식을 뺀 글 높이만큼 위를 띄운다. 입력창은 구간 서식을 그릴 수 없다
   const need = verticalAlign === 'top' ? undefined : fittedHeight({ ...element, content: { text: element.content.text } })
   const pad = need === undefined ? 0 : Math.max(0, height - need) * (verticalAlign === 'middle' ? 0.5 : 1)
+  const indent = list === 'none' ? undefined : textBlocks(element)[0].indent
 
   return <>
     {/* 목록 표식은 입력창 밑에 같은 줄 배치로 깐다 */}
@@ -74,7 +75,7 @@ function TextEditor({
     )}
     <textarea
       className={styles.textEditor}
-      style={{ left: x, top: y, width, height, ...textStyle(element), paddingTop: pad, paddingLeft: list === 'none' ? undefined : '1.5em' }}
+      style={{ left: x, top: y, width, height, ...textStyle(element), paddingTop: pad, paddingLeft: indent && `${indent}em` }}
       aria-label="텍스트 편집"
       autoFocus
       readOnly={readOnly}

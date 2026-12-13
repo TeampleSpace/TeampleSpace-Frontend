@@ -44,8 +44,8 @@ function ElementView({ element }: { element: Element }) {
 export function TextBody({ element, plain }: { element: TextElement; plain?: boolean }) {
   const blocks = plain ? textBlocks({ ...element, content: { text: element.content.text } }) : textBlocks(element)
   return blocks.map((block, index) => (
-    <div key={index} className={block.marker ? styles.item : undefined}>
-      {block.marker && <span className={styles.marker}>{block.marker}</span>}
+    <div key={index} className={block.marker ? styles.item : undefined} style={block.indent ? { paddingLeft: `${block.indent}em` } : undefined}>
+      {block.marker && <span className={styles.marker} style={{ width: `${block.indent}em`, marginLeft: `-${block.indent}em` }}>{block.marker}</span>}
       {block.runs.map((run, at) => plain
         ? <span key={at} className={styles.hidden}>{run.text}</span>
         : run.style ? <span key={at} style={run.style}>{run.text}</span> : run.text)}

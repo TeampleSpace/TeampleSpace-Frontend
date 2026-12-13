@@ -37,16 +37,15 @@
   letter-spacing: 0;
 }
 
-/* 목록 항목은 글자 크기의 1.5배만큼 들여 쓰고 표식을 그 자리에 둔다 */
+/* 목록 항목은 들여쓰기만큼 안쪽 여백을 두고, 같은 너비의 표식 칸을 첫 줄 앞으로 당긴다
+   표식이 글과 함께 움직여 가운데와 오른쪽 정렬에서도 글 시작 자리 앞에 온다 */
 .item {
-  position: relative;
   min-height: 1lh;
-  padding-left: 1.5em;
 }
 
 .marker {
-  position: absolute;
-  left: 0;
+  display: inline-block;
+  text-align: left;
 }
 
 .hidden {
