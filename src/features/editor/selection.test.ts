@@ -24,6 +24,8 @@ test('끌어 만든 상자에 조금이라도 닿는 요소만 고른다', () =>
   expect(touching({ x: 90, y: 40, width: 20, height: 20 }, [a, b, c])).toEqual(['a'])
   expect(touching({ x: 100, y: 50, width: 100, height: 0 }, [a, b, c])).toEqual(['a', 'b'])
   expect(touching({ x: 70, y: 260, width: 20, height: 10 }, [a, b, c])).toEqual(['c'])
+  // 잠근 요소는 선택 상자로 고르지 않는다
+  expect(touching({ x: 90, y: 40, width: 20, height: 20 }, [{ ...a, style: { ...a.style, locked: true } } as typeof a, b, c])).toEqual([])
   // 상자를 통째로 품은 요소는 그 안에서 끌기 시작한 바탕으로 보고 고르지 않는다
   expect(touching({ x: 10, y: 10, width: 20, height: 20 }, [a, b, c])).toEqual([])
 })

@@ -640,6 +640,35 @@ test('선택을 바꾸면 서식 막대가 요소 종류에 맞게 바뀐다', a
   expect(format().textContent).toBe('요소를 고르면 여기에서 서식을 바꿀 수 있어요')
 })
 
+test('잠근 요소는 눌러도 고르지 않고 서식이 막히며 요소 정보에서 풀면 되돌리기 한 단계로 다시 잠긴다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  target.focus()
+  fireEvent.pointerDown(target, { button: 2 })
+  fireEvent.contextMenu(target)
+  await screen.findByRole('menu', { name: '요소 메뉴' })
+  fireEvent.click(screen.getByRole('menuitem', { name: /^잠그기/ }))
+  await waitFor(() => expect(styleOf(server).locked).toBe(true))
+  const format = screen.getByRole('group', { name: '서식' })
+  expect(within(format).getByRole('combobox', { name: '글꼴' })).toHaveProperty('disabled', true)
+
+  // 왼쪽으로 누르면 고르지 않고 선택이 풀린다
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  fireEvent.pointerDown(target, { button: 0 })
+  fireEvent.pointerUp(target, { button: 0 })
+  await waitFor(() => expect(within(format).queryAllByRole('combobox')).toEqual([]))
+
+  // 키보드로 골라 요소 정보에서 푼다
+  fireEvent.keyDown(target, { key: ' ' })
+  const lock = await screen.findByRole('checkbox', { name: '잠그기' })
+  expect(lock).toHaveProperty('checked', true)
+  fireEvent.click(lock)
+  await waitFor(() => expect(styleOf(server).locked).toBe(false))
+  undo()
+  await waitFor(() => expect(styleOf(server).locked).toBe(true))
+})
+
 test('요소를 우클릭하거나 메뉴 키로 메뉴를 열고 방향키로 오가며 닫으면 연 곳으로 돌아간다', async () => {
   const { server } = setup()
   mount(open(server.fetchAs(userA)))
