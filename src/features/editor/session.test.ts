@@ -1719,6 +1719,47 @@ test('다른 팀원이 슬라이드를 지우면 그 슬라이드의 되돌리�
   await expect(a.deleteSlide(firstSlideId)).rejects.toThrow(lastSlide)
 })
 
+test('요소 추가를 되돌리는 사이 다른 팀원이 그 슬라이드를 지우면 기록을 버리고 앞 단계는 그대로 되돌린다', async () => {
+  const { open, control, serverElement, serverText } = setup()
+  const a = open('user-a')
+  const b = open('user-b')
+  await tick()
+  const firstText = '0193a000-0000-7000-8000-00000000e002'
+  const original = serverText(firstText)
+  a.edit(firstText, text('첫 슬라이드 고침'))
+  a.endEdit(firstText)
+  await settle()
+  await a.createElement(slideId, serverElement())
+  await settle()
+
+  // 추가를 되돌리는 삭제 응답이 늦는 사이 슬라이드가 지워진다
+  let release!: () => void
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const undoing = a.undo()
+  await settle()
+  // 서버는 요청을 처리하고 응답만 늦추므로 지운 이벤트가 먼저 온다
+  const deleting = b.deleteSlide(slideId)
+  await settle()
+  expect(slideIdsOf(a)).toEqual([firstSlideId])
+  release()
+  control.deleteGate = undefined
+  await deleting
+  await expect(undoing).resolves.toBe(true)
+  await settle()
+
+  // 지운 슬라이드의 기록이 다시 쌓이지 않아 앞의 수정을 되돌리고 다시 실행할 수 있다
+  expect(await a.undo()).toBe(true)
+  await settle()
+  expect(serverText(firstText)).toBe(original)
+  expect(await a.undo()).toBe(false)
+  expect(await a.redo()).toBe(true)
+  await settle()
+  expect(serverText(firstText)).toBe('첫 슬라이드 고침')
+  expect(await a.redo()).toBe(false)
+})
+
 test('연결이 끊긴 동안에는 슬라이드 목록을 바꾸지 않는다', async () => {
   const { open, server, calls } = setup()
   const a = open('user-a')
