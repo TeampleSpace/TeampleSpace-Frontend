@@ -24,13 +24,19 @@ const verticals = [['top', '세로 위쪽'], ['middle', '세로 가운데'], ['b
 const letters = [-0.1, -0.05, 0, 0.05, 0.1, 0.2, 0.5]
 
 // 선택한 요소 하나의 서식. 고르는 값은 바로 한 단계로 끝내고 입력하는 값은 칸을 떠날 때 끝낸다
-export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace }: {
+export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace, cropping = false, onCrop, onApplyCrop, onCancelCrop, onClearCrop }: {
   element: Element
   fonts: FontChoice[]
   disabled: boolean
   onEdit: Edit
   onDone: () => void
   onReplace: () => void
+  // 이미지를 자르는 중인지와 자르기 동작. 자르는 중에는 적용과 취소만 둔다
+  cropping?: boolean
+  onCrop?: () => void
+  onApplyCrop?: () => void
+  onCancelCrop?: () => void
+  onClearCrop?: () => void
 }) {
   if (element.type === 'text') return <TextFormat element={element} fonts={fonts} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   if (element.type === 'shape') return <>
@@ -38,8 +44,15 @@ export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace 
       onContent={(content) => onEdit({ content })} onDone={onDone} />
     <Flips element={element} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   </>
+  if (element.type === 'image' && cropping) return <>
+    <Button variant="primary" onClick={onApplyCrop}>적용</Button>
+    <Button variant="secondary" onClick={onCancelCrop}>취소</Button>
+    <p>밝은 틀을 끌거나 손잡이로 보일 영역을 골라요. Enter로 적용하고 Esc로 취소해요</p>
+  </>
   if (element.type === 'image') return <>
     <Button variant="secondary" disabled={disabled} onClick={onReplace}>이미지 바꾸기</Button>
+    <Button variant="secondary" disabled={disabled} onClick={onCrop}>자르기</Button>
+    {element.content.crop && <Button variant="secondary" disabled={disabled} onClick={onClearCrop}>자르기 지우기</Button>}
     <AltField element={element} disabled={disabled} onEdit={onEdit} />
     <Flips element={element} disabled={disabled} onEdit={onEdit} onDone={onDone} />
   </>
