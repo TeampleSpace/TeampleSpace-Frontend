@@ -1,3 +1,8 @@
+/* Shift를 누르고 요소를 눌러도 슬라이드 글이 페이지 글처럼 골라지지 않게 한다 */
+.stage {
+  user-select: none;
+}
+
 .hit {
   position: absolute;
   cursor: move;
@@ -16,6 +21,23 @@
   outline-offset: calc(2px / var(--stage-scale));
 }
 
+/* 저장에 실패해 다시 시도를 기다리는 요소 */
+.failed,
+.failed:focus-visible {
+  outline: calc(2px / var(--stage-scale)) dashed var(--color-danger);
+  outline-offset: calc(2px / var(--stage-scale));
+}
+
+/* 빈 곳에서 끌어 여러 요소를 고르는 상자 */
+.marquee {
+  position: absolute;
+  z-index: 5;
+  /* 슬라이드 배경이 어두워도 보이게 안내선과 같은 색을 쓴다 */
+  border: calc(1px / var(--stage-scale)) solid var(--color-accent-bright);
+  background: color-mix(in srgb, var(--color-accent-bright) 12%, transparent);
+  pointer-events: none;
+}
+
 /* 끄는 동안 붙은 기준선 */
 .guideX,
 .guideY {
@@ -28,6 +50,7 @@
 
 .textEditor {
   position: absolute;
+  user-select: text;
   margin: 0;
   padding: 0;
   border: none;
