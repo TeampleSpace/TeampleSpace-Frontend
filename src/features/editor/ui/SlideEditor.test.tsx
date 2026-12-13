@@ -689,6 +689,18 @@ test('배율을 버튼, 단축키, Ctrl 휠로 바꾸고 맞춤으로 돌아온�
   expect(fit.getAttribute('aria-pressed')).toBe('true')
   expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
 
+  // 글상자를 고치는 중에도 배율 단축키는 편집 화면이 받는다
+  fireEvent.doubleClick(target)
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  expect(fireEvent.keyDown(editor, { key: '=', code: 'Equal', metaKey: true })).toBe(false)
+  expect(fit.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.keyDown(editor, { key: '0', code: 'Digit0', metaKey: true })
+  expect(fit.getAttribute('aria-pressed')).toBe('true')
+  // 다른 키는 그대로 입력창에 남는다
+  expect(fireEvent.keyDown(editor, { key: 'a', code: 'KeyA' })).toBe(true)
+  expect(screen.getByRole('textbox', { name: '텍스트 편집' })).toBe(editor)
+  fireEvent.keyDown(editor, { key: 'Escape' })
+
   // Ctrl 휠은 가리킨 곳을 기준으로 확대하고 페이지 확대는 막는다
   const area = target.closest('section')!.querySelector<HTMLElement>('[class*=stageArea]')!
   const wheel = fireEvent.wheel(area, { deltaY: -100, ctrlKey: true, clientX: 10, clientY: 10 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { anchorShift, clampZoom, clientToDoc, deltaToDoc, fitScale, stepZoom, zoomRange } from './coords.ts'
+import { anchorShift, clampZoom, clientToDoc, deltaToDoc, fitScale, stepZoom, zoomRange, zoomShortcut } from './coords.ts'
 
 const canvas = { width: 1280, height: 720 }
 
@@ -41,4 +41,16 @@ test('배율을 바꿔도 가리키던 점이 같은 문서 좌표에 남도록 
   const shift = anchorShift(300, 400, doc, 1)
   expect(shift).toBe(100)
   expect(clientToDoc(400, 0, { left: 300 - shift, top: 0 }, 1).x).toBe(doc)
+})
+
+test('배율 단축키는 Ctrl이나 Cmd와 함께 누른 =, -, 0만 받는다', () => {
+  const key = (code: string, key: string, rest = {}) => ({ ctrlKey: false, metaKey: true, altKey: false, code, key, ...rest })
+  expect(zoomShortcut(key('Equal', '='))).toBe('in')
+  expect(zoomShortcut(key('Equal', '+', { metaKey: false, ctrlKey: true }))).toBe('in')
+  expect(zoomShortcut(key('', '='))).toBe('in')
+  expect(zoomShortcut(key('NumpadSubtract', '-'))).toBe('out')
+  expect(zoomShortcut(key('Digit0', '0'))).toBe('fit')
+  expect(zoomShortcut(key('Equal', '=', { metaKey: false }))).toBeUndefined()
+  expect(zoomShortcut(key('Equal', '=', { altKey: true }))).toBeUndefined()
+  expect(zoomShortcut(key('KeyS', 's'))).toBeUndefined()
 })
