@@ -221,7 +221,7 @@ export function SlideRevision({ session, slide, label, busy, disabled }: {
         )}
         {phase === 'working' && job && <JobProgress job={job} label="수정 제안 진행률" />}
         {phase === 'preview' && proposal && (
-          <ul className={styles.revisionList}>
+          <ul className={`${styles.revisionList} motion-enter`}>
             {proposal.result.targets.map((target) => (
               <li key={target.elementId}>
                 <p className={styles.compare}>현재: {target.before}</p>
