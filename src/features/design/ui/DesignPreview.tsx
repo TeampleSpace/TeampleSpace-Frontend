@@ -4,9 +4,10 @@ import styles from './DesignPage.module.css'
 export type SlideExample = { title: string; lines: string[] }
 export type PreviewStyle = { backgroundColor: string; headingColor: string; font?: string; templateKey?: string }
 
+// 갤러리 앞쪽 템플릿과 같은 발표 주제로 보여 준다
 const sample: SlideExample = {
-  title: '발표 제목과 핵심 메시지',
-  lines: ['발표에서 다룰 문제와 배경을 소개합니다.', '핵심 주장과 근거를 짧게 정리합니다.', '발표를 듣는 사람이 다음 행동을 이해할 수 있게 제안합니다.'],
+  title: '캠퍼스 일회용품, 줄일 수 있을까',
+  lines: ['학생 설문과 현장 조사로 교내 사용 실태를 살펴봅니다.', '일회용품을 많이 쓰는 장소와 이유를 정리합니다.', '줄일 수 있는 방법과 실행 계획을 제안합니다.'],
 }
 
 export function DesignPreview({ projectName, slide = sample, preview, variant = 'full' }: {

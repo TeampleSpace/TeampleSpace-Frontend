@@ -88,13 +88,13 @@ test('목차와 본문 시안이 있는 템플릿은 상세 미리보기에 시�
   const clean = screen.getByRole('dialog', { name: '클린 리포트' })
   expect(within(clean).getByText('오늘 이야기할 내용')).toBeTruthy()
   expect(within(clean).getByText('관찰에서 발견한 세 가지')).toBeTruthy()
-  expect(within(clean).queryByText('발표 제목과 핵심 메시지')).toBeNull()
+  expect(within(clean).queryByText('캠퍼스 일회용품, 줄일 수 있을까')).toBeNull()
   fireEvent.click(within(clean).getByRole('button', { name: '닫기' }))
 
   fireEvent.click(screen.getByRole('button', { name: '에디토리얼 미리보기' }))
   const generic = screen.getByRole('dialog', { name: '에디토리얼' })
   expect(within(generic).queryByText('오늘 이야기할 내용')).toBeNull()
-  expect(within(generic).getAllByText('발표 제목과 핵심 메시지').length).toBeGreaterThan(0)
+  expect(within(generic).getAllByText('캠퍼스 일회용품, 줄일 수 있을까').length).toBeGreaterThan(0)
 })
 
 test('상세 미리보기는 서버가 그린 실제 배치를 이름과 함께 보여 주고 실패하면 시안을 두고 다시 시도한다', async () => {
