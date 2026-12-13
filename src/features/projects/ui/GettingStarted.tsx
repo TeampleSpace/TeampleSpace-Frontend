@@ -96,11 +96,11 @@ const steps: Step[] = [
   },
 ]
 
-// 서비스를 쓰는 순서. 프로젝트가 있으면 가장 최근 프로젝트의 해당 화면으로 이어 준다
+// 서비스를 쓰는 순서. 프로젝트가 있으면 목록 첫 프로젝트의 해당 화면으로 이어 준다
 export function ServiceGuide({ project }: { project?: Project }) {
   const content = <>
     <p className={styles.muted}>{project
-      ? `단계마다 가장 최근 프로젝트 ${project.name}의 화면으로 바로 갈 수 있어요.`
+      ? `단계마다 ${project.name}의 화면으로 바로 갈 수 있어요.`
       : '자료를 모으는 것부터 슬라이드를 고치는 것까지 이 순서로 진행해요.'}</p>
     <ol className={styles.steps}>
       {steps.map((step, index) => <li key={step.title} className={styles.step}>

@@ -73,8 +73,8 @@ export default function ProjectHome() {
     {visible?.nextCursor && <Button variant="secondary" loading={busy} onClick={() => void more()}>프로젝트 더 보기</Button>}
     {!searching && visible && <>
       {!empty && <div className={styles.row}><p className={styles.muted}>참여 중인 프로젝트 {visible.items.length}개{visible.nextCursor ? ' 이상' : ''}</p><Button variant="text" onClick={() => setModal('join')}>초대 링크로 참여</Button></div>}
-      {/* 사용 순서는 처음이면 펼쳐 두고 프로젝트가 있으면 접어 둔다 */}
-      <ServiceGuide project={visible.items.reduce<Project | undefined>((latest, item) => !latest || item.updatedAt > latest.updatedAt ? item : latest, undefined)} />
+      {/* 사용 순서는 처음이면 펼쳐 두고 프로젝트가 있으면 접어 둔다. 링크는 홈 첫 카드와 같은 프로젝트로 잇는다 */}
+      <ServiceGuide project={visible.items[0]} />
     </>}
     </div>
     <CreateProject open={params.has('create')} onClose={() => setModal()} />

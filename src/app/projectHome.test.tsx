@@ -36,15 +36,16 @@ test('첫 방문에는 사용할 수 있는 기능을 안내하고 생성 모달
   fireEvent.click(screen.getByRole('button', { name: '프로젝트 만들기' }))
   expect(await screen.findByRole('dialog', { name: '새 프로젝트' })).toBeTruthy()
 })
-test('참여 중인 프로젝트가 있으면 사용 순서를 접어 두고 가장 최근 프로젝트의 화면으로 잇는다', async () => {
-  const older = { ...project, id: 'project-0', name: '지난 발표', updatedAt: '2026-11-01T00:00:00Z' }
-  vi.mocked(projectsApi.list).mockResolvedValue({ items: [older, project], nextCursor: null })
+test('참여 중인 프로젝트가 있으면 사용 순서를 접어 두고 목록 첫 프로젝트의 화면으로 잇는다', async () => {
+  // 변경 시각이 더 늦어도 목록 순서를 따른다
+  const later = { ...project, id: 'project-0', name: '지난 발표', updatedAt: '2026-11-25T00:00:00Z' }
+  vi.mocked(projectsApi.list).mockResolvedValue({ items: [project, later], nextCursor: null })
   mount()
   await screen.findByRole('link', { name: '팀 발표' })
   expect(screen.getByText('참여 중인 프로젝트 2개')).toBeTruthy()
   const guide = screen.getByText('TeamPleSpace 사용 순서').closest('details')!
   expect(guide.open).toBe(false)
-  expect(within(guide).getByText(/가장 최근 프로젝트 팀 발표의 화면/)).toBeTruthy()
+  expect(within(guide).getByText('단계마다 팀 발표의 화면으로 바로 갈 수 있어요.')).toBeTruthy()
   expect(within(guide).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
     ['팀 발표의 팀원 관리 열기', '/projects/project-1?team=1'],
     ['팀 발표의 자료 열기', '/projects/project-1/materials'],
