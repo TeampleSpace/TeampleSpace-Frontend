@@ -134,6 +134,11 @@
 /* 고른 요소의 크기와 회전 손잡이. 보이는 크기는 6px이고 누르는 영역은 넓힌다. 배율과 상관없이 화면에서 같은 크기다
    다크 테마에서도 흰 슬라이드 위에서 보이게 선택 상자와 같은 강조색을 쓴다 */
 .transform { position: absolute; z-index: 4; pointer-events: none; }
+/* 이미지 자르기. 원본 전체는 흐리게 두고 보일 영역만 밝게 틀로 보여 준다 */
+.cropFull { position: absolute; pointer-events: auto; cursor: default; touch-action: none; }
+.cropWindow { position: absolute; box-shadow: 0 0 0 calc(2px / var(--stage-scale)) var(--color-accent-bright); cursor: move; pointer-events: auto; touch-action: none; outline: none; }
+.cropWindow:focus-visible { outline: calc(2px / var(--stage-scale)) dashed var(--color-accent-bright); outline-offset: calc(4px / var(--stage-scale)); }
+.cropClip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .transform[data-transform='group'] { border: calc(1px / var(--stage-scale)) solid var(--color-accent-bright); }
 .resizeHandle,
 .rotateHandle { position: absolute; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; background: transparent; pointer-events: auto; touch-action: none; --reach: 5px; }

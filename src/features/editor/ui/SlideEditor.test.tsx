@@ -819,6 +819,71 @@ const projectImages = ['f3', 'f2'].map((id) => ({
   fileName: id === 'f3' ? '설문 결과.png' : '팀 사진.jpg', mimeType: 'image/png', sizeBytes: 1000, createdAt: '2026-12-12T09:00:00Z', materialId: null,
 }))
 
+test('이미지를 키보드로 자르고 다시 들어가 영역을 옮겨 적용하면 저장하고 한 단계씩 되돌리며 취소와 자르기 지우기를 받고 뒤집은 이미지는 막는다', async () => {
+  vi.spyOn(materialsApi, 'images').mockResolvedValue({ items: projectImages, nextCursor: null })
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  fireEvent.click(screen.getByRole('button', { name: '이미지 추가' }))
+  fireEvent.click(await screen.findByRole('button', { name: '팀 사진.jpg' }))
+  fireEvent.click(await screen.findByRole('button', { name: '슬라이드에 넣기' }))
+  await screen.findByText('이미지를 추가했어요')
+  const image = () => server.getDocument().slides.flatMap((slide) => slide.elements)
+    .find((el) => el.type === 'image' && el.content.fileObjectId === projectImages[1].fileObjectId)!
+  const startCrop = async () => {
+    // 적용이나 취소 뒤 초점이 요소로 돌아오는 프레임이 지난 다음에 다시 들어간다
+    await waitFor(() => expect(document.activeElement?.hasAttribute('data-element')).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    fireEvent.click(screen.getByRole('button', { name: '자르기' }))
+    const frame = await screen.findByRole('group', { name: /자르기 영역/ })
+    await waitFor(() => expect(document.activeElement).toBe(frame))
+    return frame
+  }
+  expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 576, height: 432 })
+
+  // 오른쪽 아래 손잡이를 키보드로 줄이고 Enter로 적용한다. 그림은 제자리에 남아 상자만 줄어든다
+  await startCrop()
+  const handle = screen.getByRole('button', { name: '오른쪽 아래 자르기 조절' })
+  handle.focus()
+  fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true })
+  fireEvent.keyDown(handle, { key: 'ArrowUp', shiftKey: true })
+  fireEvent.keyDown(handle, { key: 'Enter' })
+  await waitFor(() => expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 566, height: 422 }))
+  expect((image().content as { crop?: { x: number; y: number; width: number; height: number } }).crop).toEqual({ x: 0, y: 0, width: 0.982639, height: 0.976852 })
+
+  // 다시 들어가면 원본 전체와 지금 영역이 보이고 영역을 옮길 수 있다
+  const frame = await startCrop()
+  expect(document.querySelectorAll('[data-crop-frame] img, [data-transform="crop"] img')).toHaveLength(2)
+  fireEvent.keyDown(frame, { key: 'ArrowRight', shiftKey: true })
+  fireEvent.keyDown(frame, { key: 'Enter' })
+  await waitFor(() => expect(image().geometry).toMatchObject({ x: 362, width: 566, height: 422 }))
+  expect((image().content as { crop: { x: number } }).crop.x).toBeCloseTo(0.017361, 6)
+
+  // 취소는 바꾸기 전으로 돌아간다
+  const cancelled = await startCrop()
+  fireEvent.keyDown(cancelled, { key: 'ArrowLeft', shiftKey: true })
+  fireEvent.keyDown(cancelled, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('group', { name: /자르기 영역/ })).toBeNull())
+  expect(image().geometry).toMatchObject({ x: 362, width: 566 })
+
+  // 되돌리기는 자르기 한 번씩이다
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(image().geometry).toMatchObject({ x: 352, width: 566, height: 422 }))
+
+  // 자르기 지우기는 원본 전체로 돌린다
+  fireEvent.click(await screen.findByRole('button', { name: '자르기 지우기' }))
+  await waitFor(() => expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 576, height: 432 }))
+  expect(image().content).not.toHaveProperty('crop')
+  expect(screen.queryByRole('button', { name: '자르기 지우기' })).toBeNull()
+
+  // 뒤집은 이미지는 자를 수 없고 이유를 title로 보인다
+  fireEvent.click(screen.getByRole('button', { name: '좌우 뒤집기' }))
+  await waitFor(() => expect(image().style).toMatchObject({ flipX: true }))
+  const blocked = screen.getByRole('button', { name: '자르기' }) as HTMLButtonElement
+  expect(blocked.disabled).toBe(true)
+  expect(blocked.title).toMatch(/뒤집은 이미지는 자를 수 없어요/)
+})
+
 test('프로젝트 이미지를 골라 넣고 대체 텍스트와 비율을 지킨 크기를 저장한 뒤 바꾸고 지운다', async () => {
   vi.spyOn(materialsApi, 'images').mockResolvedValue({ items: projectImages, nextCursor: null })
   const { server } = setup()
