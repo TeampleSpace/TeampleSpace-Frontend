@@ -41,10 +41,36 @@ section.card { width: 760px; max-width: 100%; }
 .startCard { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-height: 240px; padding: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); }
 .startCard > p { color: var(--color-secondary); }
 .startCard > button { margin-top: auto; }
-.howItWorks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
-.howItWorks li { display: flex; flex-direction: column; gap: 8px; }
-.howItWorks li > p:first-child { font-weight: 600; }
-.howItWorks li > p:last-child { color: var(--color-secondary); font: var(--text-meta); }
+/* 서비스 사용 순서. 단계는 선으로 나누고 글과 줄인 화면을 나란히 둔다 */
+.guide { display: flex; flex-direction: column; gap: var(--space-16); }
+.guide h2 { font: var(--text-section); letter-spacing: var(--tracking-heading); }
+.guide summary { display: flex; align-items: center; gap: var(--space-12); min-height: 44px; cursor: pointer; list-style: none; }
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary::after { content: ''; width: 8px; height: 8px; margin-top: -4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--motion-fast) ease-out; }
+.guide[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.guide summary h2 { display: inline; }
+.steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-32); align-items: center; padding: var(--space-24) 0; border-top: 1px solid var(--color-border); }
+.stepText { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-8) var(--space-16); align-content: start; }
+.stepText > :not(.stepNumber) { grid-column: 2; }
+.stepNumber { grid-row: 1 / span 3; font: var(--text-section); color: var(--color-accent-bright); font-variant-numeric: tabular-nums; }
+.stepText h3 { font: var(--text-subsection); }
+.stepText p { color: var(--color-secondary); }
+.stepLink { justify-self: start; font: var(--text-label); color: var(--color-link); }
+.preview { display: flex; flex-direction: column; justify-content: center; gap: var(--space-8); min-height: 200px; padding: var(--space-16); border-radius: var(--radius-lg); background: var(--color-subtle); font: var(--text-meta); color: var(--color-ink); overflow: hidden; }
+.previewRow { display: flex; align-items: center; gap: var(--space-8); min-height: 32px; padding: 0 var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.previewTag { margin-left: auto; padding: 0 var(--space-8); border-radius: var(--radius-sm); background: var(--color-muted); color: var(--color-secondary); font: var(--text-caption); }
+.previewRow > .previewTag:first-child { margin-left: 0; min-width: 40px; text-align: center; }
+.previewAvatar, .previewNumber { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); background: var(--color-primary-soft); font: var(--text-caption); }
+.previewButton { align-self: flex-start; padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); background: var(--color-primary); color: var(--color-on-primary); font: var(--text-meta-strong); }
+.previewTabs { display: flex; gap: var(--space-8); }
+.previewTabs span { padding: 2px var(--space-8); border-radius: var(--radius-full); color: var(--color-secondary); }
+.previewTabs .previewChosen { background: var(--color-surface); color: var(--color-ink); }
+.previewOutline { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.previewTemplates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+.previewSlides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--space-12); align-items: start; }
+.previewStrip { display: flex; flex-direction: column; gap: var(--space-8); }
+.previewTemplates .previewChosen, .previewStrip .previewChosen { border-radius: 4px; outline: 2px solid var(--color-accent-bright); outline-offset: 2px; }
 /* 카드에서는 주제를 두 줄까지만 보여 준다. 전체 주제는 프로젝트 안에서 본다 */
 .topic { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: pre-wrap; }
 .projectCard a { text-decoration: none; }
@@ -54,7 +80,7 @@ section.card { width: 760px; max-width: 100%; }
 .searchEmpty { background: var(--color-subtle); padding: 16px; border-radius: var(--radius-lg); }
 .pending { min-height: 240px; }
 @media (max-width: 1000px) { .home { padding: 32px; } }
-@media (max-width: 800px) { .home { padding: var(--space-20) var(--space-16); } .startOptions { grid-template-columns: 1fr; } .howItWorks { grid-template-columns: 1fr; } .intro { padding: 24px; } }
+@media (max-width: 800px) { .home { padding: var(--space-20) var(--space-16); } .startOptions { grid-template-columns: 1fr; } .step { grid-template-columns: minmax(0, 1fr); gap: var(--space-16); } .preview { min-height: 0; } .intro { padding: 24px; } }
 .teamContent { display: flex; flex-direction: column; gap: 24px; }
 .member > span:first-child { min-width: 0; }
 .member > button { flex-shrink: 0; }
