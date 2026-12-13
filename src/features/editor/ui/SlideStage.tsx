@@ -282,10 +282,17 @@ export function SlideStage({
       // 좌표 항목은 통째로 보낸다
       return x === geometry.x && y === geometry.y ? [] : [{ id, patch: { geometry: { ...geometry, x, y } } }]
     })
-    if (changes.length === 0) return
     // 놓는 순간 한 번의 명령으로 저장한다
-    onChangeMany(changes)
-    for (const { id } of changes) onCommit(id)
+    save(changes, true)
+  }
+
+  // 끄는 동안 팀원이 잠갔을 수 있어 보내기 직전에 다시 보고 잠긴 요소는 빼고 알린다
+  function save(changes: { id: string; patch: { geometry: Geometry } }[], commit: boolean) {
+    const open = changes.filter(({ id }) => !locked(id))
+    if (open.length < changes.length) onBlocked?.()
+    if (open.length === 0) return
+    onChangeMany(open)
+    if (commit) for (const { id } of open) onCommit(id)
   }
 
   function frame() {
@@ -301,9 +308,7 @@ export function SlideStage({
       const geometry = current && base?.[id] ? rebased(current, base[id], value) : value
       return current && !same(current, geometry) ? [{ id, patch: { geometry } }] : []
     })
-    if (changes.length === 0) return
-    onChangeMany(changes)
-    if (commit) for (const { id } of changes) onCommit(id)
+    save(changes, commit)
   }
 
   // 빈 곳이나 배경에서 끌기 시작하면 선택 상자를 그린다. Shift를 누르면 원래 선택에 더한다
