@@ -21,12 +21,14 @@ export const minSize = 8
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180
 
-// 끈 쪽의 새 너비와 높이. 비율을 지키면 많이 바뀐 축에 맞춘다
+// 끈 쪽의 새 너비와 높이. 비율을 지키면 1에서 더 멀어진 축의 배율에 맞춘다. 한 축만 줄여도 따라 줄어든다
 function sized(width: number, height: number, handle: Handle, dx: number, dy: number, keepRatio: boolean) {
   let w = handle.x ? Math.max(minSize, width + handle.x * dx) : width
   let h = handle.y ? Math.max(minSize, height + handle.y * dy) : height
   if (keepRatio) {
-    const ratio = handle.x && handle.y ? Math.max(w / width, h / height) : handle.x ? w / width : h / height
+    const rx = w / width
+    const ry = h / height
+    const ratio = handle.x && handle.y ? (Math.abs(rx - 1) >= Math.abs(ry - 1) ? rx : ry) : handle.x ? rx : ry
     const floor = Math.max(minSize / width, minSize / height)
     w = width * Math.max(ratio, floor)
     h = height * Math.max(ratio, floor)
@@ -53,9 +55,11 @@ export function resizeOne(geometry: Geometry, handle: Handle, delta: { x: number
 }
 
 // 여러 요소를 감싸는 상자의 손잡이로 끌었을 때 요소마다의 좌표. 반대쪽 변을 기준으로 함께 늘리고 줄인다
+// 비스듬히 돈 요소는 가로와 세로 배율이 다르면 모양을 그대로 옮길 수 없어 이때는 늘 비율을 지킨다
 export function resizeGroup(geometries: Geometry[], handle: Handle, delta: { x: number; y: number }, keepRatio: boolean): Geometry[] {
   const area = union(geometries.map(bounds))
-  const { w, h } = sized(area.width, area.height, handle, delta.x, delta.y, keepRatio)
+  const slanted = geometries.some((geometry) => geometry.rotation % 90 !== 0)
+  const { w, h } = sized(area.width, area.height, handle, delta.x, delta.y, keepRatio || slanted)
   const sx = w / area.width
   const sy = h / area.height
   const anchor = {

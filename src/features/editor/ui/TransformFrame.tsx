@@ -42,9 +42,17 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
   const rotation = single?.geometry.rotation ?? 0
   const outset = 3 / scale
   // 캔버스 밖은 잘려 보이지 않으니 위에 자리가 없으면 회전 손잡이를 아래나 요소 안쪽에 둔다
+  // 돌린 뒤 화면에서 손잡이가 놓일 자리로 판단한다
   const gap = 24 / scale
-  const room = (space: number) => space * scale >= 32
-  const side = room(box.y) ? 'above' : room(canvas.height - box.y - box.height) ? 'below' : 'inside'
+  const fits = (offset: number) => {
+    const radians = (rotation * Math.PI) / 180
+    const x = box.x + box.width / 2 - offset * Math.sin(radians)
+    const y = box.y + box.height / 2 + offset * Math.cos(radians)
+    const margin = 5 / scale
+    return x >= margin && x <= canvas.width - margin && y >= margin && y <= canvas.height - margin
+  }
+  const reach = box.height / 2 + outset + gap
+  const side = fits(-reach) ? 'above' : fits(reach) ? 'below' : 'inside'
   const line: CSSProperties = side === 'above' ? { bottom: '100%', height: gap } : side === 'below' ? { top: '100%', height: gap } : { top: 0, height: gap }
   const knob = side === 'above' ? `${-gap}px` : side === 'below' ? `calc(100% + ${gap}px)` : `${gap}px`
 
