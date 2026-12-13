@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Element, ImageElement, Presentation, ShapeElement, Slide } from './schema.ts'
 import styles from './SlideRenderer.module.css'
 import { textStyle } from './textStyle.ts'
+import { strokeBox } from './strokeBox.ts'
 
 type Props = {
   canvas: Presentation['canvas']
@@ -82,9 +83,9 @@ function gradientLine(width: number, height: number, angle: number) {
 function ShapeView({ element }: { element: ShapeElement }) {
   const gradientId = useId()
   const { width, height } = element.geometry
-  const { fill, gradient, stroke, strokeWidth, cornerRadius = 0 } = element.style
-  const paint = { fill: gradient ? `url(#${gradientId})` : fill ?? 'none', stroke: stroke ?? 'none', strokeWidth }
-  const radius = Math.min(cornerRadius, width / 2, height / 2)
+  const { fill, gradient, stroke, strokeWidth, cornerRadius } = element.style
+  const box = strokeBox(width, height, stroke, strokeWidth, cornerRadius)
+  const paint = { fill: gradient ? `url(#${gradientId})` : fill ?? 'none', stroke: box.w ? stroke ?? 'none' : 'none', strokeWidth: box.w, strokeLinejoin: 'miter' as const }
   return (
     <svg
       className={styles.shape}
@@ -99,9 +100,9 @@ function ShapeView({ element }: { element: ShapeElement }) {
         </linearGradient>
       </defs>}
       {element.content.shape === 'ellipse' ? (
-        <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...paint} />
+        <ellipse cx={width / 2} cy={height / 2} rx={box.width / 2} ry={box.height / 2} {...paint} />
       ) : (
-        <rect width={width} height={height} rx={radius} {...paint} />
+        <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} {...paint} />
       )}
     </svg>
   )

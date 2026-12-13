@@ -496,7 +496,8 @@ test('박스 그라디언트와 반경을 저장하고 다시 열어 단색과 �
   expect(Number(gradient.getAttribute('x2'))).toBeGreaterThan(Number(gradient.getAttribute('x1')))
   expect(Number(gradient.getAttribute('y2'))).toBeLessThan(Number(gradient.getAttribute('y1')))
   const rectangle = document.querySelector(`rect[fill="url(#${gradient.id})"]`)
-  expect(rectangle?.getAttribute('rx')).toBe('26')
+  // 저장한 반경은 바깥 가장자리 기준이라 외곽선은 굵기 2의 절반만큼 작은 반경으로 긋는다
+  expect(rectangle?.getAttribute('rx')).toBe('25')
 
   fireEvent.change(screen.getByLabelText('채우기 방식'), { target: { value: 'solid' } })
   await waitFor(() => expect(saved()).not.toHaveProperty('gradient'))
