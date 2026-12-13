@@ -290,10 +290,12 @@ export function SlideStage({
 
   // 빈 곳이나 배경에서 끌기 시작하면 선택 상자를 그린다. Shift를 누르면 원래 선택에 더한다
   function startMarquee(event: PointerEvent<HTMLDivElement>) {
+    // 우클릭은 메뉴가 선택을 정한다
+    if (event.button !== 0) return
     const press = event.target instanceof Element ? event.target.closest('[data-element]')?.getAttribute('data-element') ?? undefined : undefined
     if (!event.shiftKey) onSelect([])
     const box = frame()
-    if (!box || event.button !== 0) return
+    if (!box) return
     const point = clientToDoc(event.clientX, event.clientY, box, scale)
     event.currentTarget.setPointerCapture?.(event.pointerId)
     setMarquee({ start: point, end: point, base: event.shiftKey ? chosen : [], press })

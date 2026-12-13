@@ -579,8 +579,11 @@ function Workspace({
   function onStageMenu(event: ReactMouseEvent) {
     if (typing(event.target)) return
     event.preventDefault()
-    const id = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-element]')?.dataset.element : undefined
+    const target = event.target instanceof HTMLElement ? event.target : undefined
+    const id = target?.closest<HTMLElement>('[data-element]')?.dataset.element
     if (id && !selectedRef.current.includes(id)) select([id])
+    // 무대 바깥 여백처럼 요소도 손잡이도 아닌 곳이면 선택을 푼다
+    if (!id && !target?.closest('[data-transform]')) select([])
     openMenu({ x: event.clientX, y: event.clientY }, document.activeElement instanceof HTMLElement ? document.activeElement : null)
   }
 
