@@ -725,6 +725,30 @@ test('잠근 요소는 눌러도 고르지 않고 서식이 막히며 요소 정
   await waitFor(() => expect(styleOf(server).locked).toBe(true))
 })
 
+test('고른 요소를 단축키로 묶으면 하나만 골라도 묶음째 골라지고 풀기와 되돌리기가 한 단계씩이다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const groupIds = () => new Set(live().map((element) => (element.style as { groupId?: string }).groupId))
+  const count = live().length
+  fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
+  fireEvent.keyDown(document.body, { key: 'g', code: 'KeyG', ctrlKey: true })
+  await waitFor(() => expect([...groupIds()]).toEqual([expect.any(String)]))
+
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  target.focus()
+  fireEvent.keyDown(target, { key: ' ' })
+  expect(await screen.findByRole('heading', { name: `요소 ${count}개 선택` })).toBeTruthy()
+
+  fireEvent.keyDown(document.body, { key: 'g', code: 'KeyG', ctrlKey: true, shiftKey: true })
+  await waitFor(() => expect([...groupIds()]).toEqual([undefined]))
+  undo()
+  await waitFor(() => expect([...groupIds()]).toEqual([expect.any(String)]))
+  undo()
+  await waitFor(() => expect([...groupIds()]).toEqual([undefined]))
+})
+
 test('요소를 우클릭하거나 메뉴 키로 메뉴를 열고 방향키로 오가며 닫으면 연 곳으로 돌아간다', async () => {
   const { server } = setup()
   mount(open(server.fetchAs(userA)))
