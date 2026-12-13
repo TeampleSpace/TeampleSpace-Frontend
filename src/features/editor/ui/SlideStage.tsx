@@ -435,7 +435,8 @@ export function SlideStage({
             data-cursor={cursor.userId}
             style={
               {
-                transform: `translate(${cursor.x}px, ${cursor.y}px) scale(${1 / scale})`,
+                translate: `${cursor.x}px ${cursor.y}px`,
+                scale: 1 / scale,
                 '--cursor-color': colorOf(cursor.userId),
               } as CSSProperties
             }

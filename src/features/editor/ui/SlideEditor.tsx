@@ -432,9 +432,14 @@ function Workspace({
   }, [area, scale])
 
   // Ctrl이나 Cmd를 누른 휠과 트랙패드 오므리기로 가리킨 곳을 기준으로 확대한다
+  // 휠은 잇달아 오므로 멈춘 뒤 마지막 배율만 알린다
+  const wheelTimer = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(wheelTimer.current), [])
   const onZoomWheel = useEffectEvent((event: WheelEvent) => {
     const step = event.deltaMode === 1 ? 16 : 1
-    zoomTo(scale * Math.exp(-event.deltaY * step * 0.002), event)
+    const text = zoomTo(scale * Math.exp(-event.deltaY * step * 0.002), event)
+    window.clearTimeout(wheelTimer.current)
+    wheelTimer.current = window.setTimeout(() => setMessage(text), 300)
   })
   useEffect(() => {
     if (!area) return
