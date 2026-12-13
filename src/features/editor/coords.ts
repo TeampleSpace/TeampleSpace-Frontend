@@ -45,3 +45,13 @@ export function stepZoom(current: number, direction: 1 | -1) {
 export function anchorShift(frameStart: number, client: number, doc: number, scale: number) {
   return frameStart + doc * scale - client
 }
+
+// 배율 단축키. Ctrl 또는 Cmd에 = 는 확대, - 는 축소, 0 은 화면 맞춤이다
+export function zoomShortcut(event: { ctrlKey: boolean; metaKey: boolean; altKey: boolean; code: string; key: string }) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return undefined
+  const code = event.code || event.key
+  if (code === 'Equal' || code === 'NumpadAdd' || event.key === '+' || event.key === '=') return 'in'
+  if (code === 'Minus' || code === 'NumpadSubtract' || event.key === '-') return 'out'
+  if (code === 'Digit0' || code === 'Numpad0' || event.key === '0') return 'fit'
+  return undefined
+}

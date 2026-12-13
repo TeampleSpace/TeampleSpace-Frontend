@@ -11,7 +11,7 @@ import layout from '../../../shared/ui/PageLayout.module.css'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
-import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange } from '../coords.ts'
+import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } from '../coords.ts'
 import { describeElement, slideName } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
@@ -583,17 +583,10 @@ function Workspace({
       return void saveNow()
     }
     // 확대와 축소는 글을 입력하는 중에도 받는다. 브라우저 페이지 확대 대신 슬라이드만 바꾼다
-    if (command && !event.altKey) {
-      const code = event.code || event.key
-      const next = code === 'Equal' || code === 'NumpadAdd' || event.key === '+' || event.key === '='
-        ? stepZoom(scale, 1)
-        : code === 'Minus' || code === 'NumpadSubtract' || event.key === '-'
-          ? stepZoom(scale, -1)
-          : code === 'Digit0' || code === 'Numpad0' || event.key === '0' ? 0 : undefined
-      if (next !== undefined) {
-        event.preventDefault()
-        return void setMessage(zoomTo(next))
-      }
+    const zoomKey = zoomShortcut(event)
+    if (zoomKey) {
+      event.preventDefault()
+      return void setMessage(zoomTo(zoomKey === 'fit' ? 0 : stepZoom(scale, zoomKey === 'in' ? 1 : -1)))
     }
     if (typing(event.target)) return
     // 한글 자판에서도 같은 자리의 글쇠로 동작하도록 글쇠 위치를 먼저 본다

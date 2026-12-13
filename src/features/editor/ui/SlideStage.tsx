@@ -8,7 +8,7 @@ import type {
   Slide,
   TextElement,
 } from '../../../entities/presentation/schema.ts'
-import { clientToDoc, deltaToDoc } from '../coords.ts'
+import { clientToDoc, deltaToDoc, zoomShortcut } from '../coords.ts'
 import { describeElement } from '../describe.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
@@ -69,9 +69,9 @@ function TextEditor({
       }}
       onBlur={() => onDone(escaped.current)}
       onKeyDown={(event) => {
-        // 입력 중의 키는 요소 조작으로 넘기지 않는다. 저장 단축키만 편집 화면이 받게 둔다
+        // 입력 중의 키는 요소 조작으로 넘기지 않는다. 저장과 배율 단축키만 편집 화면이 받게 둔다
         const save = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code || `Key${event.key.toUpperCase()}`) === 'KeyS'
-        if (!save) event.stopPropagation()
+        if (!save && !zoomShortcut(event)) event.stopPropagation()
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           escaped.current = true
           event.currentTarget.blur()
