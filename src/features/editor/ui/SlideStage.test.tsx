@@ -335,6 +335,14 @@ test('손잡이를 끄는 도중 팀원이 옮긴 요소는 놓을 때 그 자�
   expect(onChangeMany).toHaveBeenCalledExactlyOnceWith([{ id: target.id, patch: { geometry: { ...moved, width: target.geometry.width + 30 } } }])
 })
 
+test('작게 보이는 변의 가운데 손잡이는 모서리 손잡이를 덮지 않게 빼고 마주 보는 손잡이는 둘 다 남긴다', () => {
+  const thin = { ...slide, elements: slide.elements.map((element) => element.id === target.id ? { ...element, geometry: { ...element.geometry, width: 8 } } : element) }
+  const view = render(<SlideStage canvas={presentation.canvas} slide={thin} scale={1} selectedIds={[target.id]} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+  const names = view.getAllByRole('button', { name: /크기 조절$/ }).map((button) => button.getAttribute('aria-label'))
+  expect(names).toEqual(['왼쪽 위 크기 조절', '오른쪽 위 크기 조절', '오른쪽 크기 조절', '오른쪽 아래 크기 조절', '왼쪽 아래 크기 조절', '왼쪽 크기 조절'])
+})
+
 test('이미지 손잡이는 Shift가 비율을 푼다고 안내한다', () => {
   const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' } }
   const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}

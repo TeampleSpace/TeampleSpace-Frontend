@@ -136,6 +136,9 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
     onApply(mapped([{ ...single.geometry, rotation: normalAngle(values[event.key]) }]), false)
   }
 
+  // 화면에서 작게 보이는 변의 가운데 손잡이는 모서리 손잡이를 덮으니 빼고 모서리로 조절한다
+  const visible = (handle: Handle) => (handle.x !== 0 || box.width * scale >= 16) && (handle.y !== 0 || box.height * scale >= 16)
+
   const handleStyle = (left: string, top: string, cursor?: string, handle?: Handle): CSSProperties =>
     ({ left, top, cursor, transform: `translate(-50%, -50%) scale(${1 / scale})`, '--hx': handle?.x ?? 0, '--hy': handle?.y ?? 0 } as CSSProperties)
 
@@ -158,7 +161,7 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
               center: { x: at.left + (x + width / 2) * scale, y: at.top + (y + height / 2) * scale } }
           })} />
       </>}
-      {handles.map((handle) => (
+      {handles.filter(visible).map((handle) => (
         <button key={handle.name} type="button" className={styles.resizeHandle} data-handle={handle.name}
           aria-label={`${handle.label} 크기 조절`} title={image ? '끌어서 크기 조절, Shift를 누르면 비율을 풀어요' : '끌어서 크기 조절, Shift를 누르면 비율 유지'}
           style={handleStyle(`${(handle.x + 1) * 50}%`, `${(handle.y + 1) * 50}%`, cursorOf(handle, rotation), handle)}
