@@ -86,7 +86,7 @@ test('출처 대조가 꺼진 환경에서는 버튼과 결과 자리를 그리�
   expect(read).not.toHaveBeenCalled()
 })
 
-test('조사로 만든 메모가 아니면 아무것도 그리지 않는다', () => {
+test('조사로 만든 노트가 아니면 아무것도 그리지 않는다', () => {
   mount({ ...material, createdFrom: 'direct', verification: null })
   expect(screen.queryByRole('heading', { name: '내용 확인' })).toBeNull()
 })

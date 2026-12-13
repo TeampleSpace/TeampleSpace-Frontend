@@ -43,7 +43,7 @@ test('한도 초과 응답을 받으면 어떤 한도인지와 다시 채워지�
 
   expect(await screen.findByRole('heading', { name: '이번 달 자료 요약과 조사를 모두 썼어요' })).toBeTruthy()
   expect(description()).toBe('무료 플랜의 월 5회를 다 썼어요. 2027년 1월 1일에 다시 채워져요')
-  expect(screen.getByText('일반 플랜으로 바꾸면 월 50회까지 쓸 수 있어요. 자료 추가와 메모 작성은 지금도 할 수 있어요')).toBeTruthy()
+  expect(screen.getByText('일반 플랜으로 바꾸면 월 50회까지 쓸 수 있어요. 자료 추가와 노트 작성은 지금도 할 수 있어요')).toBeTruthy()
   const link = screen.getByRole('link', { name: '플랜 보기' })
   expect(link.getAttribute('href')).toBe('/account/subscription')
   // 열릴 때 첫 버튼으로 포커스를 옮기도록 표시한다
