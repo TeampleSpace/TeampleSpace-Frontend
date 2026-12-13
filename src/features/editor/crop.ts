@@ -40,16 +40,16 @@ export function resizeFrame(frame: Rect, full: Rect, handle: Handle, dx: number,
 }
 
 // 고른 틀로 새 상자와 자르기 값을 구한다. 그림은 화면에서 제자리에 남고 회전한 요소도 같은 방향으로 옮긴다
-// 원본 전체를 고르면 자르기 값을 뺀다
-export function cropResult(geometry: Geometry, crop: Crop | undefined, frame: Rect): { geometry: Geometry; crop?: Crop } {
+// 원본 전체를 고르면 자르기 값을 뺀다. 뒤집은 요소는 화면에서 틀이 거울로 보이니 상자 중심 이동도 거울로 옮긴다
+export function cropResult(geometry: Geometry, crop: Crop | undefined, frame: Rect, flip: { x?: boolean; y?: boolean } = {}): { geometry: Geometry; crop?: Crop } {
   const full = fullArea(geometry, crop)
   const width = Math.max(1, Math.round(frame.width))
   const height = Math.max(1, Math.round(frame.height))
   const radians = (geometry.rotation * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
-  const ox = frame.x + frame.width / 2 - geometry.width / 2
-  const oy = frame.y + frame.height / 2 - geometry.height / 2
+  const ox = (flip.x ? -1 : 1) * (frame.x + frame.width / 2 - geometry.width / 2)
+  const oy = (flip.y ? -1 : 1) * (frame.y + frame.height / 2 - geometry.height / 2)
   const cx = geometry.x + geometry.width / 2 + ox * cos - oy * sin
   const cy = geometry.y + geometry.height / 2 + ox * sin + oy * cos
   const next = { ...geometry, x: Math.round(cx - width / 2), y: Math.round(cy - height / 2), width, height }

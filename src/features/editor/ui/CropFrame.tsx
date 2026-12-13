@@ -32,8 +32,11 @@ export function CropFrame({ element, frame, scale, onFrame, onApply, onCancel }:
   const radians = (rotation * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
+  // 뒤집은 이미지는 그림을 상자 안에서 거울로 그리니 틀도 같은 거울 안에 둔다. 화면의 방향은 거울 방향으로 되돌려 쓴다
+  const sx = element.style.flipX ? -1 : 1
+  const sy = element.style.flipY ? -1 : 1
   // 끈 거리를 요소 방향의 거리로 돌린다
-  const local = (dx: number, dy: number) => ({ x: dx * cos + dy * sin, y: -dx * sin + dy * cos })
+  const local = (dx: number, dy: number) => ({ x: (dx * cos + dy * sin) * sx, y: (-dx * sin + dy * cos) * sy })
 
   function compute(event: PointerEvent, drag: Active) {
     const delta = deltaToDoc(event.clientX - drag.start.x, event.clientY - drag.start.y, scale)
@@ -75,13 +78,16 @@ export function CropFrame({ element, frame, scale, onFrame, onApply, onCancel }:
     event.preventDefault()
     event.stopPropagation()
     const step = event.shiftKey ? 10 : 1
-    onFrame(handle ? resizeFrame(frame, full, handle, arrow[0] * step, arrow[1] * step) : moveFrame(frame, full, arrow[0] * step, arrow[1] * step))
+    const [dx, dy] = [arrow[0] * step * sx, arrow[1] * step * sy]
+    onFrame(handle ? resizeFrame(frame, full, handle, dx, dy) : moveFrame(frame, full, dx, dy))
   }
 
   const image = (left: number, top: number, extra?: CSSProperties) => (
     <img src={element.content.url} alt="" draggable={false}
       style={{ position: 'absolute', display: 'block', maxWidth: 'none', userSelect: 'none', left, top, width: full.width, height: full.height, ...extra }} />
   )
+  // 화면에서 보이는 자리를 이름으로 읽어 준다
+  const labelOf = (handle: Handle) => handles.find((other) => other.x === handle.x * sx && other.y === handle.y * sy)?.label ?? ''
   const handleStyle = (handle: Handle): CSSProperties => ({
     left: `${(handle.x + 1) * 50}%`, top: `${(handle.y + 1) * 50}%`,
     transform: `translate(-50%, -50%) scale(${1 / scale})`, '--hx': handle.x, '--hy': handle.y,
@@ -89,7 +95,7 @@ export function CropFrame({ element, frame, scale, onFrame, onApply, onCancel }:
 
   return (
     <div className={styles.transform} data-transform="crop"
-      style={{ left: x, top: y, width, height, transform: rotation ? `rotate(${rotation}deg)` : undefined, '--stage-scale': scale } as CSSProperties}>
+      style={{ left: x, top: y, width, height, transform: [rotation ? `rotate(${rotation}deg)` : '', sx < 0 || sy < 0 ? `scale(${sx}, ${sy})` : ''].filter(Boolean).join(' ') || undefined, '--stage-scale': scale } as CSSProperties}>
       {/* 원본 전체. 틀 밖은 흐리게 두고 이 위의 누름은 요소 끌기로 번지지 않게 막는다 */}
       <div className={styles.cropFull} aria-hidden="true" style={{ left: full.x, top: full.y, width: full.width, height: full.height }}
         onPointerDown={(event) => event.stopPropagation()}>
@@ -102,7 +108,7 @@ export function CropFrame({ element, frame, scale, onFrame, onApply, onCancel }:
         <div className={styles.cropClip}>{image(full.x - frame.x, full.y - frame.y)}</div>
         {handles.map((handle) => (
           <button key={handle.name} type="button" className={styles.resizeHandle} data-handle={handle.name}
-            aria-label={`${handle.label} 자르기 조절`} title="끌어서 보일 영역을 바꿔요"
+            aria-label={`${labelOf(handle)} 자르기 조절`} title="끌어서 보일 영역을 바꿔요"
             style={handleStyle(handle)} onKeyDown={(event) => key(event, handle)} {...pointer(handle)} />
         ))}
       </div>

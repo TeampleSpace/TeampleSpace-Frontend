@@ -831,11 +831,12 @@ test('이미지를 키보드로 자르고 다시 들어가 영역을 옮겨 적�
   const image = () => server.getDocument().slides.flatMap((slide) => slide.elements)
     .find((el) => el.type === 'image' && el.content.fileObjectId === projectImages[1].fileObjectId)!
   const startCrop = async () => {
-    // 적용한 뒤 초점이 요소로 돌아온 다음에 다시 들어간다
+    // 적용이나 취소 뒤 초점이 요소로 돌아오는 프레임이 지난 다음에 다시 들어간다
     await waitFor(() => expect(document.activeElement?.hasAttribute('data-element')).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 60))
     fireEvent.click(screen.getByRole('button', { name: '자르기' }))
     const frame = await screen.findByRole('group', { name: /자르기 영역/ })
-    expect(document.activeElement).toBe(frame)
+    await waitFor(() => expect(document.activeElement).toBe(frame))
     return frame
   }
   expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 576, height: 432 })
@@ -874,6 +875,18 @@ test('이미지를 키보드로 자르고 다시 들어가 영역을 옮겨 적�
   await waitFor(() => expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 576, height: 432 }))
   expect(image().content).not.toHaveProperty('crop')
   expect(screen.queryByRole('button', { name: '자르기 지우기' })).toBeNull()
+
+  // 좌우로 뒤집으면 화면의 오른쪽 손잡이가 원본의 왼쪽 가장자리다. 화면에서 왼쪽 위치는 그대로 두고 오른쪽을 줄인다
+  fireEvent.click(screen.getByRole('button', { name: '좌우 뒤집기' }))
+  await waitFor(() => expect(image().style).toMatchObject({ flipX: true }))
+  await startCrop()
+  const mirrored = screen.getByRole('button', { name: '오른쪽 아래 자르기 조절' })
+  mirrored.focus()
+  fireEvent.keyDown(mirrored, { key: 'ArrowLeft', shiftKey: true })
+  fireEvent.keyDown(mirrored, { key: 'Enter' })
+  await waitFor(() => expect(image().geometry).toMatchObject({ x: 352, y: 144, width: 566, height: 432 }))
+  expect((image().content as { crop: { x: number; width: number } }).crop.x).toBeCloseTo(0.017361, 6)
+  expect((image().content as { crop: { x: number; width: number } }).crop.width).toBeCloseTo(0.982639, 6)
 })
 
 test('프로젝트 이미지를 골라 넣고 대체 텍스트와 비율을 지킨 크기를 저장한 뒤 바꾸고 지운다', async () => {
