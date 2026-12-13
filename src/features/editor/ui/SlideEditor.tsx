@@ -15,7 +15,7 @@ import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } f
 import { kindName, slideName, summarize } from '../describe.ts'
 import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
-import { isPinned, placeGroup } from '../selection.ts'
+import { groupOf, isPinned, placeGroup, withGroups } from '../selection.ts'
 import { align, distribute, restack } from '../arrange.ts'
 import type { Order, Side } from '../arrange.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
@@ -532,7 +532,9 @@ function Workspace({
   const conflict = slide.elements.find((element) => statusOf(element.id) === 'conflict')
   const latest = conflict ? state.elements[conflict.id]?.serverLatest : undefined
 
-  function select(ids: string[]) {
+  // 묶음에 든 요소는 묶음째 고른다. 글을 고칠 때만 그 글상자 하나를 고른다
+  function select(picked: string[], exact = false) {
+    const ids = exact ? picked : withGroups(picked, slide.elements)
     // 선택에서 빠진 요소의 편집 묶음을 닫는다
     const previous = selectedRef.current
     for (const id of previous) if (!ids.includes(id)) session.endEdit(id)
@@ -545,7 +547,7 @@ function Workspace({
   }
 
   function startEditing(id: string) {
-    select([id])
+    select([id], true)
     setEditingId(id)
   }
 
@@ -630,6 +632,13 @@ function Workspace({
   const pins = chosen.flatMap((element) =>
     element.type === 'unknown' ? [] : [{ id: element.id, patch: { style: { ...element.style, locked: !allPinned } } }])
 
+  // 둘 이상을 새 묶음 하나로 묶는다. 이미 묶인 요소도 새 묶음으로 옮긴다
+  const group = crypto.randomUUID()
+  const groups = chosen.length < 2 || hasUnknown(chosen) ? [] : chosen.flatMap((element) =>
+    element.type === 'unknown' ? [] : [{ id: element.id, patch: { style: { ...element.style, groupId: group } } }])
+  const ungroups = chosen.flatMap((element) =>
+    element.type === 'unknown' || !groupOf(element) ? [] : [{ id: element.id, patch: { style: { ...element.style, groupId: undefined } } }])
+
   const menuActions: MenuAction[] = [
     { label: '잘라내기', keys: `${mod} + X`, disabled: !online || chosen.length === 0, run: () => copyChosen(true) },
     { label: '복사', keys: `${mod} + C`, disabled: chosen.length === 0, run: () => copyChosen(false) },
@@ -638,6 +647,8 @@ function Workspace({
     { label: '삭제', keys: 'Delete', disabled: !online || chosen.length === 0, run: () => removeChosen() },
     { label: '정렬과 간격', sub: true, disabled: !online || chosen.length === 0, run: () => menu && openMenu(menu, menu.back, 'align') },
     { label: '앞뒤 순서', sub: true, disabled: !online || chosen.length === 0, run: () => menu && openMenu(menu, menu.back, 'order') },
+    { ...arrangeAction('묶기', groups, '묶었어요'), keys: `${mod} + G` },
+    { ...arrangeAction('묶음 풀기', ungroups, '묶음을 풀었어요'), keys: `Shift + ${mod} + G` },
     arrangeAction('좌우 뒤집기', flips('flipX'), '좌우로 뒤집었어요'),
     arrangeAction('상하 뒤집기', flips('flipY'), '상하로 뒤집었어요'),
     { label: allPinned ? '잠금 풀기' : '잠그기', disabled: !online || pins.length === 0,
@@ -846,6 +857,9 @@ function Workspace({
       const sources = clipboard
       return handle(() => duplicate(sources, '붙여넣었어요'))
     }
+    if (key === 'KeyG' && chosen.length > 0) {
+      return handle(() => event.shiftKey ? rearrange(ungroups, '묶음을 풀었어요') : rearrange(groups, '묶었어요'))
+    }
     if (key === 'KeyD' && chosen.length > 0) {
       return handle(() => duplicate(chosen, '복제했어요'))
     }
@@ -923,7 +937,7 @@ function Workspace({
             editingId={editingId}
             locked={locked}
             failed={(id) => statusOf(id) === 'failed'}
-            onSelect={select}
+            onSelect={(ids) => select(ids)}
             onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
             onChange={(id, patch, input) => session.edit(id, patch, input)}
             onChangeMany={(changes) => session.editMany(changes)}

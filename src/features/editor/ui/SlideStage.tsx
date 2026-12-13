@@ -11,7 +11,7 @@ import type {
 } from '../../../entities/presentation/schema.ts'
 import { clientToDoc, deltaToDoc, zoomShortcut } from '../coords.ts'
 import { describeElement } from '../describe.ts'
-import { boxFrom, coversCanvas, isPinned, touching, union } from '../selection.ts'
+import { boxFrom, coversCanvas, isPinned, toggleGroup, touching, union, withGroups } from '../selection.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
 import { withText } from '../../../entities/presentation/schema.ts'
@@ -174,7 +174,7 @@ export function SlideStage({
   const byId = (id: string) => elements.find((element) => element.id === id)
   const chosen = selectedIds.filter((id) => byId(id))
   const isChosen = (id: string) => chosen.includes(id)
-  const toggled = (id: string) => (isChosen(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
+  const toggled = (id: string) => toggleGroup(chosen, id, slide.elements)
 
   const selected = chosen.length === 1 ? byId(chosen[0]) : undefined
   const box = selected?.type === 'shape' && selected.content.shape === 'rect' && !locked(selected.id) ? selected : undefined
@@ -221,8 +221,10 @@ export function SlideStage({
     // Shift를 누르고 누르면 선택에 더하거나 뺀다
     if (event.shiftKey) return onSelect(toggled(id))
     // 여러 요소를 고른 채 그중 하나를 누르면 고른 요소를 함께 옮긴다
-    const ids = isChosen(id) && chosen.length > 1 ? chosen : [id]
-    if (ids.length === 1) onSelect(ids)
+    // 묶음에 든 요소를 누르면 묶음을 함께 옮긴다
+    const many = isChosen(id) && chosen.length > 1
+    const ids = many ? chosen : withGroups([id], slide.elements)
+    if (!many) onSelect(ids)
     const blocked = ids.some(locked)
     if (blocked && ids.length === 1) return
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -332,7 +334,7 @@ export function SlideStage({
     // 거의 끌지 않았으면 누른 것으로 본다. 배경을 눌렀으면 배경을 고른다
     if (area.width + area.height < 2 / scale) {
       const { press } = marquee
-      if (press) onSelect(marquee.base.includes(press) ? marquee.base.filter((id) => id !== press) : [...marquee.base, press])
+      if (press) onSelect(toggleGroup(marquee.base, press, slide.elements))
       return
     }
     const hits = touching(area, elements).filter((id) => !marquee.base.includes(id))
@@ -367,7 +369,7 @@ export function SlideStage({
     }
     const arrow = arrows[event.key]
     // 고른 요소에서 누르면 고른 요소를 함께, 고르지 않은 요소에서 누르면 그 요소만 옮긴다
-    const ids = isChosen(element.id) ? chosen : [element.id]
+    const ids = isChosen(element.id) ? chosen : withGroups([element.id], slide.elements)
     // Cmd나 Ctrl과 함께 누르면 앞뒤 순서를 바꾸는 단축키다
     if (!arrow || event.metaKey || event.ctrlKey) return
     if (ids.some(locked)) {
