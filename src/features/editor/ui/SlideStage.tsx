@@ -347,7 +347,8 @@ export function SlideStage({
     const arrow = arrows[event.key]
     // 고른 요소에서 누르면 고른 요소를 함께, 고르지 않은 요소에서 누르면 그 요소만 옮긴다
     const ids = isChosen(element.id) ? chosen : [element.id]
-    if (!arrow) return
+    // Cmd나 Ctrl과 함께 누르면 앞뒤 순서를 바꾸는 단축키다
+    if (!arrow || event.metaKey || event.ctrlKey) return
     if (ids.some(locked)) {
       if (ids.length > 1) onBlocked?.()
       return

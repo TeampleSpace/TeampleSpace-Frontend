@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom'
 import { Button } from '../../../shared/ui/Button.tsx'
 import styles from './SlideEditor.module.css'
 
-export type MenuAction = { label: string; keys?: string; disabled?: boolean; run: () => void }
+// sub는 다른 메뉴를 여는 항목이다
+export type MenuAction = { label: string; keys?: string; disabled?: boolean; sub?: boolean; run: () => void }
 
 // 요소를 우클릭하거나 더 보기로 여는 메뉴. 연 자리에 띄우고 화면 밖으로 넘치면 안으로 당긴다
 // 열면 첫 항목으로 가고 위아래 방향키로 오가며 Esc나 Tab, 항목 실행으로 닫으면 연 곳으로 포커스를 돌린다
-export function ElementMenu({ at, actions, onClose }: {
+export function ElementMenu({ at, label = '요소 메뉴', actions, onClose }: {
   at: { x: number; y: number }
+  label?: string
   actions: MenuAction[]
   onClose: (back: boolean) => void
 }) {
@@ -27,7 +29,7 @@ export function ElementMenu({ at, actions, onClose }: {
   }, [at])
 
   return createPortal(
-    <div ref={list} role="menu" aria-label="요소 메뉴" tabIndex={-1} className={styles.menu} style={{ left: place.x, top: place.y }}
+    <div ref={list} role="menu" aria-label={label} tabIndex={-1} className={styles.menu} style={{ left: place.x, top: place.y }}
       onContextMenu={(event) => event.preventDefault()}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onClose(false) }}
       onKeyDown={(event) => {
@@ -47,7 +49,7 @@ export function ElementMenu({ at, actions, onClose }: {
         }
       }}>
       {actions.map((action) => (
-        <Button key={action.label} variant="text" role="menuitem" tabIndex={-1} disabled={action.disabled}
+        <Button key={action.label} variant="text" role="menuitem" tabIndex={-1} disabled={action.disabled} aria-haspopup={action.sub ? 'menu' : undefined}
           onClick={() => {
             onClose(true)
             action.run()

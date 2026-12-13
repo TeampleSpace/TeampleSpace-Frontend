@@ -16,6 +16,8 @@ import { kindName, slideName, summarize } from '../describe.ts'
 import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import { placeGroup } from '../selection.ts'
+import { align, distribute, restack } from '../arrange.ts'
+import type { Change, Order, Side } from '../arrange.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
@@ -65,6 +67,8 @@ const shortcuts: [string, string][] = [
   ['Delete, Backspace', '선택한 요소 삭제'],
   ['Shift + F10, 메뉴 키', '선택한 요소의 메뉴 열기'],
   ['방향키', '선택한 요소 1px 이동, Shift를 함께 누르면 10px 이동'],
+  [`${mod} + 위쪽, 아래쪽 방향키`, '선택한 요소를 한 단계 앞으로, 뒤로'],
+  [`${mod} + Shift + 위쪽, 아래쪽 방향키`, '선택한 요소를 맨 앞으로, 맨 뒤로'],
   ['Enter', '선택한 글상자 수정'],
   ['Esc', '글 수정 끝내기, 선택 해제'],
   ['Tab', '다음 요소 선택, 고른 요소에서는 크기와 회전 손잡이로 이동'],
@@ -93,6 +97,17 @@ const blockedText = { conflict: '충돌한 요소가 있어 옮기지 못했어�
 function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"], dialog'))
 }
+
+const sides: [Side, string][] = [
+  ['left', '왼쪽 맞춤'], ['center', '가로 가운데 맞춤'], ['right', '오른쪽 맞춤'],
+  ['top', '위쪽 맞춤'], ['middle', '세로 가운데 맞춤'], ['bottom', '아래쪽 맞춤'],
+]
+const orders: [Order, string, string, string][] = [
+  ['front', '맨 앞으로', `${mod} + Shift + 위쪽`, '맨 앞으로 보냈어요'],
+  ['forward', '앞으로', `${mod} + 위쪽`, '한 단계 앞으로 보냈어요'],
+  ['backward', '뒤로', `${mod} + 아래쪽`, '한 단계 뒤로 보냈어요'],
+  ['back', '맨 뒤로', `${mod} + Shift + 아래쪽`, '맨 뒤로 보냈어요'],
+]
 
 // 버튼으로 연 메뉴는 버튼 바로 아래에 둔다
 const menuPlace = (button: HTMLElement) => {
@@ -406,7 +421,8 @@ function Workspace({
   // 이미지는 처음 크기를 바꿀 때의 비율을 지켜 입력 중 반올림이 쌓이지 않게 한다
   const ratios = useRef(new Map<string, number>())
   // 요소 메뉴를 연 자리와 닫을 때 포커스를 돌려줄 곳
-  const [menu, setMenu] = useState<{ x: number; y: number; back: HTMLElement | null }>()
+  // list가 없으면 요소 메뉴, 있으면 정렬이나 순서 메뉴다
+  const [menu, setMenu] = useState<{ x: number; y: number; back: HTMLElement | null; list?: 'align' | 'order' }>()
 
   useEffect(() => {
     if (!area) return
@@ -566,8 +582,8 @@ function Workspace({
     setMessage(chosen.length > 1 ? `${countLabel(chosen.length)}를 복사했어요` : '복사했어요')
   }
 
-  function openMenu(at: { x: number; y: number }, back: HTMLElement | null) {
-    setMenu({ ...at, back })
+  function openMenu(at: { x: number; y: number }, back: HTMLElement | null, list?: 'align' | 'order') {
+    setMenu({ x: at.x, y: at.y, back, list })
   }
 
   // 메뉴를 닫고 연 곳으로 돌아간다. 그 요소가 지워졌으면 고른 요소로 간다
@@ -597,7 +613,38 @@ function Workspace({
     { label: '붙여넣기', keys: `${mod} + V`, disabled: !online || clipboard.length === 0, run: () => duplicate(clipboard, '붙여넣었어요') },
     { label: '복제', keys: `${mod} + D`, disabled: !online || chosen.length === 0, run: () => duplicate(chosen, '복제했어요') },
     { label: '삭제', keys: 'Delete', disabled: !online || chosen.length === 0, run: () => removeChosen() },
+    { label: '정렬과 간격', sub: true, disabled: !online || chosen.length === 0, run: () => menu && openMenu(menu, menu.back, 'align') },
+    { label: '앞뒤 순서', sub: true, disabled: !online || chosen.length === 0, run: () => menu && openMenu(menu, menu.back, 'order') },
   ]
+
+  // 하나면 슬라이드에, 여럿이면 고른 범위에 맞춘다. 간격은 셋 이상일 때 같게 한다
+  const alignActions: MenuAction[] = [
+    ...sides.map(([side, label]) => arrangeAction(label, align(chosen, side, canvas), '맞췄어요')),
+    arrangeAction('가로 간격 같게', distribute(chosen, 'x'), '가로 간격을 같게 했어요'),
+    arrangeAction('세로 간격 같게', distribute(chosen, 'y'), '세로 간격을 같게 했어요'),
+  ]
+  const orderActions: MenuAction[] = orders.map(([move, label, keys, done]) =>
+    ({ ...arrangeAction(label, restack(slide.elements, chosen.map(({ id }) => id), move), done), keys }))
+
+  function arrangeAction(label: string, changes: Change[], done: string): MenuAction {
+    return { label, disabled: !online || changes.length === 0, run: () => rearrange(changes, done) }
+  }
+
+  // 여러 요소를 한 번에 바꾸고 되돌리기 한 단계로 남긴다. 순서를 바꾸느라 고르지 않은 요소가 함께 바뀔 때도 같다
+  function rearrange(changes: Change[], done: string) {
+    if (changes.length === 0) return
+    if (changes.some(({ id }) => locked(id))) return setMessage(online ? blockedText.conflict : blockedText.offline)
+    // 앞서 고친 서식은 따로 한 단계로 끝낸다
+    for (const { id } of chosen) session.endEdit(id)
+    session.editMany(changes)
+    for (const { id } of changes) session.endEdit(id)
+    setMessage(done)
+  }
+
+  function reorder(move: Order) {
+    const [, , , done] = orders.find(([key]) => key === move)!
+    rearrange(restack(slide.elements, chosen.map(({ id }) => id), move), done)
+  }
 
   function insert(kind: 'text' | 'rect' | 'ellipse') {
     const width = Math.min(canvas.width, kind === 'text' ? 360 : 200)
@@ -763,6 +810,10 @@ function Workspace({
     if (key === 'KeyD' && chosen.length > 0) {
       return handle(() => duplicate(chosen, '복제했어요'))
     }
+    if ((key === 'ArrowUp' || key === 'ArrowDown') && chosen.length > 0) {
+      const move: Order = key === 'ArrowUp' ? (event.shiftKey ? 'front' : 'forward') : (event.shiftKey ? 'back' : 'backward')
+      return handle(() => reorder(move))
+    }
   })
 
   useEffect(() => {
@@ -796,11 +847,17 @@ function Workspace({
             <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
             <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
           </div>
-          <Button variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(menu)}
+          <Button variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(menu) && !menu?.list}
             onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget)}>더 보기</Button>
         </div>
         {/* 선택을 바꿔도 무대가 움직이지 않게 한 줄로 두고 넘치면 가로로 넘겨 본다. 칸을 떠나면 입력한 서식을 한 단계로 끝낸다 */}
         <div className={styles.format} role="group" aria-label="서식" onBlur={() => selected && session.endEdit(selected.id)}>
+          {chosen.length > 0 && <>
+            <Button variant="secondary" aria-haspopup="menu" aria-expanded={menu?.list === 'align'}
+              onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget, 'align')}>정렬</Button>
+            <Button variant="secondary" aria-haspopup="menu" aria-expanded={menu?.list === 'order'}
+              onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget, 'order')}>순서</Button>
+          </>}
           {selected ? (
             <FormatBar key={selected.id} element={selected} fonts={fonts} disabled={locked(selected.id)}
               onEdit={(patch, input) => session.edit(selected.id, patch, input)}
@@ -969,7 +1026,9 @@ function Workspace({
         <p className={styles.compare}>서버의 최신 내용: {summarize(latest, conflict)}</p>
         <p className={styles.compare}>내가 입력한 내용: {summarize(conflict, latest)}</p>
       </Modal>
-      {menu && <ElementMenu at={menu} actions={menuActions} onClose={closeMenu} />}
+      {menu && <ElementMenu at={menu} onClose={closeMenu}
+        label={menu.list === 'align' ? (chosen.length > 1 ? '고른 범위에 맞추기' : '슬라이드에 맞추기') : menu.list === 'order' ? '앞뒤 순서' : '요소 메뉴'}
+        actions={menu.list === 'align' ? alignActions : menu.list === 'order' ? orderActions : menuActions} />}
       {picking && (
         <ImagePicker projectId={projectId} replace={Boolean(picking.replace)} onClose={() => setPicking(undefined)} onPick={placeImage} />
       )}

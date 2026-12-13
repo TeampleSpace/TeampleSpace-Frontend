@@ -583,7 +583,7 @@ test('요소를 우클릭하거나 메뉴 키로 메뉴를 열고 방향키로 �
   expect(document.activeElement?.textContent).toMatch(/^복사/)
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
-  expect(document.activeElement?.textContent).toMatch(/^삭제/)
+  expect(document.activeElement?.textContent).toMatch(/^앞뒤 순서/)
   // Esc는 메뉴만 닫고 선택은 그대로 둔다
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
@@ -944,6 +944,47 @@ test('전체 선택으로 고른 요소를 함께 옮기고 지운 뒤 되돌리
   await settled()
   fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
   await waitFor(() => expect(xs()).toEqual(original))
+})
+
+test('고른 요소를 맞추고 앞뒤 순서를 바꾸면 고르지 않은 요소까지 되돌리기 한 번에 돌아온다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const geometry = (id: string) => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.find((element) => element.id === id)!.geometry
+  const [title, body2, list] = ['e005', 'e006', 'e007'].map((end) => `0193a000-0000-7000-8000-00000000${end}`)
+  const undo = () => fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  const target = await body()
+
+  // 서식 막대의 정렬로 두 요소의 오른쪽 끝을 맞춘다
+  fireEvent.keyDown(target, { key: ' ' })
+  const other = document.querySelector<HTMLElement>(`[data-element="${body2}"]`)!
+  fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
+  fireEvent.click(within(screen.getByRole('group', { name: '서식' })).getByRole('button', { name: '정렬' }))
+  const aligns = await screen.findByRole('menu', { name: '고른 범위에 맞추기' })
+  expect(within(aligns).getByRole('menuitem', { name: '가로 간격 같게' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(within(aligns).getByRole('menuitem', { name: '오른쪽 맞춤' }))
+  await waitFor(() => expect(geometry(body2).x).toBe(460))
+  expect(geometry(title).x).toBe(80)
+  undo()
+  await waitFor(() => expect(geometry(body2).x).toBe(80))
+
+  // 단축키로 맨 앞에 보내도 요소가 움직이지 않는다
+  fireEvent.keyDown(other, { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true, shiftKey: true })
+  await waitFor(() => expect([geometry(title).z, geometry(body2).z]).toEqual([8, 9]))
+  expect(geometry(body2).y).toBe(136)
+  undo()
+  await waitFor(() => expect([geometry(title).z, geometry(body2).z]).toEqual([0, 1]))
+
+  // 요소 메뉴에서 한 단계 앞으로 보내면 넘어선 요소도 함께 바뀌고 한 번에 돌아온다
+  other.focus()
+  fireEvent.keyDown(other, { key: 'F10', shiftKey: true })
+  fireEvent.click(within(await screen.findByRole('menu', { name: '요소 메뉴' })).getByRole('menuitem', { name: '앞뒤 순서' }))
+  const orders = await screen.findByRole('menu', { name: '앞뒤 순서' })
+  expect(within(orders).getByRole('menuitem', { name: /^맨 뒤로/ }).hasAttribute('disabled')).toBe(true)
+  expect(document.activeElement?.textContent).toMatch(/^맨 앞으로/)
+  fireEvent.click(within(orders).getByRole('menuitem', { name: /^앞으로/ }))
+  await waitFor(() => expect([title, body2, list].map((id) => geometry(id).z)).toEqual([1, 2, 0]))
+  undo()
+  await waitFor(() => expect([title, body2, list].map((id) => geometry(id).z)).toEqual([0, 1, 2]))
 })
 
 test('여러 요소를 고르면 요소 정보에서 복제하고 선택을 해제할 수 있다', async () => {
