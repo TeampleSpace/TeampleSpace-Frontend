@@ -101,6 +101,16 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
     if (!placed.current || follow.current) element.scrollTo?.({ top: element.scrollHeight, behavior: placed.current ? 'auto' : 'instant' })
     placed.current = true
   }, [count, lastStatus])
+  // 위쪽 띠가 생기거나 창 크기가 바뀌어 대화 영역 높이가 달라져도 맨 아래를 보던 중이면 바로 맨 아래에 남는다
+  useEffect(() => {
+    const element = log.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (placed.current && follow.current) element.scrollTo?.({ top: element.scrollHeight, behavior: 'instant' })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const onLogScroll = () => {
     const element = log.current!
     if (element.scrollTop < lastTop.current - 1) follow.current = false
