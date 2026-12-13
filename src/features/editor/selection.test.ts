@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { exampleSnapshot } from '../../mocks/example.ts'
-import { bounds, boxFrom, coversCanvas, placeGroup, touching, union } from './selection.ts'
+import { bounds, boxFrom, coversCanvas, groupOf, placeGroup, toggleGroup, touching, union, withGroups } from './selection.ts'
 
 const slide = exampleSnapshot.presentation!.slides[0]
 const canvas = exampleSnapshot.presentation!.canvas
@@ -49,4 +49,26 @@ test('붙여넣은 요소들은 같은 거리만큼 함께 옮겨 기존 요소�
   // 빈 자리면 옮기지 않는다
   const empty = { ...slide, elements: [] }
   expect(placeGroup([first], empty, canvas)[0].geometry).toMatchObject({ x: first.geometry.x, y: first.geometry.y, z: 1 })
+})
+
+test('묶음에 든 요소를 고르면 묶음째 고르고 Shift로는 묶음째 넣고 뺀다', () => {
+  const a = { ...at(0, 0), id: 'a', style: { ...first.style, groupId: 'g' } } as typeof first
+  const b = { ...at(200, 0), id: 'b', style: { ...first.style, groupId: 'g' } } as typeof first
+  const c = { ...at(0, 200), id: 'c' }
+  // 지운 요소는 묶음에 넣지 않는다
+  const gone = { ...a, id: 'd', deletedAt: '2026-12-14T00:00:00Z' }
+  const all = [a, b, c, gone]
+  expect(withGroups(['a'], all)).toEqual(['a', 'b'])
+  expect(withGroups(['c'], all)).toEqual(['c'])
+  expect(toggleGroup(['c'], 'b', all)).toEqual(['c', 'b', 'a'])
+  expect(toggleGroup(['a', 'b', 'c'], 'a', all)).toEqual(['c'])
+})
+
+test('복제한 묶음은 원래 묶음과 다른 새 묶음 하나가 된다', () => {
+  const grouped = [first, second].map((element) => ({ ...element, style: { ...element.style, groupId: 'g' } })) as typeof slide.elements
+  const placed = placeGroup(grouped, slide)
+  expect(groupOf(placed[0])).toBeTruthy()
+  expect(groupOf(placed[0])).not.toBe('g')
+  expect(groupOf(placed[1])).toBe(groupOf(placed[0]))
+  expect(groupOf(placeGroup([first], slide)[0])).toBeUndefined()
 })

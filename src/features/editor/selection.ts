@@ -42,6 +42,25 @@ export function coversCanvas(element: Element, canvas: { width: number; height: 
 // 잠근 요소. 화면에서 누르거나 끌어 고르지 않고 옮기지도 않는다. 우클릭과 키보드로는 골라 풀 수 있다
 export const isPinned = (element?: Element) => Boolean(element && element.type !== 'unknown' && element.style.locked)
 
+// 요소가 든 묶음. 같은 슬라이드에서 groupId가 같은 요소가 한 묶음이다
+// ponytail: 지우고 하나만 남은 묶음은 묶음 없음과 똑같이 동작해 값을 따로 지우지 않는다. 되돌리면 묶음도 돌아온다
+export const groupOf = (element?: { style?: Record<string, unknown> }) =>
+  typeof element?.style?.groupId === 'string' ? element.style.groupId : undefined
+
+// 묶음에 든 요소를 하나라도 고르면 같은 묶음의 나머지도 고른다
+export function withGroups(ids: string[], elements: Element[]): string[] {
+  const groups = new Set(elements.filter((element) => ids.includes(element.id)).flatMap((element) => groupOf(element) ?? []))
+  if (groups.size === 0) return ids
+  const rest = elements.filter((element) => !element.deletedAt && !ids.includes(element.id) && groups.has(groupOf(element) ?? ''))
+  return [...ids, ...rest.map((element) => element.id)]
+}
+
+// Shift로 넣고 뺄 때는 묶음째 넣고 뺀다
+export function toggleGroup(ids: string[], id: string, elements: Element[]): string[] {
+  const members = withGroups([id], elements)
+  return ids.includes(id) ? ids.filter((other) => !members.includes(other)) : [...ids, ...members.filter((other) => !ids.includes(other))]
+}
+
 // 끌어 만든 상자에 조금이라도 닿는 요소. 상자를 통째로 품은 요소는 그 안에서 끌기 시작한 바탕으로 보고 고르지 않는다
 export function touching(area: Box, elements: Element[]): string[] {
   return elements
@@ -68,8 +87,17 @@ export function placeGroup<T extends InsertElement>(sources: T[], slide: Slide, 
   const top = Math.max(0, ...others.map((element) => element.geometry.z))
   // 원래 쌓인 순서를 지켜 맨 위에 차례로 올린다
   const order = [...sources].sort((a, b) => a.geometry.z - b.geometry.z)
+  // 복제하거나 붙여넣은 묶음은 원래 묶음과 떨어진 새 묶음이 된다
+  const fresh = new Map<string, string>()
+  const regrouped = (source: T) => {
+    const group = groupOf(source)
+    if (!group) return source.style
+    if (!fresh.has(group)) fresh.set(group, crypto.randomUUID())
+    return { ...source.style, groupId: fresh.get(group) }
+  }
   return sources.map((source) => ({
     ...source,
+    style: regrouped(source),
     geometry: { ...source.geometry, x: source.geometry.x + offset, y: source.geometry.y + offset, z: top + 1 + order.indexOf(source) },
   }))
 }
