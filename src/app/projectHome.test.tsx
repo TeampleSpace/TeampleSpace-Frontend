@@ -28,17 +28,30 @@ test('첫 방문에는 사용할 수 있는 기능을 안내하고 생성 모달
   mount()
   await screen.findByRole('heading', { name: '팀 프로젝트 시작하기' })
   expect(screen.getByRole('heading', { name: '초대받은 프로젝트' })).toBeTruthy()
-  expect(screen.getByText('자료 추가')).toBeTruthy()
+  const guide = screen.getByRole('region', { name: 'TeamPleSpace 사용 순서' })
+  expect(within(guide).getAllByRole('heading', { level: 3 }).map((step) => step.textContent)).toEqual(
+    ['프로젝트 만들기와 팀원 초대', '자료 모으기와 자료 조사', '발표 구성', '디자인 선택', '슬라이드 편집'])
+  expect(within(guide).queryAllByRole('link')).toEqual([])
   expect(screen.queryByText('준비 중')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '프로젝트 만들기' }))
   expect(await screen.findByRole('dialog', { name: '새 프로젝트' })).toBeTruthy()
 })
-test('참여 중인 프로젝트가 있으면 이용 안내를 보여 주지 않는다', async () => {
-  vi.mocked(projectsApi.list).mockResolvedValue({ items: [project], nextCursor: null })
+test('참여 중인 프로젝트가 있으면 사용 순서를 접어 두고 가장 최근 프로젝트의 화면으로 잇는다', async () => {
+  const older = { ...project, id: 'project-0', name: '지난 발표', updatedAt: '2026-11-01T00:00:00Z' }
+  vi.mocked(projectsApi.list).mockResolvedValue({ items: [older, project], nextCursor: null })
   mount()
   await screen.findByRole('link', { name: '팀 발표' })
-  expect(screen.getByText('참여 중인 프로젝트 1개')).toBeTruthy()
-  expect(screen.queryByRole('list', { name: '프로젝트 이용 안내' })).toBeNull()
+  expect(screen.getByText('참여 중인 프로젝트 2개')).toBeTruthy()
+  const guide = screen.getByText('TeamPleSpace 사용 순서').closest('details')!
+  expect(guide.open).toBe(false)
+  expect(within(guide).getByText(/가장 최근 프로젝트 팀 발표의 화면/)).toBeTruthy()
+  expect(within(guide).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['팀 발표의 팀원 관리 열기', '/projects/project-1?team=1'],
+    ['팀 발표의 자료 열기', '/projects/project-1/materials'],
+    ['팀 발표의 발표 구성 열기', '/projects/project-1/outline'],
+    ['팀 발표의 디자인 설정 열기', '/projects/project-1/design'],
+    ['팀 발표의 슬라이드 열기', '/projects/project-1/slides'],
+  ])
 })
 test('프로젝트 카드는 한 겹으로 이름, 주제, 팀원 수, 최근 변경만 보여 준다', async () => {
   vi.mocked(projectsApi.list).mockResolvedValue({ items: [{ ...project, topic: '캠퍼스 일회용품 줄이기' }], nextCursor: null })
@@ -65,6 +78,7 @@ test('검색 중 기존 카드와 입력 포커스를 유지하고 결과 없음
   finish({ items: [], nextCursor: null })
   await screen.findByText('검색 결과가 없습니다.')
   expect(screen.queryByRole('link', { name: '팀 발표' })).toBeNull()
+  expect(screen.queryByText('TeamPleSpace 사용 순서')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '검색 지우기' }))
   expect((search as HTMLInputElement).value).toBe('')
 })
