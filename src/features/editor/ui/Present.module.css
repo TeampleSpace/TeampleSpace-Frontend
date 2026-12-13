@@ -1,0 +1,141 @@
+/* 발표 화면은 검은 바탕에 슬라이드를 가운데 두고 남는 곳은 검게 둔다 */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #fff;
+  cursor: none;
+  outline: none;
+}
+
+.slide {
+  display: grid;
+  place-items: center;
+}
+
+.end {
+  margin: 0;
+  color: #bbb;
+  font: var(--text-body);
+}
+
+/* 아래쪽에서 마우스를 움직일 때만 보이는 작은 막대 */
+.bar {
+  position: absolute;
+  bottom: var(--space-16);
+  left: 50%;
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-8) var(--space-12);
+  border-radius: 12px;
+  background: rgb(28 28 26 / 0.92);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  cursor: default;
+}
+
+.bar[data-visible='true'],
+.bar:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.bar button {
+  padding: 4px var(--space-12);
+  border: 1px solid #555;
+  border-radius: 8px;
+  color: #fff;
+  background: transparent;
+  font: var(--text-meta);
+  cursor: pointer;
+}
+
+.bar button[aria-pressed='true'] {
+  border-color: var(--color-accent-bright);
+}
+
+.bar button:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+.bar span {
+  min-width: 56px;
+  text-align: center;
+  font: var(--text-meta);
+}
+
+/* 발표 대본은 슬라이드 아래에 겹쳐 보인다 */
+.notes {
+  position: absolute;
+  right: var(--space-24);
+  bottom: calc(var(--space-16) + 64px);
+  left: var(--space-24);
+  max-height: 40%;
+  padding: var(--space-12) var(--space-16);
+  overflow: auto;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.78);
+  cursor: default;
+  font: var(--text-body);
+}
+
+.notes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+.notes li {
+  padding: 4px var(--space-12);
+  border: 1px solid #666;
+  border-radius: 999px;
+}
+
+.notes p {
+  margin: 0;
+  color: #ddd;
+}
+
+/* 인쇄용 모음은 화면에는 두지 않고 인쇄할 때만 보인다 */
+.print {
+  display: none;
+}
+
+.page {
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100vh;
+  break-after: page;
+  overflow: hidden;
+  background: #fff;
+}
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 0;
+  }
+
+  :global(body[data-printing='slides']) > :global(:not([data-print-sheet])) {
+    display: none !important;
+  }
+
+  :global(body[data-printing='slides']) > :global([data-print-sheet]) {
+    display: block;
+  }
+
+  .page:last-child {
+    break-after: auto;
+  }
+}
