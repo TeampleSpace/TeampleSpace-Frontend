@@ -865,7 +865,7 @@ test('내려받기는 고친 내용을 먼저 저장하고 고른 형식의 파�
   const dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
   expect(within(dialog).getByRole('list', { name: '알아 둘 점' }).textContent).toContain('PowerPoint에 없는 글꼴')
   fireEvent.click(within(dialog).getByRole('radio', { name: 'PDF (.pdf)' }))
-  expect(within(dialog).getByRole('list', { name: '알아 둘 점' }).textContent).not.toContain('PowerPoint에 없는 글꼴')
+  expect(within(dialog).getByRole('list', { name: '알아 둘 점' }).textContent).toContain('Pretendard에 없는 글자는 파일에서 빠져요')
   fireEvent.click(within(dialog).getByRole('button', { name: '내려받기' }))
 
   await waitFor(() => expect(names).toEqual(['팀 과제.pdf']))
@@ -879,6 +879,7 @@ test('내려받기 실패는 종류별로 알리고 서버가 바쁘면 알려 �
   const { server } = setup()
   const names = catchDownloads()
   const inner = server.fetchAs(userA)
+  let asked = 0
   const answers: (() => Promise<Response>)[] = [
     async () => exportError(422, 'VALIDATION_FAILED', [{ field: 'images', code: 'TOO_LARGE', message: '큼' }]),
     async () => exportError(422, 'VALIDATION_FAILED', [{ field: 'presentation', code: 'TOO_LARGE', message: '큼' }]),
@@ -887,6 +888,7 @@ test('내려받기 실패는 종류별로 알리고 서버가 바쁘면 알려 �
     async () => exportError(429, 'RATE_LIMITED', [], { 'Retry-After': '1' }),
   ]
   mountWithExport(open((input, init) => {
+    if (String(input).includes('/export')) asked += 1
     const answer = String(input).includes('/export') ? answers.shift() : undefined
     return answer ? answer() : inner(input, init)
   }), ['pptx'])
@@ -908,9 +910,18 @@ test('내려받기 실패는 종류별로 알리고 서버가 바쁘면 알려 �
   await expectAlert('요청이 많아요')
   expect(action().textContent).toBe('1초 뒤 다시 시도')
   expect(action().getAttribute('aria-disabled')).toBe('true')
-  await waitFor(() => expect(action().textContent).toBe('다시 시도'), { timeout: 2000 })
-  fireEvent.click(action())
+  // 창을 닫았다 열어도 대기 시간이 남아 있으면 보내지 않는다
+  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  const again = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  const button = () => within(again).getAllByRole('button').at(-1)!
+  expect(button().textContent).toBe('1초 뒤 다시 시도')
+  fireEvent.click(button())
+  expect(asked).toBe(5)
+  await waitFor(() => expect(button().textContent).toBe('내려받기'), { timeout: 2000 })
+  fireEvent.click(button())
   await waitFor(() => expect(names).toEqual(['팀 과제.pptx']))
+  expect(asked).toBe(6)
 })
 
 test('만드는 중에 취소하면 요청을 끊고 다시 내보낼 수 있다', async () => {
