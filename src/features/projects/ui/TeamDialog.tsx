@@ -94,7 +94,7 @@ export function TeamDialog({ project, initialView, open = true, onClose, onChang
           {memberPermissions(project, member, userId).canRemove && <Button variant="text" onClick={() => { setTargetId(member.userId); setView('remove'); setError(undefined) }}>내보내기</Button>}
         </li>)}</ul>
         <div><Button loading={busy} onClick={() => void act(async () => { setLink(await projectsApi.invite(project.id)); setView('invite') })}>팀원 초대</Button></div>
-        <p className={styles.small}>팀원은 프로젝트 자료와 팀 메모를 볼 수 있어요.</p>
+        <p className={styles.small}>팀원은 프로젝트 자료와 팀 노트를 볼 수 있어요.</p>
         {isOwner && <div><Button variant="text" onClick={() => { setView('transfer'); setError(undefined) }}>소유자 변경</Button></div>}
       </>}
       {view === 'invite' && <>

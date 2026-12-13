@@ -10,6 +10,7 @@ import type {
 } from '../../../entities/presentation/schema.ts'
 import { clientToDoc, deltaToDoc } from '../coords.ts'
 import { describeElement } from '../describe.ts'
+import { boxFrom, coversCanvas, touching, union } from '../selection.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
 import { textStyle } from '../../../entities/presentation/textStyle.ts'
@@ -21,7 +22,13 @@ import styles from './SlideStage.module.css'
 // 같은 슬라이드를 보는 다른 팀원의 커서. 좌표는 문서 좌표다
 export type StageCursor = { userId: string; name: string; x: number; y: number }
 
-type Drag = { id: string; startX: number; startY: number; dx: number; dy: number; moved: number; guides: Guide[] }
+// ids는 함께 옮기는 요소다. 여러 요소를 고른 채 하나를 눌렀다 떼기만 하면 collapse 요소 하나만 고른다
+// blocked는 충돌하거나 연결이 끊겨 옮길 수 없는 묶음이다. 끌기 시작하면 멈추고 알린다
+type Drag = { ids: string[]; startX: number; startY: number; dx: number; dy: number; moved: number; guides: Guide[]; collapse?: string; blocked?: boolean }
+
+// 빈 곳이나 배경에서 끌어 만드는 선택 상자. 좌표는 문서 좌표고 base는 Shift로 더할 때 원래 고른 요소다
+// press는 누른 배경 요소로, 끌지 않고 떼면 그 요소를 고른다
+type Marquee = { start: { x: number; y: number }; end: { x: number; y: number }; base: string[]; press?: string }
 
 type RadiusDrag = {
   id: string; version: number; pointerId: number; x: number; y: number; initial: number; value: number
@@ -87,15 +94,21 @@ type Props = {
   slide: Slide
   // 화면 배율. 문서 좌표는 바꾸지 않는다
   scale: number
-  selectedId?: string
+  selectedIds?: string[]
   editingId?: string
   // 연결이 끊겼거나 충돌을 해결하기 전이라 편집을 받지 않는 요소
   locked: (elementId: string) => boolean
-  onSelect: (elementId: string | undefined) => void
+  // 저장에 실패해 다시 시도를 기다리는 요소
+  failed?: (elementId: string) => boolean
+  onSelect: (elementIds: string[]) => void
   onEditingChange: (elementId: string | undefined) => void
   onChange: (elementId: string, patch: ElementPatch, input?: { composing?: boolean }) => void
+  // 끌기와 방향키로 옮긴 요소들. 여러 요소를 한 번에 바꾼다
+  onChangeMany: (changes: { id: string; patch: ElementPatch }[]) => void
   // 끌어 놓기나 글 수정처럼 한 번의 조작이 끝났다
   onCommit: (elementId: string) => void
+  // 고른 요소 중 잠긴 것이 있어 묶음을 옮기지 못했다
+  onBlocked?: () => void
   cursors?: StageCursor[]
   // 내 포인터의 문서 좌표. 캔버스를 벗어나면 null이다
   onPointer?: (point: { x: number; y: number } | null) => void
@@ -113,32 +126,43 @@ export function SlideStage({
   canvas,
   slide,
   scale,
-  selectedId,
+  selectedIds = [],
   editingId,
   locked,
+  failed = () => false,
   onSelect,
   onEditingChange,
   onChange,
+  onChangeMany,
   onCommit,
+  onBlocked,
   cursors = [],
   onPointer,
 }: Props) {
   const [drag, setDrag] = useState<Drag>()
+  const [marquee, setMarquee] = useState<Marquee>()
   const [radiusDrag, setRadiusDrag] = useState<RadiusDrag>()
   const stage = useRef<HTMLDivElement>(null)
+  // 눌러서 고른 요소. 이어서 오는 포커스로 선택을 다시 바꾸지 않는다
+  const pressed = useRef<string>(undefined)
+  // 포커스로 바꾸기 전의 선택. 이어서 Shift와 Enter를 누르면 이 선택에 더한다
+  const beforeFocus = useRef<{ id: string; ids: string[] }>(undefined)
   // 위에 그려진 요소가 먼저 잡히도록 그리는 순서와 같게 둔다
   const elements = slide.elements
     .filter((element) => !element.deletedAt)
     .sort((a, b) => a.geometry.z - b.geometry.z)
   const byId = (id: string) => elements.find((element) => element.id === id)
+  const chosen = selectedIds.filter((id) => byId(id))
+  const isChosen = (id: string) => chosen.includes(id)
+  const toggled = (id: string) => (isChosen(id) ? chosen.filter((other) => other !== id) : [...chosen, id])
 
-  const selected = elements.find((element) => element.id === selectedId)
+  const selected = chosen.length === 1 ? byId(chosen[0]) : undefined
   const box = selected?.type === 'shape' && selected.content.shape === 'rect' && !locked(selected.id) ? selected : undefined
   const activeRadius = box && radiusDrag?.id === box.id && radiusDrag.version === box.version ? radiusDrag : undefined
 
   // 끄는 동안에는 화면에서만 미리 옮겨 보여 준다
   const moved = (element: Element): Element =>
-    drag && element.id === drag.id
+    drag && drag.ids.includes(element.id)
       ? ({
           ...element,
           geometry: {
@@ -161,72 +185,152 @@ export function SlideStage({
 
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>, id: string) {
+    pressed.current = id
+    // 슬라이드 전체를 덮는 배경은 끌면 선택 상자를 그리게 무대로 넘긴다
+    const element = byId(id)
+    if (element && coversCanvas(element, canvas) && !(isChosen(id) && chosen.length > 1)) return
     event.stopPropagation()
-    onSelect(id)
-    if (locked(id)) return
+    // Shift를 누르고 누르면 선택에 더하거나 뺀다
+    if (event.shiftKey) return onSelect(toggled(id))
+    // 여러 요소를 고른 채 그중 하나를 누르면 고른 요소를 함께 옮긴다
+    const ids = isChosen(id) && chosen.length > 1 ? chosen : [id]
+    if (ids.length === 1) onSelect(ids)
+    const blocked = ids.some(locked)
+    if (blocked && ids.length === 1) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    setDrag({ id, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, moved: 0, guides: [] })
+    setDrag({ ids, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, moved: 0, guides: [], collapse: ids.length > 1 ? id : undefined, blocked })
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     if (!drag) return
     // 화면에서 움직인 거리를 현재 배율로 나눠 문서 좌표로 바꾼다
     const delta = deltaToDoc(event.clientX - drag.startX, event.clientY - drag.startY, scale)
-    const geometry = byId(drag.id)?.geometry
+    const group = drag.ids.flatMap((id) => byId(id)?.geometry ?? [])
     const moved = Math.abs(delta.x) + Math.abs(delta.y)
+    if (drag.blocked) {
+      if (moved >= 2) {
+        setDrag(undefined)
+        onBlocked?.()
+      }
+      return
+    }
     // Alt를 누르고 끌면 맞추지 않고 그대로 옮긴다
-    if (!geometry || event.altKey) {
+    if (group.length === 0 || event.altKey) {
       setDrag({ ...drag, dx: delta.x, dy: delta.y, moved, guides: [] })
       return
     }
-    const others = elements.filter((element) => element.id !== drag.id).map((element) => element.geometry)
-    const fit = snap({ ...geometry, x: geometry.x + delta.x, y: geometry.y + delta.y }, others, canvas, snapDistance / scale)
+    // 여러 요소는 모두를 감싸는 상자로 맞춘다
+    const area = union(group)
+    const others = elements.filter((element) => !drag.ids.includes(element.id)).map((element) => element.geometry)
+    const fit = snap({ ...area, x: area.x + delta.x, y: area.y + delta.y }, others, canvas, snapDistance / scale)
     setDrag({ ...drag, dx: delta.x + fit.dx, dy: delta.y + fit.dy, moved, guides: fit.guides })
   }
 
   function onPointerUp() {
+    pressed.current = undefined
     if (!drag) return
     setDrag(undefined)
-    const geometry = byId(drag.id)?.geometry
     // 거의 움직이지 않았으면 클릭으로 본다. 맞춤으로 줄어든 이동은 그대로 저장한다
-    if (!geometry || drag.moved < 2) return
+    if (drag.moved < 2) {
+      if (drag.collapse) onSelect([drag.collapse])
+      return
+    }
+    if (drag.blocked) return
     // 맞춘 축은 계산한 좌표를 그대로 두고 나머지 축만 정수로 맞춘다. 홀수 크기 요소도 가운데에 놓인다
+    const cents = (value: number) => Math.round(value * 100) / 100
     const place = (value: number, axis: Guide['axis']) =>
-      drag.guides.some((guide) => guide.axis === axis) ? Math.round(value * 100) / 100 : Math.round(value)
-    const x = place(geometry.x + drag.dx, 'x')
-    const y = place(geometry.y + drag.dy, 'y')
-    if (x === geometry.x && y === geometry.y) return
-    // 놓는 순간 한 번의 명령으로 저장한다. 좌표 항목은 통째로 보낸다
-    onChange(drag.id, { geometry: { ...geometry, x, y } })
-    onCommit(drag.id)
+      drag.guides.some((guide) => guide.axis === axis) ? cents(value) : Math.round(value)
+    const group = drag.ids.flatMap((id) => byId(id)?.geometry ?? [])
+    if (group.length === 0) return
+    // 묶음을 감싼 상자로 이동량을 한 번만 맞추고 모든 요소에 같게 더해 요소 사이 간격을 지킨다
+    const area = union(group)
+    const dx = cents(place(area.x + drag.dx, 'x') - area.x)
+    const dy = cents(place(area.y + drag.dy, 'y') - area.y)
+    const changes = drag.ids.flatMap((id) => {
+      const geometry = byId(id)?.geometry
+      if (!geometry) return []
+      const x = cents(geometry.x + dx)
+      const y = cents(geometry.y + dy)
+      // 좌표 항목은 통째로 보낸다
+      return x === geometry.x && y === geometry.y ? [] : [{ id, patch: { geometry: { ...geometry, x, y } } }]
+    })
+    if (changes.length === 0) return
+    // 놓는 순간 한 번의 명령으로 저장한다
+    onChangeMany(changes)
+    for (const { id } of changes) onCommit(id)
+  }
+
+  function frame() {
+    return stage.current?.firstElementChild?.getBoundingClientRect()
+  }
+
+  // 빈 곳이나 배경에서 끌기 시작하면 선택 상자를 그린다. Shift를 누르면 원래 선택에 더한다
+  function startMarquee(event: PointerEvent<HTMLDivElement>) {
+    const press = event.target instanceof Element ? event.target.closest('[data-element]')?.getAttribute('data-element') ?? undefined : undefined
+    if (!event.shiftKey) onSelect([])
+    const box = frame()
+    if (!box || event.button !== 0) return
+    const point = clientToDoc(event.clientX, event.clientY, box, scale)
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    setMarquee({ start: point, end: point, base: event.shiftKey ? chosen : [], press })
+  }
+
+  function finishMarquee() {
+    if (!marquee) return
+    setMarquee(undefined)
+    const area = boxFrom(marquee.start, marquee.end)
+    // 거의 끌지 않았으면 누른 것으로 본다. 배경을 눌렀으면 배경을 고른다
+    if (area.width + area.height < 2 / scale) {
+      const { press } = marquee
+      if (press) onSelect(marquee.base.includes(press) ? marquee.base.filter((id) => id !== press) : [...marquee.base, press])
+      return
+    }
+    const hits = touching(area, elements).filter((id) => !marquee.base.includes(id))
+    if (hits.length === 0) return
+    onSelect([...marquee.base, ...hits])
+    // 방향키와 단축키로 이어서 다룰 수 있게 고른 요소로 포커스를 옮긴다
+    const first = stage.current?.querySelector<HTMLElement>(`[data-element="${hits[0]}"]`)
+    requestAnimationFrame(() => first?.focus())
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>, element: Element) {
+    if ((event.key === 'Enter' || event.key === ' ') && event.shiftKey) {
+      event.preventDefault()
+      // 포커스가 고른 선택이 그대로일 때만 그 전 선택에 더한다. 전체 선택처럼 그 뒤 바뀌었으면 지금 선택에서 더하거나 뺀다
+      const kept = chosen.length === 1 && chosen[0] === element.id
+      const before = kept && beforeFocus.current?.id === element.id ? beforeFocus.current.ids : undefined
+      beforeFocus.current = undefined
+      onSelect(before ? [...before.filter((id) => id !== element.id), element.id] : toggled(element.id))
+      return
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      onSelect(element.id)
+      onSelect([element.id])
       if (event.key === 'Enter' && element.type === 'text' && !locked(element.id)) {
         onEditingChange(element.id)
       }
       return
     }
     if (event.key === 'Escape') {
-      onSelect(undefined)
+      onSelect([])
       return
     }
     const arrow = arrows[event.key]
-    if (!arrow || locked(element.id)) return
+    // 고른 요소에서 누르면 고른 요소를 함께, 고르지 않은 요소에서 누르면 그 요소만 옮긴다
+    const ids = isChosen(element.id) ? chosen : [element.id]
+    if (!arrow) return
+    if (ids.some(locked)) {
+      if (ids.length > 1) onBlocked?.()
+      return
+    }
     // 끌기 대신 방향키로 옮긴다. Shift를 누르면 10씩 옮긴다
     event.preventDefault()
     const step = event.shiftKey ? 10 : 1
-    onSelect(element.id)
-    onChange(element.id, {
-      geometry: {
-        ...element.geometry,
-        x: element.geometry.x + arrow[0] * step,
-        y: element.geometry.y + arrow[1] * step,
-      },
-    })
+    if (!isChosen(element.id)) onSelect(ids)
+    onChangeMany(ids.flatMap((id) => {
+      const geometry = byId(id)?.geometry
+      return geometry ? [{ id, patch: { geometry: { ...geometry, x: geometry.x + arrow[0] * step, y: geometry.y + arrow[1] * step } } }] : []
+    }))
   }
 
   const editing = editingId ? byId(editingId) : undefined
@@ -234,11 +338,17 @@ export function SlideStage({
   return (
     <div
       ref={stage}
-      onPointerDown={() => onSelect(undefined)}
+      className={styles.stage}
+      onPointerDown={startMarquee}
       onPointerMove={(event) => {
-        const frame = stage.current?.firstElementChild?.getBoundingClientRect()
-        if (frame) onPointer?.(clientToDoc(event.clientX, event.clientY, frame, scale))
+        const box = frame()
+        if (!box) return
+        const point = clientToDoc(event.clientX, event.clientY, box, scale)
+        onPointer?.(point)
+        if (marquee) setMarquee({ ...marquee, end: point })
       }}
+      onPointerUp={finishMarquee}
+      onPointerCancel={() => setMarquee(undefined)}
       onPointerLeave={() => onPointer?.(null)}
     >
       <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={editingId}>
@@ -249,10 +359,10 @@ export function SlideStage({
               key={element.id}
               role="button"
               tabIndex={0}
-              aria-label={describeElement(element)}
-              aria-pressed={element.id === selectedId}
+              aria-label={failed(element.id) ? `${describeElement(element)}, 저장 실패` : describeElement(element)}
+              aria-pressed={isChosen(element.id)}
               data-element={element.id}
-              className={[styles.hit, element.id === selectedId ? styles.selected : '']
+              className={[styles.hit, isChosen(element.id) ? styles.selected : '', failed(element.id) ? styles.failed : '']
                 .filter(Boolean)
                 .join(' ')}
               style={
@@ -269,14 +379,24 @@ export function SlideStage({
               onPointerDown={(event) => onPointerDown(event, element.id)}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              onPointerCancel={() => setDrag(undefined)}
+              onPointerCancel={() => {
+                pressed.current = undefined
+                setDrag(undefined)
+              }}
               onDoubleClick={() => {
                 if (element.type === 'text' && !locked(element.id)) onEditingChange(element.id)
               }}
               onKeyDown={(event) => onKeyDown(event, element)}
               // Tab으로 옮겨 온 요소를 선택해 단축키가 포커스된 요소에 적용되게 한다
+              // 여러 요소를 고른 동안에는 포커스만 옮기고 선택은 그대로 둔다. Shift와 Enter로 더하거나 뺀다
               onFocus={() => {
-                if (element.id !== selectedId) onSelect(element.id)
+                if (pressed.current === element.id) return
+                if (chosen.length > 1 || isChosen(element.id)) return
+                beforeFocus.current = { id: element.id, ids: chosen }
+                onSelect([element.id])
+              }}
+              onBlur={() => {
+                if (beforeFocus.current?.id === element.id) beforeFocus.current = undefined
               }}
             />
           )
@@ -284,6 +404,13 @@ export function SlideStage({
         {box && (
           <CornerHandle element={box} scale={scale} drag={activeRadius} setDrag={setRadiusDrag}
             onCommit={(value) => finishRadius(box, value)} />
+        )}
+        {marquee && (
+          <div
+            className={styles.marquee}
+            data-marquee
+            style={(({ x, y, width, height }) => ({ left: x, top: y, width, height, '--stage-scale': scale }))(boxFrom(marquee.start, marquee.end)) as CSSProperties}
+          />
         )}
         {drag?.guides.map((guide) => (
           <div

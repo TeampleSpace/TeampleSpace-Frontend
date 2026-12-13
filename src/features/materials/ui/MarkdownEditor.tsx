@@ -89,7 +89,7 @@ const noticeText = {
   type: 'PNG, JPG, WebP, GIF 이미지만 올릴 수 있어요',
   size: '10MB보다 큰 이미지는 올릴 수 없어요',
   failed: '이미지를 올리지 못했어요. 쓰던 내용은 그대로 있어요',
-  long: '메모가 길어 이미지를 넣을 수 없어요',
+  long: '노트가 길어 이미지를 넣을 수 없어요',
 }
 const altOf = (file: File) => file.name.replace(/\.[^.]+$/, '') || '이미지'
 const imageMarkdown = (alt: string, url: string) => `![${alt}](${url})\n\n`
@@ -222,7 +222,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc, cursors, pa
     ...(doc ? {} : { content: value, contentType: 'markdown' as const }),
     editable: !disabled,
     editorProps: {
-      attributes: { id, class: page ? `${styles.editorInput} ${memo.paper}` : styles.editorInput, role: 'textbox', 'aria-multiline': 'true', 'aria-label': '메모 내용' },
+      attributes: { id, class: page ? `${styles.editorInput} ${memo.paper}` : styles.editorInput, role: 'textbox', 'aria-multiline': 'true', 'aria-label': '노트 내용' },
       handleKeyDown: (view, event) => {
         if (event.key !== 'Escape' || event.isComposing || !bar.current?.isConnected) return false
         dismiss(view)

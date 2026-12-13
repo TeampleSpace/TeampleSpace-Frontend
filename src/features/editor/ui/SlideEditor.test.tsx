@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useParams } from 'react-router'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
@@ -660,4 +660,65 @@ test('단계 번호나 따옴표처럼 숫자와 기호만 있는 글상자는 �
   // 후보가 없으면 슬라이드 번호 이름을 쓴다
   expect(named(box('step', '02.', 96), box('mark', '- -', 40))).toBe('슬라이드 3')
   expect(named()).toBe('슬라이드 3')
+})
+
+test('전체 선택으로 고른 요소를 함께 옮기고 지운 뒤 되돌리기 한 번에 한 동작씩 돌아온다', async () => {
+  const { server } = setup()
+  const session = open(server.fetchAs(userA))
+  mount(session)
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const xs = () => live().map((element) => element.geometry.x).sort((a, b) => a - b)
+  const settled = () => waitFor(() => expect(Object.values(session.getState().elements)
+    .every((element) => element.status === 'saved' || element.status === 'clean')).toBe(true))
+  const target = await body()
+  const count = live().length
+  const original = xs()
+
+  fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
+  expect(await screen.findByRole('heading', { name: `요소 ${count}개 선택` })).toBeTruthy()
+  expect(screen.getByText(`요소 ${count}개를 선택했어요`)).toBeTruthy()
+  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(count)
+
+  fireEvent.keyDown(target, { key: 'ArrowRight', shiftKey: true })
+  await waitFor(() => expect(xs()).toEqual(original.map((x) => x + 10)))
+  await settled()
+
+  fireEvent.keyDown(document.body, { key: 'Delete' })
+  await waitFor(() => expect(live()).toHaveLength(0))
+  expect(await screen.findByText(`요소 ${count}개를 삭제했어요. Ctrl + Z로 되돌릴 수 있어요`)).toBeTruthy()
+
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(xs()).toEqual(original.map((x) => x + 10)))
+  await settled()
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(xs()).toEqual(original))
+})
+
+test('여러 요소를 고르면 요소 정보에서 복제하고 선택을 해제할 수 있다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const target = await body()
+  const count = live().length
+
+  fireEvent.keyDown(target, { key: ' ' })
+  const other = screen.getAllByRole('button', { pressed: false }).find((button) => button.dataset.element)!
+  fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
+  const panel = within(screen.getByRole('complementary', { name: '요소 정보' }))
+  expect(panel.getByRole('heading', { name: '요소 2개 선택' })).toBeTruthy()
+
+  fireEvent.click(panel.getByRole('button', { name: '복제' }))
+  await waitFor(() => expect(live()).toHaveLength(count + 2))
+  // 복제한 두 요소가 새로 선택된다
+  await waitFor(() => expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.dataset.element).sort())
+    .toEqual(live().slice(-2).map((element) => element.id).sort()))
+
+  fireEvent.click(panel.getByRole('button', { name: '선택 해제' }))
+  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  expect(panel.getByRole('heading', { name: '슬라이드 요소 편집' })).toBeTruthy()
+  // 요소 밖에 포커스가 있어도 Esc로 선택을 푼다
+  fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', metaKey: true })
+  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(count + 2)
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
 })

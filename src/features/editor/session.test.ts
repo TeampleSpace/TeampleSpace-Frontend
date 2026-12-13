@@ -55,6 +55,8 @@ function setup() {
     // 커서 위치 전송만 실패한다
     failPresence?: boolean
     postGate?: Promise<void>
+    // 삭제는 반영하고 응답만 늦춘다
+    deleteGate?: Promise<void>
     // 요소 추가를 서버가 요소 수 상한으로 거절한다
     limitPosts?: boolean
     // 이벤트 연결마다 다시 동기화하라는 신호만 보내고 닫는다
@@ -114,6 +116,10 @@ function setup() {
       }
       if (method === 'POST' && path.endsWith('/elements') && control.postGate) {
         const gate = control.postGate
+        return inner(input, init).then((response) => gate.then(() => response))
+      }
+      if (method === 'DELETE' && control.deleteGate) {
+        const gate = control.deleteGate
         return inner(input, init).then((response) => gate.then(() => response))
       }
       if (method === 'PATCH' && control.patchGate) {
@@ -384,7 +390,7 @@ test('저장 실패 뒤 같은 요소를 다시 고치면 남은 요청을 같�
   expect(statusOf(a)).toBe('saved')
 })
 
-test('편집 세션이 연 이벤트 연결을 접속자 표시와 메모가 같이 쓰고 끝나면 공용 연결로 돌려준다', async () => {
+test('편집 세션이 연 이벤트 연결을 접속자 표시와 노트가 같이 쓰고 끝나면 공용 연결로 돌려준다', async () => {
   const { open, calls, server, saveDirectly } = setup()
   const shared = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
     new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('중단', 'AbortError')))))
@@ -1414,4 +1420,219 @@ test('차례를 기다리는 추가가 있으면 미저장으로 알리고 떠�
   await settle()
   expect(a.getState().pending).toBe(false)
   expect(a.flush()).toBe(false)
+})
+
+const moved = (element: { geometry: { x: number; y: number; width: number; height: number; rotation: number; z: number } }, dx: number) =>
+  ({ geometry: { ...element.geometry, x: element.geometry.x + dx } })
+
+test('여러 요소를 함께 옮기면 요소마다 저장하고 되돌리기와 다시 실행이 한 번에 움직인다', async () => {
+  const { open, serverElement, patches } = setup()
+  const a = open('user-a')
+  await tick()
+  const title = serverElement(titleId)
+  const body = serverElement()
+
+  // 방향키를 두 번 누른 것처럼 이어서 옮긴 뒤 선택을 바꾼다
+  expect(a.editMany([{ id: titleId, patch: moved(title, 1) }, { id: bodyId, patch: moved(body, 1) }])).toBe(true)
+  a.editMany([{ id: titleId, patch: moved(title, 2) }, { id: bodyId, patch: moved(body, 2) }])
+  a.endEdit(titleId)
+  a.endEdit(bodyId)
+  await settle()
+  expect(new Set(patches().map((call) => call.path))).toEqual(new Set([
+    `/slides/${slideId}/elements/${titleId}`, `/slides/${slideId}/elements/${bodyId}`,
+  ]))
+  expect([serverElement(titleId).geometry.x, serverElement().geometry.x]).toEqual([title.geometry.x + 2, body.geometry.x + 2])
+
+  expect(await a.undo()).toBe(true)
+  await settle()
+  expect([serverElement(titleId).geometry.x, serverElement().geometry.x]).toEqual([title.geometry.x, body.geometry.x])
+  expect(await a.undo()).toBe(false)
+
+  expect(await a.redo()).toBe(true)
+  await settle()
+  expect([serverElement(titleId).geometry.x, serverElement().geometry.x]).toEqual([title.geometry.x + 2, body.geometry.x + 2])
+})
+
+test('함께 옮긴 요소 중 하나만 저장에 실패하면 그 요소만 실패로 남고 다시 시도할 수 있다', async () => {
+  const { server, open, serverElement } = setup()
+  const a = open('user-a')
+  await tick()
+  const title = serverElement(titleId)
+  const body = serverElement()
+  server.faults.failNextCode = 'INTERNAL_ERROR'
+
+  a.editMany([{ id: titleId, patch: moved(title, 5) }, { id: bodyId, patch: moved(body, 5) }])
+  await tick(600)
+  await settle()
+  expect(statusOf(a, titleId)).toBe('failed')
+  expect(statusOf(a)).toBe('saved')
+
+  a.retry(titleId)
+  await settle()
+  expect(statusOf(a, titleId)).toBe('saved')
+  expect(serverElement(titleId).geometry.x).toBe(title.geometry.x + 5)
+})
+
+test('충돌한 요소는 함께 옮기지 않고 나머지만 옮긴다', async () => {
+  const { open, saveDirectly, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 60000 })
+  await tick()
+  a.edit(bodyId, text('내 입력'))
+  await saveDirectly('user-b', '팀원 입력')
+  await settle()
+  expect(statusOf(a)).toBe('conflict')
+
+  const title = serverElement(titleId)
+  const body = serverElement()
+  expect(a.editMany([{ id: titleId, patch: moved(title, 3) }, { id: bodyId, patch: moved(body, 3) }])).toBe(true)
+  const shown = a.getState().view!.slides.flatMap((slide) => slide.elements)
+  expect(shown.find((element) => element.id === titleId)!.geometry.x).toBe(title.geometry.x + 3)
+  expect(shown.find((element) => element.id === bodyId)!.geometry.x).toBe(body.geometry.x)
+})
+
+test('여러 요소를 지우면 요소마다 삭제를 보내고 되돌리기 한 번으로 모두 되살린다', async () => {
+  const { open, calls, server } = setup()
+  const a = open('user-a')
+  await tick()
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const count = live().length
+
+  await a.deleteElements([titleId, bodyId])
+  await settle()
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect(live()).toHaveLength(count - 2)
+
+  expect(await a.undo()).toBe(true)
+  await settle()
+  expect(live()).toHaveLength(count)
+  expect(live().filter((element) => element.type === 'text').map((element) => element.type === 'text' && element.content.text))
+    .toEqual(expect.arrayContaining(['조사 결과 요약']))
+  expect(await a.undo()).toBe(false)
+
+  expect(await a.redo()).toBe(true)
+  await settle()
+  expect(live()).toHaveLength(count - 2)
+})
+
+test('옮긴 직후 여러 요소를 지우면 삭제 응답이 늦어도 남은 자동 저장이 끼어들지 않고 모두 지운다', async () => {
+  const { open, calls, control, server, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const count = live().length
+  a.editMany([{ id: titleId, patch: moved(serverElement(titleId), 1) }, { id: bodyId, patch: moved(serverElement(), 1) }])
+
+  let release = () => {}
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const done = a.deleteElements([titleId, bodyId])
+  // 첫 삭제 응답을 기다리는 동안 자동 저장 시간이 지나간다
+  await tick(50)
+  release()
+  control.deleteGate = undefined
+  await done
+  await settle()
+  expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect(live()).toHaveLength(count - 2)
+})
+
+test('여러 요소를 지우는 동안 선택을 풀어 편집 종료가 와도 저장을 보내지 않고 모두 지운다', async () => {
+  const { open, calls, control, server, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const live = () => server.getDocument().slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt)
+  const count = live().length
+  a.editMany([{ id: titleId, patch: moved(serverElement(titleId), 1) }, { id: bodyId, patch: moved(serverElement(), 1) }])
+
+  let release = () => {}
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const done = a.deleteElements([titleId, bodyId])
+  await tick()
+  // 첫 삭제 응답을 기다리는 동안 빈 곳을 눌러 두 요소의 편집이 끝난다
+  a.endEdit(titleId)
+  a.endEdit(bodyId)
+  await tick(50)
+  release()
+  control.deleteGate = undefined
+  await done
+  await settle()
+  expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect(live()).toHaveLength(count - 2)
+})
+
+test('여러 요소를 지우는 동안 편집이 끝나고 삭제가 실패하면 지우지 못한 요소의 입력과 종료를 이어서 저장한다', async () => {
+  const { open, calls, control, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const body = serverElement()
+  a.editMany([{ id: titleId, patch: moved(serverElement(titleId), 1) }, { id: bodyId, patch: moved(body, 1) }])
+
+  let release = () => {}
+  control.deleteGate = new Promise((resolve) => {
+    release = resolve
+  })
+  const done = a.deleteElements([titleId, bodyId])
+  await tick()
+  a.endEdit(titleId)
+  a.endEdit(bodyId)
+  // 첫 요소는 지워지고 두 번째 삭제는 다시 물어도 서버에 닿지 못한다
+  control.failDeletes = 2
+  release()
+  control.deleteGate = undefined
+  await expect(done).rejects.toThrow()
+  await settle()
+  const patches = calls.filter((call) => call.method === 'PATCH')
+  expect(patches.length).toBeGreaterThan(0)
+  expect(patches.every((call) => call.path.endsWith(bodyId) && JSON.parse(call.body!).finalizeGroup)).toBe(true)
+  expect(serverElement(titleId)).toBeUndefined()
+  expect(serverElement().geometry.x).toBe(body.geometry.x + 1)
+})
+
+test('여러 요소를 지우다 실패하면 지우지 못한 요소의 남은 입력을 이어서 저장한다', async () => {
+  const { open, calls, control, serverElement } = setup()
+  const a = open('user-a', { saveDelayMs: 10 })
+  await tick()
+  const title = serverElement(titleId)
+  const body = serverElement()
+  a.editMany([{ id: titleId, patch: moved(title, 1) }, { id: bodyId, patch: moved(body, 1) }])
+  // 첫 삭제가 서버에 닿지 못하고 다시 물어도 닿지 못한다
+  control.failDeletes = 2
+  await expect(a.deleteElements([titleId, bodyId])).rejects.toThrow()
+  await settle()
+  expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(2)
+  expect([serverElement(titleId).geometry.x, serverElement().geometry.x]).toEqual([title.geometry.x + 1, body.geometry.x + 1])
+})
+
+test('여러 요소를 붙여넣으면 되돌리기 한 번으로 모두 지운다', async () => {
+  const { open, serverElement } = setup()
+  const a = open('user-a')
+  await tick()
+
+  const created = await a.createElements(slideId, [serverElement(titleId), serverElement()])
+  await settle()
+  expect(created).toHaveLength(2)
+  expect(created.every((element) => serverElement(element.id))).toBe(true)
+
+  expect(await a.undo()).toBe(true)
+  await settle()
+  expect(created.some((element) => serverElement(element.id))).toBe(false)
+  expect(await a.undo()).toBe(false)
+})
+
+test('여러 요소를 붙여넣어 상한을 넘으면 하나도 보내지 않는다', async () => {
+  const { open, calls, serverElement } = setup()
+  const a = open('user-a')
+  await tick()
+  const source = serverElement()
+  const count = exampleSnapshot.presentation!.slides.find((slide) => slide.id === slideId)!.elements.filter((element) => !element.deletedAt).length
+  for (let index = count; index < elementLimit - 1; index += 1) await a.createElement(slideId, source)
+  const posts = () => calls.filter((call) => call.method === 'POST' && call.path.endsWith('/elements')).length
+  const sent = posts()
+  await expect(a.createElements(slideId, [source, source])).rejects.toThrow(tooManyElements)
+  expect(posts()).toBe(sent)
 })

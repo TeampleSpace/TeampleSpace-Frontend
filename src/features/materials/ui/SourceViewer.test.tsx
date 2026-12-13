@@ -292,11 +292,11 @@ test('접근 권한이 사라지면 원문과 자료 화면을 함께 가린다'
   expect(screen.queryByText('보고서.pdf')).toBeNull()
 })
 
-test('링크 자료는 원문 팝업에서, 메모 자료는 상세에서 바로 본문을 보여 준다', async () => {
+test('링크 자료는 원문 팝업에서, 노트 자료는 상세에서 바로 본문을 보여 준다', async () => {
   const link = mock.seed('link', '감축 사례', { text: '여러 대학이 반납함을 늘렸다.', description: '반납함 위치 근거로 인용' })
-  mock.seed('memo', '인터뷰 메모', { createdBy: member, markdown: '## 확인한 점\n\n- 반납함이 멀다' })
+  mock.seed('memo', '인터뷰 노트', { createdBy: member, markdown: '## 확인한 점\n\n- 반납함이 멀다' })
   mount()
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(body.value).toBe('## 확인한 점\n\n- 반납함이 멀다'))
   expect(screen.queryByRole('button', { name: '원문 보기' })).toBeNull()
   cleanup()
@@ -333,16 +333,16 @@ test('근거로 고정한 구글 문서 개정은 미리보기 대신 연결 당
   expect(viewer().getByRole('link', { name: /^docs\.google\.com 원본 페이지 열기/ })).toBeTruthy()
 })
 
-test('고정된 개정이 있으면 최신 메모 대신 연결 당시 원문을 조회한다', async () => {
-  const id = mock.seed('memo', '회의 메모', { markdown: '연결 당시 메모' })
+test('고정된 개정이 있으면 최신 노트 대신 연결 당시 원문을 조회한다', async () => {
+  const id = mock.seed('memo', '회의 노트', { markdown: '연결 당시 노트' })
   const material = mock.get(id)!
   const previous = material.revisions[0]
-  material.revisions.push({ ...previous, id: crypto.randomUUID(), sourceVersion: 2, markdown: '새로운 메모' })
+  material.revisions.push({ ...previous, id: crypto.randomUUID(), sourceVersion: 2, markdown: '새로운 노트' })
 
   render(<SourceViewer material={{ id, title: material.title }} revisionId={previous.id} onClose={vi.fn()} onError={vi.fn()} />)
 
-  expect(await viewer().findByText('연결 당시 메모')).toBeTruthy()
-  expect(viewer().queryByText('새로운 메모')).toBeNull()
+  expect(await viewer().findByText('연결 당시 노트')).toBeTruthy()
+  expect(viewer().queryByText('새로운 노트')).toBeNull()
   expect(sources()[0].path).toContain(`revisionId=${previous.id}`)
 })
 

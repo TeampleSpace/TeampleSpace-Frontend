@@ -82,9 +82,13 @@ type Entry = {
 }
 
 // 실행 취소 한 단계. 수정은 바꾸기 전과 뒤의 항목 값을, 추가와 삭제는 요소 전체를 든다
-type Op =
+type Single =
   | { kind: 'edit'; id: string; before: ElementPatch; after: ElementPatch }
   | { kind: 'create' | 'delete'; element: Element; retry?: AddAttempt }
+// 여러 요소를 한 번에 바꾼 동작은 묶어서 한 단계로 되돌린다
+type Op = Single | { kind: 'batch'; ops: Single[] }
+const bundle = (ops: Single[]): Op => (ops.length === 1 ? ops[0] : { kind: 'batch', ops })
+const flat = (op: Op): Single[] => (op.kind === 'batch' ? op.ops : [op])
 
 // 요소 추가 요청 한 건의 식별자들. 결과가 불확실하면 같은 값으로 다시 보낸다
 type AddAttempt = { id: string; key: string; mutationId: string }
@@ -167,6 +171,10 @@ export function createEditorSession(options: {
   const redoStack: Op[] = []
   // 편집을 끝내기 전까지 바뀐 항목의 처음 값
   const before = new Map<string, Record<string, unknown>>()
+  // 함께 바꾼 요소들. 그중 하나의 편집을 끝내면 모두 한 단계로 남긴다
+  const together = new Map<string, Set<string>>()
+  // 여러 요소를 한 번에 바꾸는 동안에는 화면을 한 번만 갱신한다
+  let quiet = false
   let replaying = false
   let stepping = false
   let redoCleared = 0
@@ -175,6 +183,7 @@ export function createEditorSession(options: {
   const addedAt = new Map<string, number>()
 
   function publish() {
+    if (quiet) return
     const elements: Record<string, ElementView> = {}
     let view: Presentation | undefined
     if (doc) {
@@ -281,6 +290,23 @@ export function createEditorSession(options: {
     return true
   }
 
+  // 여러 요소를 한 번에 바꾼다. 받지 않는 요소는 건너뛰고 하나라도 바꿨으면 true를 돌려준다
+  function editMany(changes: { id: string; patch: ElementPatch }[]): boolean {
+    quiet = true
+    let applied: string[]
+    try {
+      applied = changes.filter(({ id, patch }) => edit(id, patch)).map(({ id }) => id)
+    } finally {
+      quiet = false
+    }
+    if (applied.length > 1 && !replaying) {
+      const linked = new Set(applied.flatMap((id) => [...(together.get(id) ?? [id])]))
+      for (const id of linked) together.set(id, linked)
+    }
+    publish()
+    return applied.length > 0
+  }
+
   // 포커스를 잃거나 선택이 다른 요소로 옮겨 가면 남은 입력을 바로 저장하고 묶음을 닫는다
   function endEdit(elementId: string) {
     record(elementId)
@@ -332,21 +358,31 @@ export function createEditorSession(options: {
     stack.splice(Math.min(at, stack.length), 0, op)
   }
 
-  // 편집을 끝낼 때 처음 값과 지금 값을 한 단계로 남긴다
+  // 편집을 끝낼 때 처음 값과 지금 값을 한 단계로 남긴다. 함께 바꾼 요소도 같은 단계에 담는다
   function record(elementId: string) {
+    const ids = [...(together.get(elementId) ?? [elementId])]
+    const ops = ids.flatMap((id) => {
+      together.delete(id)
+      const op = take(id)
+      return op ? [op] : []
+    })
+    if (ops.length > 0) push(bundle(ops))
+  }
+
+  function take(elementId: string): Single | undefined {
     const saved = before.get(elementId)
-    if (!saved) return
+    if (!saved) return undefined
     before.delete(elementId)
-    if (!find(elementId)) return
+    if (!find(elementId)) return undefined
     const current = viewOf(elementId) as Record<string, unknown>
     const after = Object.fromEntries(Object.keys(saved).map((key) => [key, structuredClone(current[key])]))
-    if (JSON.stringify(after) === JSON.stringify(saved)) return
-    push({ kind: 'edit', id: elementId, before: saved as ElementPatch, after: after as ElementPatch })
+    if (JSON.stringify(after) === JSON.stringify(saved)) return undefined
+    return { kind: 'edit', id: elementId, before: saved as ElementPatch, after: after as ElementPatch }
   }
 
   // 지운 요소를 되살리면 새 식별자를 받는다. 남은 기록이 새 요소를 가리키게 한다
   function remap(from: string, to: Element) {
-    for (const op of [...undoStack, ...redoStack]) {
+    for (const op of [...undoStack, ...redoStack].flatMap(flat)) {
       if (op.kind === 'edit' && op.id === from) op.id = to.id
       if (op.kind !== 'edit' && op.element.id === from) op.element = { ...op.element, id: to.id }
     }
@@ -361,44 +397,63 @@ export function createEditorSession(options: {
     const toAt = to.length
     const cleared = redoCleared
     stepping = true
+    const items = flat(op)
+    const done = new Set<Single>()
+    const gone = new Set<Single>()
+    let failure: { error: unknown } | undefined
     try {
-      if (op.kind === 'edit') {
-        const target = find(op.id)
-        if (!target || target.element.deletedAt) return false
-        replaying = true
-        const applied = edit(op.id, forward ? op.after : op.before)
-        replaying = false
-        if (!applied) {
-          // 충돌이나 연결 끊김으로 지금 적용하지 못했다. 해결한 뒤 다시 되돌릴 수 있게 남긴다
-          from.push(op)
-          return false
-        }
-        endEdit(op.id)
-      } else {
+      // 되돌릴 때는 한 순서의 반대로 처리한다
+      for (const item of forward ? items : [...items].reverse()) {
         try {
-          if ((op.kind === 'create') !== forward) {
-            // 추가를 되돌리거나 삭제를 다시 한다
-            await remove(op.element.id)
-          } else {
-            op.retry ??= newAttempt()
-            const created = await add(op.element.slideId, op.element, op.retry)
-            op.retry = undefined
-            remap(op.element.id, created)
-            op.element = created
-          }
+          const result = await apply(item, forward)
+          if (result === 'done') done.add(item)
+          if (result === 'gone') gone.add(item)
         } catch (error) {
-          // 요청이 실패하면 기록을 남겨 두고 다시 시도할 수 있게 한다
-          // 서버가 거절한 추가는 새 요청으로, 결과를 모르는 추가는 같은 요청으로 다시 보낸다
-          if (error instanceof ApiError && error.status < 500) op.retry = undefined
-          place(from, fromAt, op, cleared)
-          throw error
+          failure = { error }
+          break
         }
       }
-      place(to, toAt, op, cleared)
-      return true
+      // 적용하지 못한 것은 남겨 다시 시도할 수 있게 하고 적용한 것만 반대쪽 기록으로 옮긴다
+      const left = items.filter((item) => !done.has(item) && !gone.has(item))
+      if (left.length > 0) place(from, fromAt, bundle(left), cleared)
+      if (done.size > 0) place(to, toAt, bundle(items.filter((item) => done.has(item))), cleared)
+      if (failure) throw failure.error
+      return done.size > 0
     } finally {
       stepping = false
       publish()
+    }
+  }
+
+  // 한 단계 안의 요소 하나를 되돌리거나 다시 한다
+  // 지워진 요소의 수정은 gone, 충돌이나 연결 끊김으로 지금 적용하지 못한 수정은 blocked다
+  async function apply(op: Single, forward: boolean): Promise<'done' | 'blocked' | 'gone'> {
+    if (op.kind === 'edit') {
+      const target = find(op.id)
+      if (!target || target.element.deletedAt) return 'gone'
+      replaying = true
+      const applied = edit(op.id, forward ? op.after : op.before)
+      replaying = false
+      if (!applied) return 'blocked'
+      endEdit(op.id)
+      return 'done'
+    }
+    try {
+      if ((op.kind === 'create') !== forward) {
+        // 추가를 되돌리거나 삭제를 다시 한다
+        await remove(op.element.id)
+      } else {
+        op.retry ??= newAttempt()
+        const created = await add(op.element.slideId, op.element, op.retry)
+        op.retry = undefined
+        remap(op.element.id, created)
+        op.element = created
+      }
+      return 'done'
+    } catch (error) {
+      // 서버가 거절한 추가는 새 요청으로, 결과를 모르는 추가는 같은 요청으로 다시 보낸다
+      if (error instanceof ApiError && error.status < 500) op.retry = undefined
+      throw error
     }
   }
 
@@ -421,6 +476,7 @@ export function createEditorSession(options: {
     clearTimeout(entry?.retryTimer)
     entries.delete(elementId)
     before.delete(elementId)
+    together.delete(elementId)
   }
 
   function requireOnline() {
@@ -528,23 +584,50 @@ export function createEditorSession(options: {
   // source가 함수면 차례가 왔을 때의 슬라이드를 보고 놓을 자리를 정한다. 연달아 추가해도 겹치지 않는다
   // 요소 수는 서버와 같이 슬라이드마다 200개까지다. 넘으면 보내지 않고, 서버가 거절해도 같은 이유로 알린다
   function createElement(slideId: string, source: InsertElement | ((slide: Slide) => InsertElement)): Promise<Element> {
+    return createElements(slideId, typeof source === 'function' ? (slide) => [source(slide)] : [source]).then(([created]) => created)
+  }
+
+  // 여러 요소를 차례로 만들고 한 단계로 되돌리게 남긴다. 중간에 실패하면 만든 것까지만 남긴다
+  function createElements(slideId: string, source: InsertElement[] | ((slide: Slide) => InsertElement[])): Promise<Element[]> {
     return serial(async () => {
       recordAll()
       const at = undoStack.length
       const slide = doc?.slides.find((candidate) => candidate.id === slideId)
       if (!slide) throw new Error('슬라이드를 찾을 수 없어요')
       const shown = { ...slide, elements: slide.elements.map((element) => viewOf(element.id)) }
-      if (shown.elements.filter((element) => !element.deletedAt).length >= elementLimit) throw new Error(tooManyElements)
-      const created = await add(slideId, typeof source === 'function' ? source(shown) : source).catch((reason: unknown) => {
-        throw reason instanceof ApiError && reason.fieldErrors.some((item) => item.code === 'LIMIT_EXCEEDED') ? new Error(tooManyElements) : reason
-      })
-      push({ kind: 'create', element: created }, at)
+      const sources = typeof source === 'function' ? source(shown) : source
+      if (shown.elements.filter((element) => !element.deletedAt).length + sources.length > elementLimit) throw new Error(tooManyElements)
+      const created: Element[] = []
+      try {
+        for (const item of sources) {
+          created.push(await add(slideId, item).catch((reason: unknown) => {
+            throw reason instanceof ApiError && reason.fieldErrors.some((field) => field.code === 'LIMIT_EXCEEDED') ? new Error(tooManyElements) : reason
+          }))
+        }
+      } finally {
+        if (created.length > 0) push(bundle(created.map((element) => ({ kind: 'create' as const, element }))), at)
+      }
       return created
     })
   }
 
   // 같은 요소를 지우는 중이면 새로 보내지 않고 그 결과를 기다린다
   const deleting = new Map<string, Promise<void>>()
+  // 지우는 중인 요소는 자동 저장과 편집 종료 저장을 보내지 않는다
+  const held = new Set<string>()
+
+  // 지우는 동안 대상의 저장을 미루고, 끝나면 지우지 못한 요소만 남은 저장을 이어 간다
+  async function holding(ids: string[], work: () => Promise<void>) {
+    for (const id of ids) held.add(id)
+    try {
+      await work()
+    } finally {
+      for (const id of ids) {
+        held.delete(id)
+        if (entries.has(id) && !find(id)?.element.deletedAt) settle(id)
+      }
+    }
+  }
 
   function deleteElement(elementId: string): Promise<void> {
     const running = deleting.get(elementId)
@@ -555,11 +638,39 @@ export function createEditorSession(options: {
       recordAll()
       const shown = viewOf(elementId)
       const at = undoStack.length
-      await remove(elementId)
+      await holding([elementId], () => remove(elementId))
       push({ kind: 'delete', element: shown }, at)
     }).finally(() => deleting.delete(elementId))
     deleting.set(elementId, work)
     return work
+  }
+
+  // 여러 요소를 차례로 지우고 한 단계로 되돌리게 남긴다
+  // 저장 중이거나 충돌한 요소가 있으면 하나도 지우지 않는다. 중간에 실패하면 지운 것까지만 남긴다
+  function deleteElements(ids: string[]): Promise<void> {
+    if (ids.length === 1) return deleteElement(ids[0])
+    return serial(async () => {
+      const targets = ids.filter((id) => find(id) && !find(id)?.element.deletedAt)
+      if (targets.some((id) => entries.get(id)?.flight || entries.get(id)?.status === 'conflict')) {
+        throw new Error('저장이 끝난 뒤 다시 시도해 주세요')
+      }
+      recordAll()
+      const at = undoStack.length
+      const removed: Single[] = []
+      // 앞 요소의 삭제 응답을 기다리는 동안 뒤 요소의 저장이 나가 삭제가 막히지 않게 모두 미룬다
+      await holding(targets, async () => {
+        try {
+          for (const id of targets) {
+            if (find(id)?.element.deletedAt) continue
+            const shown = viewOf(id)
+            await remove(id)
+            removed.push({ kind: 'delete', element: shown })
+          }
+        } finally {
+          if (removed.length > 0) push(bundle(removed), at)
+        }
+      })
+    })
   }
 
   // 편집 종료와 이동처럼 화면에서만 알 수 있는 종료를 서버에 알린다
@@ -589,7 +700,7 @@ export function createEditorSession(options: {
   function send(elementId: string) {
     const entry = entries.get(elementId)
     // 같은 요소는 한 번에 한 요청만 보낸다. 진행 중 새 입력은 다음 요청으로 남긴다
-    if (!entry?.draft || entry.flight || !doc) return
+    if (!entry?.draft || entry.flight || !doc || held.has(elementId)) return
     if (connection !== 'online' || entry.status === 'conflict') return
 
     const { element } = locate(elementId)
@@ -625,7 +736,9 @@ export function createEditorSession(options: {
   // 내용 없이 묶음만 닫는다. 저장 요청과 다른 멱등 키와 식별자를 쓴다
   function sendFinalizeOnly(elementId: string, group: Group) {
     const entry = entryOf(elementId)
-    if (!doc || entry.flight || connection !== 'online') return
+    // 지우는 중이면 닫을 묶음으로 표시만 해 두고 삭제가 실패하면 이어서 닫는다
+    if (held.has(elementId)) group.closing = true
+    if (!doc || entry.flight || connection !== 'online' || held.has(elementId)) return
     if (entry.group === group) dropGroup(entry)
     entry.flight = {
       key: crypto.randomUUID(),
@@ -1200,10 +1313,13 @@ export function createEditorSession(options: {
     start,
     stop,
     edit,
+    editMany,
     endEdit,
     flush,
     createElement,
+    createElements,
     deleteElement,
+    deleteElements,
     undo: () => serial(() => step(undoStack, redoStack, false)),
     redo: () => serial(() => step(redoStack, undoStack, true)),
     retry,

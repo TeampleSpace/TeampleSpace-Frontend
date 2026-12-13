@@ -349,11 +349,11 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   if (visibleList?.counts.all === 0 && !q && !paramId && !chatting) return <><div className={styles.empty}>
     <p className={styles.project}>{project.name}</p>
     <h1>아직 자료가 없어요</h1>
-    <p className={styles.emptyLead}>파일, 웹 링크 또는 메모를 추가하세요.</p>
+    <p className={styles.emptyLead}>파일, 웹 링크 또는 노트를 추가하세요.</p>
     <div className={styles.types}>
       <section className={styles.type}><h2>파일</h2><p>문서, 발표자료, 이미지를 팀에 공유해요.</p><Button onClick={() => add('file')}>파일 추가</Button></section>
       <section className={styles.type}><h2>웹 링크</h2><p>웹페이지 주소를 붙여 넣으세요.</p><Button variant="secondary" onClick={() => add('link')}>링크 추가</Button></section>
-      <section className={styles.type}><h2>직접 쓴 메모</h2><p>회의 내용이나 아이디어를 마크다운으로 적으세요.</p><Button variant="secondary" onClick={() => add('memo')}>메모 작성</Button></section>
+      <section className={styles.type}><h2>직접 쓴 노트</h2><p>회의 내용이나 아이디어를 마크다운으로 적으세요.</p><Button variant="secondary" onClick={() => add('memo')}>노트 작성</Button></section>
     </div>
     {researchEnabled && <div className={styles.actions}><p className={styles.hint}>주제만 정했다면 AI로 관련 자료를 찾아 출처와 함께 정리할 수 있어요.</p>
       {researchActions}</div>}
@@ -407,7 +407,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
               onAsk={researchEnabled ? (text, back) => setAsking({ quote: { materialId: visible.id, text }, back }) : undefined} />}
             {/* 링크는 본문을 못 읽는 경우가 많아 AI 요약을 두지 않는다 */}
             {visible.kind === 'file' && !visible.currentRevision.excerpt
-              ? <p className={styles.listNote}>자동으로 읽은 본문이 없어요. 발표에 쓸 내용은 메모로 추가하세요.</p>
+              ? <p className={styles.listNote}>자동으로 읽은 본문이 없어요. 발표에 쓸 내용은 노트로 추가하세요.</p>
               : visible.kind !== 'link' && <MaterialAiSummary key={visible.currentRevision.id} material={visible} onChanged={apply} onError={onError} onGone={summaryGone} />}
           </>}>
           <TeamComments key={visible.id} materialId={visible.id} noteRevision={detailRevision} researchProjectId={researchEnabled && visible.kind !== 'memo' ? project.id : undefined}

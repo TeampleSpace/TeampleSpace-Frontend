@@ -37,7 +37,7 @@ export const techPitch = [
       shape([64,276,1152,2], "rect", "#35433d", null, 0, 0, 0),
       text([64,320,260,26], "01", "Pretendard", 600, 18, "#d5f45b", "left", 1.44, 0),
       text([64,364,300,42], "자료를 모으고", "Pretendard", 600, 30, "#ffffff", "left", 1.4, 0),
-      text([64,432,300,30], "파일, 링크, 메모를 정리합니다.", "Pretendard", 400, 20, "#a9b5ac", "left", 1.5, 0),
+      text([64,432,300,30], "파일, 링크, 노트를 정리합니다.", "Pretendard", 400, 20, "#a9b5ac", "left", 1.5, 0),
       text([472,320,260,26], "02", "Pretendard", 600, 18, "#d5f45b", "left", 1.44, 0),
       text([472,364,300,42], "흐름을 만들고", "Pretendard", 600, 30, "#ffffff", "left", 1.4, 0),
       text([472,432,300,30], "목차와 근거의 관계를 검토합니다.", "Pretendard", 400, 20, "#a9b5ac", "left", 1.5, 0),
