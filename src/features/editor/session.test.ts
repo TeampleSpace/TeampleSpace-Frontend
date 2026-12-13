@@ -384,7 +384,7 @@ test('저장 실패 뒤 같은 요소를 다시 고치면 남은 요청을 같�
   expect(statusOf(a)).toBe('saved')
 })
 
-test('편집 세션이 연 이벤트 연결을 접속자 표시와 메모가 같이 쓰고 끝나면 공용 연결로 돌려준다', async () => {
+test('편집 세션이 연 이벤트 연결을 접속자 표시와 노트가 같이 쓰고 끝나면 공용 연결로 돌려준다', async () => {
   const { open, calls, server, saveDirectly } = setup()
   const shared = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
     new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('중단', 'AbortError')))))
