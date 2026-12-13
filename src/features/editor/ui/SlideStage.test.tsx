@@ -320,6 +320,17 @@ test('손잡이를 끄는 동안 화면에서만 크기를 바꾸고 놓으면 �
   expect(onCommit).toHaveBeenCalledTimes(2)
 })
 
+test('이미지 손잡이는 Shift가 비율을 푼다고 안내한다', () => {
+  const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' } }
+  const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}
+    locked={() => false} onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+  expect(view.getByRole('button', { name: '오른쪽 아래 크기 조절' }).title).toBe('끌어서 크기 조절, Shift를 누르면 비율을 풀어요')
+  view.unmount()
+  const text = render(<SlideStage canvas={presentation.canvas} slide={slide} scale={1} selectedIds={[target.id]} locked={() => false}
+    onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+  expect(text.getByRole('button', { name: '오른쪽 아래 크기 조절' }).title).toBe('끌어서 크기 조절, Shift를 누르면 비율 유지')
+})
+
 test('여러 요소는 감싸는 상자의 손잡이로 함께 바꾸고 잠긴 요소가 섞이면 손잡이를 두지 않는다', () => {
   const { container, getByRole, onChangeMany, onCommit, unmount } = mountMany([title.id, target.id])
   expect(container.querySelector('[data-transform="group"]')).not.toBeNull()
