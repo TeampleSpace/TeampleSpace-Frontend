@@ -7,7 +7,7 @@ import {
   materialNoteSchema, materialSchema, materialSourceSchema, uploadTicketSchema, materialCommentSchema, projectImageSchema, projectImageListSchema,
   materialCommentListSchema, materialCommentDeletedSchema,
 } from './model.ts'
-import type { Job, MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
+import type { CommentAnchor, Job, MaterialSummary, MaterialTab, UploadTicket } from './model.ts'
 
 const segment = encodeURIComponent
 export type MaterialQuery = { q?: string; kind?: MaterialTab | ''; status?: MaterialSummary['status']; cursor?: string; limit?: number }
@@ -55,8 +55,11 @@ export function createMaterialsApi(client: ApiClient, fetchImpl: typeof fetch = 
     comments: (id: string, cursor?: string, signal?: AbortSignal) =>
       client.request(`/materials/${segment(id)}/comments${cursor ? `?${new URLSearchParams({ cursor })}` : ''}`, materialCommentListSchema, { timeoutMs: 10000, signal }),
     // 응답을 받지 못하면 같은 키로 다시 보낸다
-    addComment: (id: string, body: string, key: string) =>
-      client.request(`/materials/${segment(id)}/comments`, materialCommentSchema, { method: 'POST', body: { body }, idempotencyKey: key, timeoutMs: 15000 }),
+    addComment: (id: string, body: string, key: string, anchor?: CommentAnchor) =>
+      client.request(`/materials/${segment(id)}/comments`, materialCommentSchema, { method: 'POST', body: anchor ? { body, anchor } : { body }, idempotencyKey: key, timeoutMs: 15000 }),
+    // 해결과 다시 열기. 이미 같은 상태면 서버가 그대로 돌려준다
+    resolveComment: (id: string, commentId: string, resolved: boolean) =>
+      client.request(`/materials/${segment(id)}/comments/${segment(commentId)}`, materialCommentSchema, { method: 'PATCH', body: { resolved }, timeoutMs: 15000 }),
     deleteComment: (id: string, commentId: string) =>
       client.request(`/materials/${segment(id)}/comments/${segment(commentId)}`, materialCommentDeletedSchema, { method: 'DELETE', timeoutMs: 15000 }),
     job: (id: string, signal?: AbortSignal) => client.request(`/jobs/${segment(id)}`, jobSchema, { timeoutMs: 10000, signal }),

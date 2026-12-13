@@ -3,6 +3,7 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Editor } from '@tiptap/react'
 import { MarkdownEditor } from './MarkdownEditor.tsx'
+import { commentLink } from '../commentAnchors.ts'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { SessionContext } from '../../../entities/session/sessionContext.ts'
 import type { AuthCapabilities } from '../../../entities/session/model.ts'
@@ -336,4 +337,35 @@ test('한 문단 안의 고른 글도 마크다운으로 넘기고 이어진 빈
   expect(document.activeElement).toBe(body)
   expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
   Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+})
+
+test('고른 글에 노트를 달고 노트가 달린 글과 노트 사이를 오간다', async () => {
+  Element.prototype.scrollIntoView = () => {}
+  const comments = commentLink()
+  render(<><MarkdownEditor id="memo" value="교내 카페 컵 배출량은 하루 평균 1200개다." onChange={vi.fn()} comments={comments} />
+    <p data-note="n1" tabIndex={-1}>남긴 노트</p></>)
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
+  const editor = (body as unknown as { editor: Editor }).editor
+  const from = editor.state.doc.textContent.indexOf('하루') + 1, to = from + '하루 평균 1200개'.length
+
+  // 글을 고르면 노트 남기기만 보이고 누르면 앞뒤 글과 함께 고른 글을 넘긴다
+  act(() => { editor.chain().focus().setTextSelection({ from: from - 1, to }).run() })
+  fireEvent.click(await screen.findByRole('button', { name: '노트 남기기' }, { timeout: 2000 }))
+  expect(screen.queryByRole('button', { name: 'AI에게 묻기' })).toBeNull()
+  const anchor = comments.get().draft!.anchor
+  expect(anchor).toEqual({ exact: '하루 평균 1200개', prefix: '교내 카페 컵 배출량은 ', suffix: '다.' })
+
+  // 노트가 달린 글에 커서를 두면 노트로 갈 수 있다
+  act(() => comments.set({ draft: undefined, items: [{ id: 'n1', materialId: 'memo', body: '출처', author: { userId: 'u1', name: '민지' }, createdAt: '2026-12-14T00:00:00Z', anchor }] }))
+  expect(body.querySelector('[data-comment="n1"]')?.textContent).toBe('하루 평균 1200개')
+  act(() => { editor.chain().focus().setTextSelection(from + 2).run() })
+  // jsdom에는 화면 배치가 없어 막대가 숨은 것으로 계산된다. 보이는지는 실제 브라우저에서 본다
+  fireEvent.click(await screen.findByText('노트 보기', {}, { timeout: 2000 }))
+  expect(document.activeElement).toBe(screen.getByText('남긴 노트'))
+
+  // 노트에서 본문의 그 글을 골라 보여 준다
+  act(() => { expect(comments.reveal('n1')).toBe(true) })
+  expect([editor.state.selection.from, editor.state.selection.to]).toEqual([from, to])
+  await waitFor(() => expect(document.activeElement).toBe(body))
+  expect(comments.reveal('없는 노트')).toBe(false)
 })
