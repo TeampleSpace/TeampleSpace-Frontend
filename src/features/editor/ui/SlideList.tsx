@@ -30,10 +30,17 @@ export function SlideList({ session, slides, index, base, viewers, online, onRem
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
-  const [confirming, setConfirming] = useState(false)
+  // 삭제 확인 대상. 창을 연 뒤 보던 슬라이드가 바뀌어도 처음 고른 슬라이드만 지운다
+  const [confirming, setConfirming] = useState<string>()
   const [drag, setDrag] = useState<{ id: string; over?: number }>()
   const current = slides[index]
   const blocked = busy || !online
+  const target = slides.findIndex((slide) => slide.id === confirming)
+  // 확인하는 사이 다른 팀원이 그 슬라이드를 지웠으면 창을 닫고 알린다
+  if (confirming && target < 0) {
+    setConfirming(undefined)
+    setNotice({ text: '지우려던 슬라이드를 다른 팀원이 먼저 지워 삭제를 멈췄어요', error: true })
+  }
 
   function run(work: () => Promise<string | void>, done?: string) {
     if (blocked) return
@@ -60,7 +67,7 @@ export function SlideList({ session, slides, index, base, viewers, online, onRem
         <Button variant="text" aria-disabled={blocked} aria-label="현재 슬라이드 복제"
           onClick={() => run(() => session.createSlide(current.id, current.id))}>복제</Button>
         <Button variant="dangerText" aria-disabled={blocked || slides.length <= 1} aria-label="현재 슬라이드 삭제"
-          onClick={() => setConfirming(true)}>삭제</Button>
+          onClick={() => { if (!blocked && slides.length > 1) setConfirming(current.id) }}>삭제</Button>
         <Button variant="text" aria-disabled={blocked || index === 0} aria-label="현재 슬라이드를 앞으로"
           onClick={() => move(current.id, index - 1)}>앞으로</Button>
         <Button variant="text" aria-disabled={blocked || index === slides.length - 1} aria-label="현재 슬라이드를 뒤로"
@@ -103,16 +110,18 @@ export function SlideList({ session, slides, index, base, viewers, online, onRem
           )
         })}
       </ol>
-      <Modal open={confirming} size="confirm" title="슬라이드를 지울까요?"
-        description={`${index + 1}번 슬라이드와 그 안의 요소를 모두 지워요. 지운 뒤에는 되돌릴 수 없어요`}
-        onClose={() => setConfirming(false)}
+      <Modal open={target >= 0} size="confirm" title="슬라이드를 지울까요?"
+        description={`${target + 1}번 슬라이드와 그 안의 요소를 모두 지워요. 지운 뒤에는 되돌릴 수 없어요`}
+        onClose={() => setConfirming(undefined)}
         footer={<>
-          <Button variant="secondary" data-autofocus onClick={() => setConfirming(false)}>취소</Button>
+          <Button variant="secondary" data-autofocus onClick={() => setConfirming(undefined)}>취소</Button>
           <Button variant="danger" onClick={() => {
-            setConfirming(false)
+            const id = confirming
+            setConfirming(undefined)
+            if (!id) return
             run(() => {
-              onRemove(current.id)
-              return session.deleteSlide(current.id)
+              onRemove(id)
+              return session.deleteSlide(id)
             }, '슬라이드를 지웠어요')
           }}>삭제</Button>
         </>} />
