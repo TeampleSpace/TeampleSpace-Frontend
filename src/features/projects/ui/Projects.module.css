@@ -45,7 +45,8 @@ section.card { width: 760px; max-width: 100%; }
 .howItWorks li { display: flex; flex-direction: column; gap: 8px; }
 .howItWorks li > p:first-child { font-weight: 600; }
 .howItWorks li > p:last-child { color: var(--color-secondary); font: var(--text-meta); }
-.topic { white-space: pre-wrap; }
+/* 카드에서는 주제를 두 줄까지만 보여 준다. 전체 주제는 프로젝트 안에서 본다 */
+.topic { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: pre-wrap; }
 .projectCard a { text-decoration: none; }
 .searchPage { display: flex; flex-direction: column; gap: 32px; }
 .searchContent { width: 760px; max-width: 100%; display: flex; flex-direction: column; gap: 24px; }
