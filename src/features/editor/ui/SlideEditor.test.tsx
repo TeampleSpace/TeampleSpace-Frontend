@@ -662,6 +662,63 @@ test('단계 번호나 따옴표처럼 숫자와 기호만 있는 글상자는 �
   expect(named()).toBe('슬라이드 3')
 })
 
+test('배율을 버튼, 단축키, Ctrl 휠로 바꾸고 맞춤으로 돌아온다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const zoom = screen.getByRole('group', { name: '배율' })
+  const shown = () => zoom.querySelector('span')!.textContent
+  const fit = screen.getByRole('button', { name: '맞춤' })
+  expect(fit.getAttribute('aria-pressed')).toBe('true')
+
+  // 맞춤 배율에서 확대하면 맞춤보다 큰 가까운 단계로 간다
+  fireEvent.click(screen.getByRole('button', { name: '확대' }))
+  const first = shown()
+  fireEvent.click(screen.getByRole('button', { name: '확대' }))
+  expect(shown()).not.toBe(first)
+  expect(fit.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(screen.getByRole('button', { name: '축소' }))
+  expect(shown()).toBe(first)
+
+  // 요소에 포커스가 있어도 단축키로 바꾸고 브라우저 페이지 확대는 막는다
+  target.focus()
+  const plus = fireEvent.keyDown(target, { key: '=', code: 'Equal', ctrlKey: true })
+  expect(plus).toBe(false)
+  expect(screen.getByText(/^배율 \d+%$/)).toBeTruthy()
+  fireEvent.keyDown(target, { key: '0', code: 'Digit0', ctrlKey: true })
+  expect(fit.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('화면에 맞췄어요')).toBeTruthy()
+
+  // 글상자를 고치는 중에도 배율 단축키는 편집 화면이 받는다
+  fireEvent.doubleClick(target)
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  expect(fireEvent.keyDown(editor, { key: '=', code: 'Equal', metaKey: true })).toBe(false)
+  expect(fit.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.keyDown(editor, { key: '0', code: 'Digit0', metaKey: true })
+  expect(fit.getAttribute('aria-pressed')).toBe('true')
+  // 다른 키는 그대로 입력창에 남는다
+  expect(fireEvent.keyDown(editor, { key: 'a', code: 'KeyA' })).toBe(true)
+  expect(screen.getByRole('textbox', { name: '텍스트 편집' })).toBe(editor)
+  fireEvent.keyDown(editor, { key: 'Escape' })
+
+  // Ctrl 휠은 가리킨 곳을 기준으로 확대하고 페이지 확대는 막는다
+  const area = target.closest('section')!.querySelector<HTMLElement>('[class*=stageArea]')!
+  const wheel = fireEvent.wheel(area, { deltaY: -100, ctrlKey: true, clientX: 10, clientY: 10 })
+  expect(wheel).toBe(false)
+  expect(fit.getAttribute('aria-pressed')).toBe('false')
+  // 잇단 휠은 멈춘 뒤 마지막 배율 하나만 알린다
+  fireEvent.wheel(area, { deltaY: -100, ctrlKey: true, clientX: 10, clientY: 10 })
+  expect(screen.queryByText(`배율 ${shown()}`)).toBeNull()
+  expect(await screen.findByText(`배율 ${shown()}`)).toBeTruthy()
+  // Ctrl 없이 굴리면 배율을 바꾸지 않고 그대로 스크롤한다
+  const before = shown()
+  expect(fireEvent.wheel(area, { deltaY: -100 })).toBe(true)
+  expect(shown()).toBe(before)
+})
+
+// 고른 요소 버튼. 배율 맞춤 버튼도 눌린 상태라 요소 버튼만 센다
+const chosen = () => screen.queryAllByRole('button', { pressed: true }).filter((button) => button.dataset.element)
+
 test('전체 선택으로 고른 요소를 함께 옮기고 지운 뒤 되돌리기 한 번에 한 동작씩 돌아온다', async () => {
   const { server } = setup()
   const session = open(server.fetchAs(userA))
@@ -677,7 +734,7 @@ test('전체 선택으로 고른 요소를 함께 옮기고 지운 뒤 되돌리
   fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
   expect(await screen.findByRole('heading', { name: `요소 ${count}개 선택` })).toBeTruthy()
   expect(screen.getByText(`요소 ${count}개를 선택했어요`)).toBeTruthy()
-  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(count)
+  expect(chosen()).toHaveLength(count)
 
   fireEvent.keyDown(target, { key: 'ArrowRight', shiftKey: true })
   await waitFor(() => expect(xs()).toEqual(original.map((x) => x + 10)))
@@ -710,15 +767,61 @@ test('여러 요소를 고르면 요소 정보에서 복제하고 선택을 해�
   fireEvent.click(panel.getByRole('button', { name: '복제' }))
   await waitFor(() => expect(live()).toHaveLength(count + 2))
   // 복제한 두 요소가 새로 선택된다
-  await waitFor(() => expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.dataset.element).sort())
+  await waitFor(() => expect(chosen().map((button) => button.dataset.element).sort())
     .toEqual(live().slice(-2).map((element) => element.id).sort()))
 
   fireEvent.click(panel.getByRole('button', { name: '선택 해제' }))
-  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  expect(chosen()).toHaveLength(0)
   expect(panel.getByRole('heading', { name: '슬라이드 요소 편집' })).toBeTruthy()
   // 요소 밖에 포커스가 있어도 Esc로 선택을 푼다
   fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', metaKey: true })
-  expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(count + 2)
+  expect(chosen()).toHaveLength(count + 2)
   fireEvent.keyDown(document.body, { key: 'Escape' })
-  expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  expect(chosen()).toHaveLength(0)
+})
+
+test('여러 요소를 옮기지 못한 안내는 선택이 바뀌거나 다시 연결되면 사라진다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const notice = '연결이 끊겨 옮기지 못했어요'
+  const block = async () => {
+    fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
+    await waitFor(() => expect(screen.queryAllByRole('button', { pressed: true }).length).toBeGreaterThan(1))
+    fireEvent.keyDown(target, { key: 'ArrowRight' })
+    expect(await screen.findByText(notice)).toBeTruthy()
+  }
+  server.setOffline(true)
+  await screen.findByRole('alert')
+  await block()
+  // 선택을 풀면 안내도 지운다
+  fireEvent.keyDown(target, { key: 'Escape' })
+  expect(screen.queryByText(notice)).toBeNull()
+  // 다시 연결되면 지운다
+  await block()
+  server.setOffline(false)
+  fireEvent.click(screen.getByRole('button', { name: '다시 연결' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(screen.queryByText(notice)).toBeNull()
+})
+
+test('Tab으로 고른 요소에서 전체 선택해도 초점이 그 요소에 남고 Shift Enter가 그 요소를 뺀다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  const all = screen.getAllByRole('button').filter((button) => button.dataset.element)
+  const target = all[1]
+  target.focus()
+  fireEvent.keyDown(target, { key: 'a', code: 'KeyA', ctrlKey: true })
+  await screen.findByRole('heading', { name: `요소 ${all.length}개 선택` })
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  expect(document.activeElement).toBe(target)
+  fireEvent.keyDown(target, { key: 'Enter', shiftKey: true })
+  expect(await screen.findByRole('heading', { name: `요소 ${all.length - 1}개 선택` })).toBeTruthy()
+  expect(target.getAttribute('aria-pressed')).toBe('false')
+  // 초점이 무대 밖이면 전처럼 첫 요소로 옮긴다
+  fireEvent.keyDown(target, { key: 'Escape' })
+  ;(document.activeElement as HTMLElement).blur()
+  fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
+  await waitFor(() => expect(document.activeElement).toBe(all[0]))
 })

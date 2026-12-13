@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ExternalLink } from './ExternalLink.tsx'
 import { isProjectImage } from '../upload.ts'
@@ -24,14 +24,19 @@ function MemoImage({ src, alt = '' }: { src?: unknown; alt?: string }) {
 
 // 원시 HTML은 그리지 않는다. 링크는 새 탭에서 열고 그 사실을 알린다. 문서 안 이동 링크는 그대로 둔다
 // 표는 넓으면 표 영역만 가로로 넘긴다
+// 그릴 때마다 새로 만들면 부모가 다시 그릴 때 표가 새로 붙어 가로 스크롤과 고른 글이 풀려서 밖에 둔다
+const remarkPlugins = [remarkGfm]
+const rehypePlugins = [() => breaks]
+const components: Components = {
+  a: ({ href, title, children }) => href?.startsWith('#') ? <a href={href} title={title}>{children}</a>
+    : <ExternalLink href={href ?? ''} title={title}>{children}</ExternalLink>,
+  img: ({ src, alt }) => <MemoImage src={src} alt={alt} />,
+  table: ({ children }) => <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="표"><table>{children}</table></div>,
+}
+
 export default function Markdown({ children }: { children: string }) {
   return <div className={styles.markdown}>
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[() => breaks]} components={{
-      a: ({ href, title, children }) => href?.startsWith('#') ? <a href={href} title={title}>{children}</a>
-        : <ExternalLink href={href ?? ''} title={title}>{children}</ExternalLink>,
-      img: ({ src, alt }) => <MemoImage src={src} alt={alt} />,
-      table: ({ children }) => <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="표"><table>{children}</table></div>,
-    }}>
+    <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
       {children}
     </ReactMarkdown>
   </div>

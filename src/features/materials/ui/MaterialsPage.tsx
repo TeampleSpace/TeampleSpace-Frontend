@@ -361,7 +361,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   </div>{overlays}</>
 
   const gone = detailError?.id === selectedId && isGone(detailError.reason)
-  return <><div className={styles.page}>
+  return <><div className={chatting ? `${styles.page} ${styles.chatPage}` : styles.page}>
     <p className={styles.project}>{project.name}</p>
     {heading}
     <div className={styles.workspace}>

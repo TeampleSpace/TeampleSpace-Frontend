@@ -102,6 +102,38 @@ test('다른 팀원의 대화는 읽기만 한다', async () => {
   expect(screen.queryByRole('textbox')).toBeNull()
 })
 
+test('대화를 열면 맨 아래에 두고 위를 읽는 중에 답변이 와도 끌어내리지 않으며 맨 아래로 버튼을 보인다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const original = HTMLElement.prototype.scrollTo
+  const scrollTo = vi.fn()
+  HTMLElement.prototype.scrollTo = scrollTo
+  try {
+    vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '큐'))
+    vi.spyOn(researchApi, 'thread')
+      .mockResolvedValueOnce({ items: [job('next', '원형 큐', me, { status: 'running', resultRef: null })], nextCursor: null })
+      .mockResolvedValue({ items: [job('next', '원형 큐')], nextCursor: null })
+    mount('root')
+    expect(screen.getByRole('status').textContent).toBe('대화를 불러오고 있어요.')
+    expect(await screen.findByText('웹에서 자료를 찾고 정리하는 중이에요')).toBeTruthy()
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' })
+    const log = screen.getByRole('log')
+    const set = (name: string, value: number) => Object.defineProperty(log, name, { configurable: true, value })
+    set('scrollHeight', 1000); set('clientHeight', 300); set('scrollTop', 700)
+    fireEvent.scroll(log)
+    expect(screen.queryByRole('button', { name: '맨 아래로' })).toBeNull()
+    set('scrollTop', 200)
+    fireEvent.scroll(log)
+    scrollTo.mockClear()
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(await screen.findByText('원형 큐 정리')).toBeTruthy()
+    expect(scrollTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '맨 아래로' }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000 })
+    expect(document.activeElement).toBe(screen.getByRole('textbox'))
+    expect(screen.queryByRole('button', { name: '맨 아래로' })).toBeNull()
+  } finally { HTMLElement.prototype.scrollTo = original }
+})
+
 test('없는 대화는 다시 읽지 않고 다시 불러오기를 기다린다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const missing = new ApiError(404, { error: { code: 'NOT_FOUND', message: '대상을 찾을 수 없어요.', retryable: false }, requestId: 'request' })
@@ -277,6 +309,36 @@ test('이어 묻기가 한 쪽을 넘으면 다음 쪽까지 이어 읽는다', 
   const thread = await api.thread('project', 'root')
   expect(thread.items.map((item) => item.id)).toEqual(['latest', 'first'])
   expect(new URL(request.mock.calls[1][0], 'http://local').searchParams.get('cursor')).toBe('page-2')
+})
+
+test('맨 아래를 보던 중에 대화 영역 높이가 바뀌면 바로 맨 아래로 맞추고 위를 읽는 중이면 그대로 둔다', async () => {
+  const original = HTMLElement.prototype.scrollTo
+  const scrollTo = vi.fn()
+  HTMLElement.prototype.scrollTo = scrollTo
+  let resized = () => {}
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resized = callback } observe() {} disconnect() {} })
+  try {
+    vi.spyOn(materialsApi, 'job').mockResolvedValue(job('root', '큐'))
+    vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [job('next', '원형 큐')], nextCursor: null })
+    mount('root')
+    expect(await screen.findByText('원형 큐 정리')).toBeTruthy()
+    const log = screen.getByRole('log')
+    const set = (name: string, value: number) => Object.defineProperty(log, name, { configurable: true, value })
+    set('scrollHeight', 1000); set('clientHeight', 300); set('scrollTop', 700)
+    fireEvent.scroll(log)
+    scrollTo.mockClear()
+    // 위쪽 띠가 생겨 대화 영역이 줄었다
+    set('clientHeight', 238)
+    resized()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'instant' })
+    // 위를 읽는 중이면 높이가 바뀌어도 읽던 자리를 두고 맨 아래로 버튼을 보인다
+    set('scrollTop', 200)
+    fireEvent.scroll(log)
+    scrollTo.mockClear()
+    resized()
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '맨 아래로' })).toBeTruthy()
+  } finally { HTMLElement.prototype.scrollTo = original; vi.unstubAllGlobals() }
 })
 
 test('고른 글을 인용 상자로 붙여 질문과 함께 보내고 지우면 일반 질문으로 보낸다', async () => {

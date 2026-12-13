@@ -38,7 +38,12 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuote
   const watching = useRef(new Set<string>())
   // 마지막으로 읽은 대화. 처음 읽을 때는 지켜보던 요청이 없어도 추가된 자료를 알린다
   const opened = useRef<string | null>(null)
-  const end = useRef<HTMLDivElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  // 맨 아래를 보고 있으면 새 내용을 따라 내려가고 위를 읽는 중이면 그대로 둔다
+  const follow = useRef(true)
+  const lastTop = useRef(0)
+  const placed = useRef(false)
+  const [above, setAbove] = useState(false)
   const inputId = useId()
   const jobs = thread?.id === threadId ? thread.jobs : undefined
   // 새 대화가 아니면 질문한 팀원으로 확인된 뒤에만 이어 묻기를 연다
@@ -91,7 +96,38 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuote
 
   const count = jobs?.length ?? 0
   const lastStatus = jobs?.at(-1)?.status
-  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }) }, [count, lastStatus])
+  useEffect(() => {
+    const element = log.current
+    if (!element || !count) return
+    // 처음 열 때는 바로 맨 아래에 두고 그 뒤로는 CSS의 부드러운 스크롤을 따른다
+    if (!placed.current || follow.current) element.scrollTo?.({ top: element.scrollHeight, behavior: placed.current ? 'auto' : 'instant' })
+    placed.current = true
+  }, [count, lastStatus])
+  // 위쪽 띠가 생기거나 창 크기가 바뀌어 대화 영역 높이가 달라져도 맨 아래를 보던 중이면 바로 맨 아래에 남는다
+  useEffect(() => {
+    const element = log.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (placed.current && follow.current) element.scrollTo?.({ top: element.scrollHeight, behavior: 'instant' })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const onLogScroll = () => {
+    const element = log.current!
+    if (element.scrollTop < lastTop.current - 1) follow.current = false
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 48) follow.current = true
+    lastTop.current = element.scrollTop
+    setAbove(!follow.current)
+  }
+  const toBottom = () => {
+    const element = log.current!
+    follow.current = true; setAbove(false)
+    // 내려간 다음 할 일은 입력이라 입력 칸으로 보낸다. 입력 칸이 없거나 막혀 있으면 대화로 보낸다
+    const input = document.getElementById(inputId) as HTMLTextAreaElement | null
+    ;(input && !input.disabled ? input : element).focus({ preventScroll: true })
+    element.scrollTo?.({ top: element.scrollHeight })
+  }
 
   const guarded = useCallback(async (name: string, work: () => Promise<void>) => {
     if (lock.current) return
@@ -113,6 +149,7 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuote
       sendRetry.current = null
       watching.current.add(queued.id)
       setDraft('')
+      follow.current = true
       if (quote) { setQuote(undefined); onQuoteClear?.() }
       const root = queued.research?.threadId ?? queued.id
       if (followUp && threadId === root) setThread(current => current?.id === root ? { id: root, jobs: [...current.jobs, queued] } : current)
@@ -181,7 +218,7 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuote
     <div className={styles.threads}>
       <h3>지난 대화</h3>
       <RequestError error={loadError} action={<Button variant="text" onClick={() => setReload(value => value + 1)}>다시 불러오기</Button>} />
-      {!threads && !loadError && <p role="status">대화를 불러오고 있어요.</p>}
+      {!threads && !loadError && <Placeholder rows={3} />}
       {threads?.items.length === 0 && <p className={styles.note}>아직 대화가 없어요. 아래에 주제를 입력해 시작하세요.</p>}
       {threads && threads.items.length > 0 && <ul>{threads.items.map(job => <li key={job.id}>
         <button type="button" onClick={() => onThread(job.id)}>
@@ -197,13 +234,15 @@ export function ResearchChat({ projectId, threadId, quote: initialQuote, onQuote
 
   return <section className={styles.chat} aria-label="자료 조사">
     {header}
-    <div className={styles.log} role="log" aria-live="polite">
-      {!jobs && !loadError && <p role="status">대화를 불러오고 있어요.</p>}
+    <div className={styles.logArea}>
+    <div className={styles.log} role="log" aria-live="polite" tabIndex={-1} ref={log} onScroll={onLogScroll}>
+      {!jobs && !loadError && <Placeholder rows={2} />}
       <RequestError error={loadError} action={<Button variant="text" onClick={() => setReload(value => value + 1)}>다시 불러오기</Button>} />
       {jobs?.map(job => <Turn key={job.id} job={job} prior={jobs.find(item => item.id === job.research?.followUpJobId)}
         mine={job.research?.requester?.id === me} busy={busy === job.id}
         onAdd={() => void add(job)} onCancel={() => void cancel(job)} onOpen={onOpenMaterial} />)}
-      <div ref={end} />
+    </div>
+    {above && <Button variant="secondary" className={styles.toBottom} onClick={toBottom}>맨 아래로</Button>}
     </div>
     <RequestError error={error} />
     {owner && (pending ? <p className={styles.note}>조사가 끝나면 이어서 물어볼 수 있어요.</p>
@@ -226,6 +265,9 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
   const [unfolded, setUnfolded] = useState<boolean>()
   const shown = unfolded ?? resultOf(prior)?.markdown !== result?.markdown
   const bodyId = useId()
+  // 처음 그릴 때 없던 추가 결과가 생기면 잠깐 표시해 완료를 알린다
+  const [addedBefore] = useState(!!research?.appliedMaterialId)
+  const fresh = !addedBefore && !!research?.appliedMaterialId
   // 말로 추가한 자료의 지금 확인 상태. 읽지 못하거나 검증 대상이 아니면 아무것도 그리지 않는다
   const savedId = action === 'save' ? research?.appliedMaterialId : undefined
   const [checked, setChecked] = useState<boolean>()
@@ -255,8 +297,9 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
         {operation !== 'new' && research?.materialTitle && ` · ${research.materialTitle}에 ${operationLabels[operation]}`}
         {action === 'rewrite' && ' · 형태만 바꿈'}{action === 'save' && ' · 자료에 추가'}</small>
     </div>
-    <div className={styles.answer}>
+    <div className={fresh ? `${styles.answer} ${styles.fresh}` : styles.answer}>
       {running(job) && <div className={styles.progress}>
+        <span className={styles.bar} aria-hidden="true" />
         <p role="status">{job.cancelRequestedAt ? '조사를 취소하고 있어요' : asked ? '요청을 확인하고 있어요'
           : job.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}</p>
         {mine && <Button variant="text" loading={busy} disabled={!!job.cancelRequestedAt} onClick={onCancel}>조사 취소</Button>}
@@ -310,4 +353,15 @@ function FoundImage({ image }: { image: ResearchImage }) {
       <span className={styles.imageSite}>{site}</span>
     </a>
   </li>
+}
+
+// 불러오는 동안 대화 모양의 자리 표시. 화면 낭독기에는 글로 알린다
+function Placeholder({ rows }: { rows: number }) {
+  return <div className={styles.placeholder} role="status">
+    <span className={styles.hidden}>대화를 불러오고 있어요.</span>
+    {Array.from({ length: rows }, (_, index) => <div key={index} aria-hidden="true">
+      <span className={styles.placeholderQuestion} />
+      <span className={styles.placeholderAnswer} />
+    </div>)}
+  </div>
 }
