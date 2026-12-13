@@ -843,6 +843,153 @@ test('Tab으로 고른 요소에서 전체 선택해도 초점이 그 요소에 
   await waitFor(() => expect(document.activeElement).toBe(all[0]))
 })
 
+// 내려받기. 형식 목록은 서버의 기능 지원 정보에서 받는다
+function mountWithExport(session: EditorSession, formats: ('pptx' | 'pdf')[] = ['pptx', 'pdf']) {
+  function Page() {
+    const { slideId: id } = useParams()
+    return <SlideEditor projectId={projectId} projectName="팀 과제" session={session} slideId={id} exportFormats={formats} />
+  }
+  const router = createMemoryRouter([{ path: '/projects/:projectId/slides/:slideId?', element: <Page /> }],
+    { initialEntries: [`/projects/${projectId}/slides/${slideId}`] })
+  render(<RouterProvider router={router} />)
+}
+
+function catchDownloads() {
+  const names: string[] = []
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} }))
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+  return names
+}
+
+const exportError = (status: number, code: string, fieldErrors: object[] = [], headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify({ error: { code, message: '거절', retryable: false, fieldErrors }, requestId: 'req_export' }), { status, headers })
+
+test('내려받기는 고친 내용을 먼저 저장하고 고른 형식의 파일을 서버가 준 이름으로 받는다', async () => {
+  const { server, serverText } = setup()
+  const names = catchDownloads()
+  const order: string[] = []
+  const inner = server.fetchAs(userA)
+  mountWithExport(open((input, init) => {
+    const url = String(input)
+    if (init?.method === 'PATCH') order.push('save')
+    if (url.includes('/export')) order.push(url.slice(url.indexOf('/presentations')))
+    return inner(input, init)
+  }, 60000))
+
+  fireEvent.doubleClick(await body())
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '내보내기 직전 본문' } })
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  const dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  expect(within(dialog).getByRole('list', { name: '알아 둘 점' }).textContent).toContain('PowerPoint에 없는 글꼴')
+  fireEvent.click(within(dialog).getByRole('radio', { name: 'PDF (.pdf)' }))
+  expect(within(dialog).getByRole('list', { name: '알아 둘 점' }).textContent).toContain('Pretendard에 없는 글자는 파일에서 빠져요')
+  fireEvent.click(within(dialog).getByRole('button', { name: '내려받기' }))
+
+  await waitFor(() => expect(names).toEqual(['팀 과제.pdf']))
+  expect(serverText()).toBe('내보내기 직전 본문')
+  expect(order[0]).toBe('save')
+  expect(order.at(-1)).toBe(`/presentations/${exampleSnapshot.presentation!.id}/export?format=pdf`)
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '발표 자료 내려받기' })).toBeNull())
+})
+
+test('내려받기 실패는 종류별로 알리고 서버가 바쁘면 알려 준 시간 뒤에 다시 시도한다', async () => {
+  const { server } = setup()
+  const names = catchDownloads()
+  const inner = server.fetchAs(userA)
+  let asked = 0
+  const answers: (() => Promise<Response>)[] = [
+    async () => exportError(422, 'VALIDATION_FAILED', [{ field: 'images', code: 'TOO_LARGE', message: '큼' }]),
+    async () => exportError(422, 'VALIDATION_FAILED', [{ field: 'presentation', code: 'TOO_LARGE', message: '큼' }]),
+    async () => exportError(404, 'NOT_FOUND'),
+    async () => { throw new TypeError('연결 실패') },
+    async () => exportError(429, 'RATE_LIMITED', [], { 'Retry-After': '1' }),
+  ]
+  mountWithExport(open((input, init) => {
+    if (String(input).includes('/export')) asked += 1
+    const answer = String(input).includes('/export') ? answers.shift() : undefined
+    return answer ? answer() : inner(input, init)
+  }), ['pptx'])
+  await body()
+
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  const dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  // 형식이 하나면 고르는 칸 없이 바로 받는다
+  expect(within(dialog).queryByRole('radio')).toBeNull()
+  const action = () => within(dialog).getAllByRole('button').at(-1)!
+  const expectAlert = async (text: string) => {
+    fireEvent.click(action())
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(text)
+  }
+  await expectAlert('이미지 크기 합이 100MB')
+  await expectAlert('글 줄이 너무 많아')
+  await expectAlert('권한이 없거나 발표를 찾을 수 없어요')
+  await expectAlert('서버에 연결할 수 없어요')
+  await expectAlert('요청이 많아요')
+  expect(action().textContent).toBe('1초 뒤 다시 시도')
+  expect(action().getAttribute('aria-disabled')).toBe('true')
+  // 창을 닫았다 열어도 대기 시간이 남아 있으면 보내지 않는다
+  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  const again = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  const button = () => within(again).getAllByRole('button').at(-1)!
+  expect(button().textContent).toBe('1초 뒤 다시 시도')
+  fireEvent.click(button())
+  expect(asked).toBe(5)
+  await waitFor(() => expect(button().textContent).toBe('내려받기'), { timeout: 2000 })
+  fireEvent.click(button())
+  await waitFor(() => expect(names).toEqual(['팀 과제.pptx']))
+  expect(asked).toBe(6)
+})
+
+test('만드는 중에 취소하면 요청을 끊고 다시 내보낼 수 있다', async () => {
+  const { server } = setup()
+  const names = catchDownloads()
+  const inner = server.fetchAs(userA)
+  const signals: AbortSignal[] = []
+  let hang = true
+  mountWithExport(open((input, init) => {
+    if (String(input).includes('/export') && hang) {
+      signals.push(init!.signal!)
+      return new Promise<Response>((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))
+    }
+    return inner(input, init)
+  }), ['pptx'])
+  await body()
+
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  let dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  fireEvent.click(within(dialog).getByRole('button', { name: '내려받기' }))
+  expect((await within(dialog).findByRole('status')).textContent).toContain('파일을 만들고 있어요')
+  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
+  await waitFor(() => expect(signals[0]?.aborted).toBe(true))
+  expect(screen.queryByRole('dialog', { name: '발표 자료 내려받기' })).toBeNull()
+
+  hang = false
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  fireEvent.click(within(dialog).getByRole('button', { name: '내려받기' }))
+  await waitFor(() => expect(names).toEqual(['팀 과제.pptx']))
+})
+
+test('저장하지 못한 수정이 있으면 내보내지 않고 알린다', async () => {
+  const { server } = setup()
+  const inner = server.fetchAs(userA)
+  const exports: string[] = []
+  mountWithExport(open((input, init) => {
+    if (String(input).includes('/export')) exports.push(String(input))
+    if (init?.method === 'PATCH') return Promise.resolve(exportError(500, 'INTERNAL_ERROR'))
+    return inner(input, init)
+  }), ['pptx'])
+
+  fireEvent.doubleClick(await body())
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '저장되지 않을 본문' } })
+  fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
+  const dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
+  fireEvent.click(within(dialog).getByRole('button', { name: '내려받기' }))
+  expect((await within(dialog).findByRole('alert')).textContent).toContain('저장하지 못했거나 다른 팀원과 겹친 수정이 있어요')
+  expect(exports).toEqual([])
+})
+
 test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제만 되며 지운 것을 되돌리면 원래 내용으로 다시 만든다', async () => {
   const { server } = setup(seeded())
   const sent: { method: string; body: { patch?: object; element?: { type: string; content: unknown } } }[] = []

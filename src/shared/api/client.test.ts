@@ -3,7 +3,7 @@ import { z } from 'zod'
 import bootstrapBody from '../../../contracts/examples/auth-bootstrap-authenticated.json'
 import anonymousBody from '../../../contracts/examples/auth-bootstrap-anonymous.json'
 import versionConflict from '../../../contracts/examples/error-version-conflict.json'
-import { ApiError, TransportError, createApiClient } from './client.ts'
+import { ApiError, TransportError, createApiClient, fileNameOf } from './client.ts'
 import { CSRF_HEADER } from './contract.ts'
 
 const okSchema = z.object({ ok: z.boolean() })
@@ -278,4 +278,20 @@ test('CSRF가 아닌 403은 세션을 다시 읽지 않는다', async () => {
   await expect(client.request('/x', okSchema, { method: 'PATCH', body: {} })).rejects.toMatchObject({ code: 'FORBIDDEN' })
   expect(sent('/x')).toHaveLength(1)
   expect(sent('/auth/bootstrap')).toHaveLength(1)
+})
+
+test('파일 응답은 바이트와 UTF-8 파일 이름으로 받고 실패는 공통 오류로 알린다', async () => {
+  const name = encodeURIComponent('팀 과제 발표.pptx')
+  const client = createApiClient(fakeFetch((url) => url.endsWith('format=pptx')
+    ? new Response('PK', { headers: { 'Content-Disposition': `attachment; filename="team.pptx"; filename*=UTF-8''${name}` } })
+    : json(429, { error: { code: 'RATE_LIMITED', message: '바빠요', retryable: true }, requestId: 'r1' }, { 'Retry-After': '7' })))
+
+  const file = await client.download('/presentations/p1/export?format=pptx')
+  expect(file.fileName).toBe('팀 과제 발표.pptx')
+  expect(await file.blob.text()).toBe('PK')
+  await expect(client.download('/presentations/p1/export?format=pdf')).rejects.toMatchObject({ code: 'RATE_LIMITED', retryAfterSeconds: 7 })
+
+  expect(fileNameOf('attachment; filename="plain.pdf"')).toBe('plain.pdf')
+  expect(fileNameOf("attachment; filename*=UTF-8''%E0%A4%A")).toBeUndefined()
+  expect(fileNameOf(null)).toBeUndefined()
 })

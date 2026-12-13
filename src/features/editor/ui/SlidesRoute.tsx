@@ -77,6 +77,7 @@ function ProjectSlides({ projectId, slideId }: { projectId: string; slideId?: st
       slideViewers={slideViewers} onViewSlide={showPage} generate={generate}
       aiRevision={capabilities?.featureFlags.aiRevision === true}
       presentationScript={capabilities?.featureFlags.presentationScript === true}
+      exportFormats={capabilities?.formats}
       // 개발 서버에서 AI 없이 편집을 확인하는 용도다
       onCreateSample={import.meta.env.DEV ? async () => {
         await api.request(`/projects/${projectId}/sample-presentation`, emptySchema, { method: 'POST' })

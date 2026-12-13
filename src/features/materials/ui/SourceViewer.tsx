@@ -15,6 +15,7 @@ import { SourceLink } from './ExternalLink.tsx'
 import styles from './Materials.module.css'
 import linkStyles from './Links.module.css'
 import { sharedPreview } from './sharedDocs.ts'
+import { saveBlob } from '../../../shared/lib/saveBlob.ts'
 
 const Markdown = lazy(() => import('./Markdown.tsx'))
 const returnNote = '닫으면 이전 화면의 작업을 그대로 이어갑니다.'
@@ -87,15 +88,7 @@ export function SourceViewer({ material, revisionId, onClose, onError }: {
       if (!response.ok) throw new Error('파일을 내려받지 못했어요')
       const blob = await response.blob()
       controller.signal.throwIfAborted()
-      const objectUrl = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = objectUrl
-      link.download = current.file.fileName
-      document.body.append(link)
-      try { link.click() } finally {
-        link.remove()
-        window.setTimeout(URL.revokeObjectURL.bind(URL), 1000, objectUrl)
-      }
+      saveBlob(blob, current.file.fileName)
     } catch (reason) {
       if (controller.signal.aborted) return
       if (isGone(reason) || isAccessLoss(reason)) { setSource(null); setGone(true); setError(reason) }

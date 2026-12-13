@@ -34,9 +34,13 @@ const components: Components = {
   table: ({ children }) => <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="표"><table>{children}</table></div>,
 }
 
-export default function Markdown({ children }: { children: string }) {
+// 인용에서는 이미지를 불러오지 않고 이미지가 있다는 것만 알린다
+const quoteComponents: Components = { ...components, img: ({ alt }) => <span className={styles.imageFallback}>{alt ? `이미지 ${alt}` : '이미지'}</span> }
+
+// quote면 조사 대화의 인용으로 그린다
+export default function Markdown({ children, quote }: { children: string; quote?: boolean }) {
   return <div className={styles.markdown}>
-    <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
+    <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={quote ? quoteComponents : components}>
       {children}
     </ReactMarkdown>
   </div>
