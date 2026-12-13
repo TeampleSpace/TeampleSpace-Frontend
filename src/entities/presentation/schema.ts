@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tidyRanges } from './textRanges.ts'
 
 // 백엔드 저장소의 공통 계약을 옮긴 문서 형식이다
 // 기준은 contracts/schemas/document.schema.json과 api.schema.json이며 형식을 따로 만들지 않는다
@@ -168,9 +169,8 @@ export function withText(content: TextElement['content'], text: string): TextEle
     const end = Math.min(moved(index), text.length)
     return /[\uDC00-\uDFFF]/.test(text.charAt(end)) && /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end
   }
-  const ranges = content.ranges
-    .map((range) => ({ ...range, start: at(range.start), end: at(range.end) }))
-    .filter((range) => range.start < range.end)
+  // 지워서 맞닿은 같은 서식 구간은 합친다
+  const ranges = tidyRanges(content.ranges.map((range) => ({ ...range, start: at(range.start), end: at(range.end) })), text.length)
   return { ...content, text, ranges }
 }
 

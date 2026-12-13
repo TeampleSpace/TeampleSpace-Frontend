@@ -3,6 +3,7 @@ import type { Element, ElementPatch, ImageElement, ShapeElement, TextElement } f
 import { Button } from '../../../shared/ui/Button.tsx'
 import { projectFont } from '../fontChoices.ts'
 import type { FontChoice } from '../fontChoices.ts'
+import type { RangeChange } from './TextEditor.tsx'
 import { PositionField } from './PositionField.tsx'
 import { ColorField, ShapeAppearance } from './ShapeAppearance.tsx'
 import styles from './SlideEditor.module.css'
@@ -24,12 +25,14 @@ const verticals = [['top', '세로 위쪽'], ['middle', '세로 가운데'], ['b
 const letters = [-0.1, -0.05, 0, 0.05, 0.1, 0.2, 0.5]
 
 // 선택한 요소 하나의 서식. 고르는 값은 바로 한 단계로 끝내고 입력하는 값은 칸을 떠날 때 끝낸다
-export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace, cropping = false, onCrop, onApplyCrop, onCancelCrop, onClearCrop }: {
+export function FormatBar({ element, fonts, disabled, onEdit, onDone, onRange, onReplace, cropping = false, onCrop, onApplyCrop, onCancelCrop, onClearCrop }: {
   element: Element
   fonts: FontChoice[]
   disabled: boolean
   onEdit: Edit
   onDone: () => void
+  // 글을 고치는 중 고른 글이 있으면 그 글에만 서식을 주고 참을 돌려준다
+  onRange?: (change: RangeChange) => boolean
   onReplace: () => void
   // 이미지를 자르는 중인지와 자르기 동작. 자르는 중에는 적용과 취소만 둔다
   cropping?: boolean
@@ -38,7 +41,7 @@ export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace,
   onCancelCrop?: () => void
   onClearCrop?: () => void
 }) {
-  if (element.type === 'text') return <TextFormat element={element} fonts={fonts} disabled={disabled} onEdit={onEdit} onDone={onDone} />
+  if (element.type === 'text') return <TextFormat element={element} fonts={fonts} disabled={disabled} onEdit={onEdit} onDone={onDone} onRange={onRange} />
   if (element.type === 'shape') return <>
     <ShapeAppearance element={element} disabled={disabled} onChange={(style) => onEdit({ style })}
       onContent={(content) => onEdit({ content })} onDone={onDone} />
@@ -59,8 +62,8 @@ export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace,
   return null
 }
 
-function TextFormat({ element, fonts, disabled, onEdit, onDone }: {
-  element: TextElement; fonts: FontChoice[]; disabled: boolean; onEdit: Edit; onDone: () => void
+function TextFormat({ element, fonts, disabled, onEdit, onDone, onRange = () => false }: {
+  element: TextElement; fonts: FontChoice[]; disabled: boolean; onEdit: Edit; onDone: () => void; onRange?: (change: RangeChange) => boolean
 }) {
   const { style } = element
   const styled = (next: Partial<TextElement['style']>) => ({ style: { ...style, ...next } })
@@ -84,7 +87,7 @@ function TextFormat({ element, fonts, disabled, onEdit, onDone }: {
     <select aria-label="굵기" value={style.fontWeight} disabled={disabled} onChange={(event) => pick({ fontWeight: Number(event.target.value) })}>
       {weights.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select>
-    <ColorField label="글자색" color={style.color} disabled={disabled} onChange={(color) => onEdit(styled({ color }))} />
+    <ColorField label="글자색" color={style.color} disabled={disabled} onChange={(color) => onRange({ color }) || onEdit(styled({ color }))} />
     <div role="group" aria-label="가로 정렬" className={styles.formatGroup}>
       {aligns.map(([align, label]) => (
         <Button key={align} variant="secondary" aria-pressed={style.align === align} disabled={disabled}
@@ -95,9 +98,14 @@ function TextFormat({ element, fonts, disabled, onEdit, onDone }: {
       {heights.map((value) => <option key={value} value={value}>{`줄 간격 ${value}배`}</option>)}
     </select>
     <div role="group" aria-label="글자 모양" className={styles.formatGroup}>
+      {/* 누를 때 입력창의 고른 글을 지키고, 고른 글이 없으면 글상자 전체를 바꾼다 */}
+      <Button variant="secondary" aria-label="굵게" title="굵게" aria-pressed={style.fontWeight >= 700} disabled={disabled}
+        className={styles.bold} onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onRange({ toggle: 'bold' }) || pick({ fontWeight: style.fontWeight >= 700 ? 400 : 700 })}>B</Button>
       {shapes.map(([key, label, mark]) => (
         <Button key={key} variant="secondary" aria-label={label} title={label} aria-pressed={Boolean(style[key])} disabled={disabled}
-          className={styles[key]} onClick={() => pick({ [key]: !style[key] })}>{mark}</Button>
+          className={styles[key]} onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onRange({ toggle: key }) || pick({ [key]: !style[key] })}>{mark}</Button>
       ))}
     </div>
     <select aria-label="목록" value={style.list ?? 'none'} disabled={disabled}

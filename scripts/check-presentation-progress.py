@@ -147,7 +147,7 @@ def test_generation(owner, member, project, requests):
     middle = member.locator(f'[data-element="{labels[1]["id"]}"]')
     middle.press("Enter")
     editor = member.get_by_role("textbox", name="텍스트 편집")
-    expect(editor).to_have_value("교정")
+    expect(editor).to_have_text("교정")
     editor.press("Escape")
     print("실제 두 계정으로 실패 후 재생성, 창 닫기와 새로고침, 움직임 감소를 확인했다.")
     print("공급자 입력의 원문과 구성 상세, 생성한 스택의 레이블과 본문 및 출처, 글 편집 진입을 확인했다.")

@@ -29,6 +29,7 @@ import type { MenuAction } from './ElementMenu.tsx'
 import { FormatBar } from './FormatBar.tsx'
 import { PositionField } from './PositionField.tsx'
 import { ElementLook } from './ElementLook.tsx'
+import type { RangeTarget } from './TextEditor.tsx'
 import { normalAngle } from '../resize.ts'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
@@ -413,6 +414,8 @@ function Workspace({
   // 맞춤 배율에 쓰는 편집 영역 크기. 높이는 화면 아래까지 남은 공간이다
   const [areaSize, setAreaSize] = useState({ width: 0, height: 0 })
   const selectedRef = useRef<string[]>([])
+  // 편집 중인 글상자에서 고른 글에 서식을 주는 통로
+  const rangeTarget = useRef<RangeTarget | null>(null)
   // 배율을 바꿀 때 기준이 된 화면 위치와 그 자리의 문서 좌표. 다시 그린 뒤 같은 점이 그 자리에 오게 스크롤한다
   const anchor = useRef<{ x: number; y: number; docX: number; docY: number }>(undefined)
   // 휠은 잇달아 오므로 멈춘 뒤 마지막 배율만 알린다. 그동안은 처음 기준점을 지킨다
@@ -935,7 +938,17 @@ function Workspace({
             onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget)}>더 보기</Button>
         </div>
         {/* 선택을 바꿔도 무대가 움직이지 않게 한 줄로 두고 넘치면 가로로 넘겨 본다. 칸을 떠나면 입력한 서식을 한 단계로 끝낸다 */}
-        <div className={styles.format} role="group" aria-label="서식" onBlur={() => selected && session.endEdit(selected.id)}>
+        <div className={styles.format} role="group" aria-label="서식" data-keep-editing onBlur={(event) => {
+          // 글을 고치다 서식 막대로 왔으면 입력창이나 서식 막대로 돌아가지 않을 때 편집을 끝낸다
+          const next = event.relatedTarget
+          // 편집을 이어 가면 편집 한 번이 되돌리기 한 단계가 되게 묶음을 닫지 않는다
+          if (editingId && next instanceof Element && next.closest('[data-keep-editing], [aria-label="텍스트 편집"]')) return
+          if (editingId) {
+            setEditingId(undefined)
+            select(selectedRef.current)
+          }
+          if (selected) session.endEdit(selected.id)
+        }}>
           {chosen.length > 0 && <>
             <Button variant="secondary" aria-haspopup="menu" aria-expanded={menu?.list === 'align'}
               onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget, 'align')}>정렬</Button>
@@ -945,6 +958,7 @@ function Workspace({
           {selected ? (
             <FormatBar key={selected.id} element={selected} fonts={fonts} disabled={locked(selected.id)}
               onEdit={(patch, input) => session.edit(selected.id, patch, input)}
+              onRange={(change) => editingId === selected.id && (rangeTarget.current?.(change) ?? false)}
               onDone={() => session.endEdit(selected.id)}
               onReplace={() => selected.type === 'image' && setPicking({ replace: selected })}
               cropping={Boolean(activeCrop)}
@@ -981,6 +995,8 @@ function Workspace({
             onChange={(id, patch, input) => session.edit(id, patch, input)}
             onChangeMany={(changes) => session.editMany(changes)}
             onBlocked={() => setMessage(blocked(chosen.map(({ id }) => id)))}
+            rangeTarget={rangeTarget}
+            onRangeLimit={() => setMessage('글자 서식 구간은 200개까지 둘 수 있어요')}
             onCommit={(id) => session.endEdit(id)}
             cursors={state.cursors
               .filter((cursor) => cursor.slideId === slide.id)

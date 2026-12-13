@@ -133,9 +133,11 @@ test('슬라이드 목록과 주소의 슬라이드를 보여 주고 글을 고�
 
   fireEvent.doubleClick(await body())
   // 서버와 같은 상한으로 글은 2000자, 글자 크기는 400까지 넣는다
-  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '텍스트 편집' }).maxLength).toBe(2000)
+  // 서버 상한을 넘는 입력은 받지 않는다
+  typeText('a'.repeat(2001))
+  expect(screen.getByRole('textbox', { name: '텍스트 편집' }).textContent).not.toHaveLength(2001)
   expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: /글자 크기/ }).max).toBe('400')
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '화면에서 고친 본문' } })
+  typeText('화면에서 고친 본문')
   expect(screen.getByText('수정됨')).toBeTruthy()
 
   await waitFor(() => expect(serverText()).toBe('화면에서 고친 본문'))
@@ -202,7 +204,7 @@ test('다른 팀원이 먼저 고친 요소는 덮어쓰지 않고 두 내용을
   mount(open(server.fetchAs(userA), 60000))
 
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '내가 쓰던 본문' } })
+  typeText('내가 쓰던 본문')
   await saveAsTeammate('팀원이 먼저 저장한 본문')
 
   const dialog = await screen.findByRole('dialog', { name: '같은 요소가 수정됐어요' })
@@ -243,7 +245,7 @@ test('편집 화면을 떠나면 남은 입력을 바로 보내고 막지 않는
   const router = mount(open(server.fetchAs(userA), 60000))
 
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '떠나기 직전의 본문' } })
+  typeText('떠나기 직전의 본문')
   await router.navigate('/')
 
   expect(await screen.findByText('다른 화면')).toBeTruthy()
@@ -255,7 +257,7 @@ test('보내지 못한 입력이 있으면 편집 화면을 떠나기 전에 확
   const router = mount(open(server.fetchAs(userA), 60000))
 
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '아직 보내지 않은 본문' } })
+  typeText('아직 보내지 않은 본문')
 
   // 같은 편집 화면 안의 슬라이드 이동은 막지 않는다
   await router.navigate(`/projects/${projectId}/slides/${exampleSnapshot.presentation!.slides[0].id}`)
@@ -370,7 +372,9 @@ test('글을 고치는 중에는 단축키가 입력을 가로채지 않는다',
 
   fireEvent.doubleClick(await body())
   const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
-  for (const init of [{ key: 'Backspace' }, { key: 'z', code: 'KeyZ', ctrlKey: true }, { key: 'Process', keyCode: 229 }]) {
+  // 되돌리기는 입력창이 직접 받아 요소 조작으로 넘기지 않는다
+  fireEvent.keyDown(editor, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  for (const init of [{ key: 'Backspace' }, { key: 'Process', keyCode: 229 }]) {
     const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
     editor.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
@@ -1034,7 +1038,7 @@ test('저장 단축키는 서버가 저장을 확인한 뒤에 저장했어요�
   const slow: typeof fetch = (input, init) => init?.method === 'PATCH' ? gate.then(() => inner(input, init)) : inner(input, init)
   mount(open(slow))
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '바로 저장한 본문' } })
+  typeText('바로 저장한 본문')
   fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true })
   expect(await screen.findByText('저장하고 있어요')).toBeTruthy()
   await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1054,7 +1058,7 @@ test('글을 입력하는 중에도 저장 단축키를 받고 실패 안내는 
   mount(open(flaky))
   fireEvent.doubleClick(await body())
   const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
-  fireEvent.change(editor, { target: { value: '입력 중 저장' } })
+  typeText('입력 중 저장')
   // 입력창에서 누른 저장도 받아 브라우저의 페이지 저장을 막는다
   expect(fireEvent.keyDown(editor, { key: 's', code: 'KeyS', metaKey: true })).toBe(false)
   expect(await screen.findByText('저장하지 못한 입력이 있어요')).toBeTruthy()
@@ -1076,7 +1080,7 @@ test.each([
     : inner(input, init)
   mount(open(denied))
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '거절될 본문' } })
+  typeText('거절될 본문')
   expect(await screen.findByText(title)).toBeTruthy()
   expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
   expect(screen.queryByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeNull()
@@ -1091,7 +1095,7 @@ test('토큰을 새로 받아도 CSRF로 거절되면 접근 거절로 보지 �
     : inner(input, init)
   mount(open(flaky))
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '다시 보낼 본문' } })
+  typeText('다시 보낼 본문')
   expect(await screen.findByText('저장하지 못했어요. 입력한 내용은 남아 있어요')).toBeTruthy()
   expect(screen.queryByText('이 프로젝트에 더 이상 접근할 수 없어요')).toBeNull()
   csrf = false
@@ -1471,7 +1475,7 @@ test('내려받기는 고친 내용을 먼저 저장하고 고른 형식의 파�
   }, 60000))
 
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '내보내기 직전 본문' } })
+  typeText('내보내기 직전 본문')
   fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
   const dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
   expect(within(dialog).getByRole('list', { name: '알아 둘 점' }).textContent).toContain('PowerPoint에 없는 글꼴')
@@ -1576,7 +1580,7 @@ test('저장하지 못한 수정이 있으면 내보내지 않고 알린다', as
   }), ['pptx'])
 
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '저장되지 않을 본문' } })
+  typeText('저장되지 않을 본문')
   fireEvent.click(screen.getByRole('button', { name: '내려받기' }))
   const dialog = await screen.findByRole('dialog', { name: '발표 자료 내려받기' })
   fireEvent.click(within(dialog).getByRole('button', { name: '내려받기' }))
@@ -1636,17 +1640,71 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   expect(sent.find((request) => request.method === 'POST' && request.body.element)!.body.element!.type).toBe('table')
 })
 
+test('한글 조합이 끝나면 마지막 조합 입력과 글이 같아도 저장하고 상한을 넘긴 조합은 되돌린다', async () => {
+  const { server, serverText } = setup()
+  mount(open(server.fetchAs(userA)))
+  fireEvent.doubleClick(await body())
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  const before = serverText()
+  fireEvent.compositionStart(editor)
+  typeText('조합한 본문')
+  fireEvent.compositionEnd(editor)
+  await waitFor(() => expect(serverText()).toBe('조합한 본문'))
+  expect(screen.getByRole('textbox', { name: '텍스트 편집' })).toBe(editor)
+
+  fireEvent.compositionStart(editor)
+  typeText('a'.repeat(2001))
+  fireEvent.compositionEnd(editor)
+  await waitFor(() => expect(editor.textContent).toBe('조합한 본문'))
+  expect(before).not.toBe('조합한 본문')
+})
+
+test('편집 중에 구간을 그대로 보이고 고른 글만 단축키로 굵게 한 뒤 입력창 안에서 되돌린다', async () => {
+  const { server } = setup(seeded())
+  mount(open(server.fetchAs(userA)))
+  const ranges = () => server.getDocument().slides.flatMap((slide) => slide.elements).find((element) => element.id === bodyId)!.content.ranges
+
+  fireEvent.doubleClick(await body())
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  expect([...editor.querySelectorAll('[data-format]')].map((span) => span.textContent)).toEqual(['조사', '결과 요'])
+  // 셋째 글자부터 두 글자를 고른다
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
+  const italic = nodes.find((node) => node.textContent === '결과 요')!
+  const picked = document.createRange()
+  picked.setStart(italic, 0)
+  picked.setEnd(italic, 2)
+  document.getSelection()!.removeAllRanges()
+  document.getSelection()!.addRange(picked)
+
+  fireEvent.keyDown(editor, { key: 'b', code: 'KeyB', ctrlKey: true })
+  await waitFor(() => expect(ranges()).toEqual([
+    { start: 0, end: 2, bold: true }, { start: 3, end: 5, italic: true, bold: true }, { start: 5, end: 7, italic: true },
+  ]))
+  expect(editor.querySelectorAll('[data-format]')).toHaveLength(3)
+  fireEvent.keyDown(editor, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(ranges()).toEqual([{ start: 0, end: 2, bold: true }, { start: 3, end: 7, italic: true }]))
+})
+
 test('글을 고치면 서식 구간을 새 길이에 맞춰 함께 보내고 이 화면이 모르는 스타일 키도 남긴다', async () => {
   const { server } = setup(seeded())
   mount(open(server.fetchAs(userA)))
   const saved = () => server.getDocument().slides.flatMap((slide) => slide.elements).find((element) => element.id === bodyId)!
 
   fireEvent.doubleClick(await body())
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '조사 결' } })
+  typeText('조사 결')
   await waitFor(() => expect(saved().content).toEqual({ text: '조사 결', ranges: [{ start: 0, end: 2, bold: true }, { start: 3, end: 4, italic: true }] }))
-  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '조사' } })
+  typeText('조사')
   await waitFor(() => expect(saved().content).toEqual({ text: '조사', ranges: [{ start: 0, end: 2, bold: true }] }))
 
   fireEvent.change(screen.getByRole('spinbutton', { name: /글자 크기/ }), { target: { value: '30' } })
   await waitFor(() => expect(saved().style).toMatchObject({ fontSize: 30, italic: true, letterSpacing: 0.1 }))
 })
+
+// 입력창의 글을 바꾸고 입력 이벤트를 보낸다
+function typeText(value: string) {
+  const editor = screen.getByRole('textbox', { name: '텍스트 편집' })
+  editor.textContent = value
+  fireEvent.input(editor)
+}
