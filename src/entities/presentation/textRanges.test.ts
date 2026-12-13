@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { withText } from './schema.ts'
-import { covers, maxRanges, restyle, segments, tidyRanges, toggled } from './textRanges.ts'
+import { covers, maxRanges, restyle, segments, shifted, tidyRanges, toggled } from './textRanges.ts'
 
 test('구간을 시작 순으로 놓고 겹침을 줄이고 서식 없는 구간을 빼고 맞닿은 같은 서식을 합친다', () => {
   expect(tidyRanges([
@@ -47,4 +47,10 @@ test('글을 지워 맞닿은 같은 서식은 합치고 토막은 서식 순서
   const next = withText(content, 'abcd')
   expect(next.ranges).toEqual([{ start: 0, end: 4, bold: true }])
   expect(segments({ text: 'xabcy', ranges: [{ start: 1, end: 4, bold: true }] }).map((part) => part.text)).toEqual(['x', 'abc', 'y'])
+})
+
+test('팀원이 커서 앞에 글을 넣으면 커서를 그만큼 뒤로 옮기고 뒤에 넣으면 그대로 둔다', () => {
+  expect(shifted('abc', 'xxabc', 3)).toBe(5)
+  expect(shifted('abc', 'abcxx', 3)).toBe(3)
+  expect(shifted('abcdef', 'abef', 5)).toBe(3)
 })
