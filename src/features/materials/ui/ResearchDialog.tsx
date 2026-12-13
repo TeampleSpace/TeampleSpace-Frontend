@@ -150,7 +150,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
           <Button loading={busy} disabled={!topic.trim()} onClick={() => void start()}>조사 시작</Button></>
 
   return <>
-    <Modal open size="form" title="AI 자료 조사" description={project.name} onClose={requestClose} footer={footer}>
+    <Modal open size="form" title="자료 조사" description={project.name} onClose={requestClose} footer={footer}>
       {!job && <div className={styles.form}>
         {targetId && <label className={own.mode}>조사 결과 사용 방법
           <select value={operation} disabled={busy} onChange={event => setOperation(event.target.value as typeof operation)}>
@@ -168,7 +168,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
       {job && <p className={own.heading}>{researchTopic(job) || topic || '자료 조사'}{targeted && targetTitle && ` · ${targetTitle}에 ${operationLabels[operation]}`}</p>}
       {running(job) && <div className={styles.form}>
         <p role="status" className={own.progress}>{job?.status === 'queued' ? '조사를 준비하고 있어요' : '웹에서 자료를 찾고 정리하는 중이에요'}</p>
-        <p className={styles.guide}>창을 닫아도 조사는 계속돼요. AI 탭의 지난 대화에서 진행 상태와 결과를 다시 볼 수 있어요.</p>
+        <p className={styles.guide}>창을 닫아도 조사는 계속돼요. 조사 탭의 지난 대화에서 진행 상태와 결과를 다시 볼 수 있어요.</p>
         <RequestError error={pollError} action={<Button variant="text" onClick={() => setPoll(value => value + 1)}>상태 다시 확인</Button>} />
       </div>}
       {failed && <p role="alert">{job?.status === 'canceled' ? '조사를 취소했어요.' : job?.error?.message ?? '자료를 조사하지 못했어요.'}</p>}

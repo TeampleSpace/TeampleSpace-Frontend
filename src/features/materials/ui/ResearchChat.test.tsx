@@ -136,8 +136,10 @@ test('말로 추가한 답변은 추가 결과를 위에 두고 추가한 내용
   vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [follow('save', saved.topic, 'root', { resultRef: saved, research: { topic: saved.topic, operation: 'new', requester: me, threadId: 'root', followUpJobId: 'root', appliedMaterialId: 'memo' } })], nextCursor: null })
   const props = mount('root')
   expect(await screen.findByText('확인 전')).toBeTruthy()
+  expect(screen.getByRole('region', { name: '자료 조사' })).toBeTruthy()
   expect(screen.getByText(/자료에 추가$/)).toBeTruthy()
-  expect(screen.getByText('AI가 추가한 자료예요. 자료에서 내용을 확인해 주세요')).toBeTruthy()
+  // 확인 안내는 자료의 내용 확인 상자에만 둔다
+  expect(screen.queryByText(/자료에서 내용을 확인해 주세요/)).toBeNull()
   expect(screen.queryByRole('button', { name: '자료로 추가' })).toBeNull()
   // 표로 다시 쓴 본문은 펼친 채로 시작한다
   const toggle = screen.getByRole('button', { name: '추가한 내용 접기' })

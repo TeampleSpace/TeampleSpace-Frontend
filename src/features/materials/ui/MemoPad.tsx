@@ -195,7 +195,7 @@ export function MemoPad({ material, onSaved, onDirtyChange, onError }: {
       </div>
     </div>
     {recoveredDrafts.length > 0 && <div className={styles.form}>
-      <p>AI 조사 결과가 반영됐어요. 보관할 문장을 복사해 최신 문서에 붙여 넣으세요.</p>
+      <p>조사 결과가 반영됐어요. 보관할 문장을 복사해 최신 문서에 붙여 넣으세요.</p>
       {recoveredDrafts.map((draft, index) => <div key={draft.id}>
         <label>반영 전에 작성하던 내용{recoveredDrafts.length > 1 && ` ${index + 1}`}
           <textarea readOnly value={draft.text} onFocus={event => event.target.select()} />

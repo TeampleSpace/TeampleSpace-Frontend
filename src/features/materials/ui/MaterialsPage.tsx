@@ -311,7 +311,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
   }
   const researchActions = researchEnabled && <Button variant="secondary" onClick={() => moveTo((next) => {
     next.set('kind', 'research'); next.delete('material'); next.delete('thread')
-  })}>AI 자료 조사</Button>
+  })}>자료 조사</Button>
   const heading = <div className={styles.heading}>
     <div className={styles.headingTitle}><h1>자료</h1><p>팀 자료를 추가하고 원문을 확인하세요.</p></div>
     <div className={styles.actions}>
@@ -386,7 +386,7 @@ function Materials({ project, onError }: { project: Project; onError: (reason: u
         {visible && <MaterialDetail material={visible} retrying={retry.busy} retryError={retry.error}
           onRetry={() => void reprocess()} onManage={setView} onPasteMemo={() => add('memo')}
           actions={<>
-            {researchEnabled && visible.status === 'ready' && <Button variant="secondary" onClick={() => setResearching({ material: visible, edit: true })}>이 자료에 AI 조사</Button>}
+            {researchEnabled && visible.status === 'ready' && <Button variant="secondary" onClick={() => setResearching({ material: visible, edit: true })}>이 자료로 조사</Button>}
             {visible.kind !== 'memo' && visible.status === 'ready' && visible.currentRevision ? <Button variant="secondary" onClick={() => setViewingId(visible.id)}>원문 보기</Button> : undefined}
           </>}
           jobControls={<MaterialJob key={visible.job?.id ?? visible.id} material={visible} onChanged={apply} onError={onError} />}
