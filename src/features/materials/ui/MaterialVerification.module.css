@@ -17,8 +17,9 @@
 .claims { display: flex; flex-direction: column; gap: var(--space-8); }
 .count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--color-ink); }
 .hint { font: var(--text-meta); color: var(--color-tertiary); }
-.list { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
-.claim { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); padding: var(--space-12) var(--space-16); border-radius: var(--radius-md); background: var(--color-surface); overflow-wrap: anywhere; }
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+/* 문장마다 카드를 두지 않고 구분선으로 나눠 내용 확인 상자 안을 한 겹으로 둔다 */
+.claim { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); padding: var(--space-12) 0; border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
 .text { color: var(--color-ink); }
 .claims[data-stale] .text { color: var(--color-secondary); }
 .source { font: var(--text-meta); color: var(--color-secondary); }
@@ -26,5 +27,4 @@
 
 @media (max-width: 540px) {
   .head h3 { flex-basis: 100%; }
-  .claim { padding: var(--space-12); }
 }
