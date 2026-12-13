@@ -31,7 +31,7 @@
 | `ownedProjects` | 지금 소유한 활성 프로젝트 |
 | `uploadBytes` | 내가 올린 파일의 바이트 합. 전송 중인 업로드와 메모 이미지를 넣고 삭제한 자료와 삭제한 프로젝트의 파일은 뺀다. 조사 결과를 저장하며 서버가 복사한 웹 이미지는 세지 않는다 |
 
-- 작업은 대기, 실행 중, 성공만 세고 실패와 취소는 세지 않는다. 목차 생성과 슬라이드 AI 수정은 세지 않는다
+- 작업은 대기, 실행 중, 성공만 세고 실패와 취소는 세지 않는다. 목차 생성과 슬라이드 AI 수정은 한도에서 세지 않고 환불 판정에서만 사용으로 본다
 - 구독이 없으면 `planKey`와 `status`가 `free`이고 기간은 한국 시간 달력 월이다. `currentPeriod.start`는 이번 달 1일 0시, `end`는 다음 달 1일 0시이고 UTC로 적는다. 남은 횟수는 이월하지 않는다
 - 구독 중이면 `planKey`가 구독한 요금제, `status`가 `active`이고 한도도 그 요금제 값이다. `currentPeriod`는 구독 기간이고 사용량도 그 기간으로 센다. 구독 기간은 승인을 확인한 시각부터 한국 시간으로 한 달이고 다음 달에 같은 날이 없으면 그 달 말일에 끝난다
 - `nextChargeAt`은 다음 정기 결제 시각이고 free면 null이다. past_due면 다음 재시도 시각이다. `paymentMethod`는 `{ cardCompany, last4 }`이고 free면 null이다. 카드사 앱 등에서 자동결제를 해지해 토스가 빌링키를 지우면 구독 중이어도 null이다 `last4`는 카드사가 가린 자리를 `*`로 담을 수 있다
@@ -67,6 +67,8 @@
 - 새 빌링키 발급이 성공한 뒤에만 카드를 바꾼다. 발급에 실패하면 결제가 `failed`이고 이전 카드를 그대로 쓴다. 바꾼 뒤 이전 빌링키는 서버가 토스에서 지우고 실패하면 다시 시도한다
 - 재시도 중(`past_due`)인 구독은 새 카드로 바로 한 번 결제한다. 이때 `amountMinor`가 구독 금액으로 바뀐다. 승인되면 `active`로 돌아가고 기간과 결제일은 그대로다. 거절되면 카드는 바뀐 채 결제는 `succeeded`이고 `failure`에 결제 실패 코드가 담긴다. 재시도 횟수와 다음 시도 시각은 그대로다
 - 해지를 예약했거나 기간이 지났거나 정기 결제를 처리하는 중이면 바로 결제하지 않고 정기 결제에 맡긴다. 결제 수단 변경을 처리하는 동안 정기 결제는 기다린다
+- 바로 결제하기 전에 서버가 멈춰 기간이 지났으면 결제하지 않고 `succeeded`에 `amountMinor`가 0이다
+- 새 카드로 결제하는 동안 해지하면 결과를 본 뒤 처리한다. 승인되면 `active`에 `cancelAtPeriodEnd`가 true이고 기간 끝에 끝난다. 거절되면 바로 끝난다
 - `succeeded`이면 응답의 `subscription.paymentMethod`가 새 카드다
 
 ## 해지와 요금제 변경
@@ -74,7 +76,7 @@
 토스페이먼츠에 구독 관리 화면이 없어 서버 API로 한다. 쓰기 요청은 모두 `Idempotency-Key`가 필요하고 같은 키로 다시 보내면 저장한 응답을 돌려준다. 해지, 되돌리기, 하위 예약과 지우기의 응답은 `{ subscription }`이고 값은 내 구독 조회와 같다.
 
 - 살아 있는 구독이 없으면 `BILLING_SUBSCRIPTION_NOT_ACTIVE`(409)다. 요금제 변경은 `past_due`일 때도 이 오류다
-- 해지 `POST /v1/me/subscription/cancel`은 본문 없이 보낸다. 기간이 끝날 때까지 지금 요금제 한도를 쓰고 다음 결제를 하지 않는다. `cancelAtPeriodEnd`가 true, `nextChargeAt`이 null이 되고 기간이 끝나면 `free`와 `lastEnded.reason` `canceled`다. 재시도 중인 구독은 결제되지 않은 기간이라 바로 끝나 응답이 `free`다
+- 해지 `POST /v1/me/subscription/cancel`은 본문 없이 보낸다. 기간이 끝날 때까지 지금 요금제 한도를 쓰고 다음 결제를 하지 않는다. `cancelAtPeriodEnd`가 true, `nextChargeAt`이 null이 되고 기간이 끝나면 `free`와 `lastEnded.reason` `canceled`다. 재시도 중인 구독은 결제되지 않은 기간이라 바로 끝나 응답이 `free`다. 결제 수단을 바꾸며 새 카드로 결제하는 중이면 결과를 본 뒤 처리한다
 - 되돌리기 `POST /v1/me/subscription/resume`은 본문 없이 보낸다. 기간이 끝나기 전이면 해지 예약을 지우고 다음 결제가 다시 잡힌다. 기간이 끝난 해지 예약은 `BILLING_SUBSCRIPTION_NOT_ACTIVE`이고 새로 구독한다
 - 상위 변경 견적 `GET /v1/billing/upgrade-quote?planKey=`는 오늘 낼 금액을 서버가 계산해 준다. 월 요금 차액 `amountDiffMinor`에 남은 일수 `remainingDays`를 곱하고 기간 일수 `periodDays`로 나눠 원 단위로 내린 값이 `amountDueMinor`다. 남은 일수는 하루가 안 되어도 하루로 센다. `usageAfter`는 바꾼 뒤 한도로 본 이번 기간 사용량이다
 - 상위 변경 결제는 `POST /v1/billing/checkouts` 본문 `{ kind: "upgrade", planKey, planVersion, expectedAmountMinor }`다. `expectedAmountMinor`에 견적의 `amountDueMinor`를 그대로 보낸다. 서버가 다시 계산한 금액과 다르거나 `planVersion`이 지금 값과 다르면 `VERSION_CONFLICT`라 견적을 다시 받는다
@@ -89,7 +91,8 @@
 결제한 뒤 7일 안이고 그 뒤로 AI 작업을 쓰지 않았으면 전액 환불하고 무료로 돌아간다. 부분 환불은 없다.
 
 - 내 구독 조회의 `refund`가 판단이다. 구독 중이 아니면 null이고 `{ eligible, reason, deadline, status }`다. 기준 결제는 구독 시작이나 정기 결제의 가장 최근 승인이고 `deadline`은 그 7일 뒤다. 상위 변경 차액은 기준이 아니고 기준 뒤에 낸 차액은 같이 환불한다
-- `eligible`이 false인 이유 `reason`은 기한이 지났으면 `period_passed`, 기준 결제 뒤에 사용량 한도에서 차감되는 AI 작업을 요청했으면 `used`, 환불 요청 없이 토스에서 기준 결제가 취소되었으면 `canceled`다. 실패하거나 취소된 작업은 세지 않는다. 처리 중이거나 앞 환불이 실패했으면 null이다
+- `eligible`이 false인 이유 `reason`은 기한이 지났으면 `period_passed`, 기준 결제 뒤에 AI 작업을 요청했으면 `used`, 환불 요청 없이 토스에서 기준 결제가 취소되었으면 `canceled`다. 실패하거나 취소된 작업은 세지 않는다. 처리 중이거나 앞 환불이 실패했으면 null이다
+- 환불에서 세는 AI 작업은 발표 자료 생성, 자료 요약, 자료 조사, 출처 대조, 발표 대본에 더해 한도에서 차감하지 않는 목차 생성과 슬라이드 AI 수정이다. 자료를 올리면 자동으로 도는 본문 추출은 AI를 쓰지 않아 세지 않는다
 - `status`는 환불을 처리하는 중이면 `processing`, 토스에서 취소를 거절해 실패했으면 `failed`이고 그 밖에는 null이다. 실패한 환불은 다시 요청할 수 없어 문의로 처리한다. 기준 결제의 환불이 확인되면 차액 환불이 실패해도 구독이 끝나고, 기준 결제의 환불이 실패하면 차액이 환불됐어도 구독이 남아 `failed`가 보인다
 - 환불 `POST /v1/me/subscription/refund`는 본문 없이 `Idempotency-Key`와 함께 보낸다. 202 `{ subscription }`이 바로 오고 `refund.status`가 `processing`이다. 내 구독 조회를 2초 간격으로 불러 `status`가 `free`이고 `lastEnded.reason`이 `refunded`면 끝난 것이다
 - 처리 중에 다시 보내도 새로 환불하지 않고 같은 형식으로 답한다. 연달아 누르거나 토스 취소 웹훅이 함께 와도 결제마다 취소는 한 번이다
@@ -128,6 +131,7 @@
 - 카드 등록 뒤 처리 중인 결제가 있으면 `BILLING_CHECKOUT_IN_PROGRESS`(409)다. 끝난 뒤 다시 시도한다. 카드 등록 전인 결제는 탈퇴할 때 `expired`로 닫는다
 - 이 확인은 재인증 증명을 쓰기 전에 하므로 막혀도 증명은 그대로 쓸 수 있다
 - 결제 기록은 탈퇴해도 지우지 않는다
+- 탈퇴가 끝나면 저장한 카드의 빌링키를 토스에서 지우도록 맡기고 카드사와 끝 네 자리 같은 카드 정보를 비운다. 토스 삭제가 실패해도 탈퇴는 끝나고 서버가 다시 시도한다. 그 뒤 토스가 보내는 빌링키 삭제 웹훅은 200으로 받는다
 
 ## 토스 웹훅
 

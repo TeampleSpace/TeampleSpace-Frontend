@@ -84,7 +84,9 @@
 - 작업 목록과 상세의 research에 주제, 작업 방식, 선택한 자료의 식별자, 종류와 이름이 담긴다. 반영 결과는 appliedMaterialId로 확인한다
 - 성공하면 `resultRef`에 `MaterialResearchResult`가 담긴다. 출처는 검색 도구가 실제로 연 주소와 인용 주소에 있는 것만 남기고, 하나도 없으면 `JOB_RESEARCH_INVALID_RESULT`로 끝난다
 - 새 조사와 내용 추가는 8000자까지 받는다. 수정과 정리는 변경할 구간과 블록 순서만 요청하고 서버에서 원문을 결합한다. 지정한 원문이 없거나 모호한 경우 실패하고 자료를 그대로 둔다. 수정 결과 본문은 100000자까지 반환하며 첨부 자료 메모에는 기존 20000자 저장 한도를 적용한다
-- followUpJobId로 같은 프로젝트에서 성공한 새 조사에 이어 물을 수 있다. 주제와 함께만 보내고 기존 자료 지정과 같이 쓰면 `VALIDATION_FAILED`다. 다른 프로젝트나 없는 작업은 `NOT_FOUND`, 실패하거나 기존 자료를 대상으로 한 작업은 `VALIDATION_FAILED`다
+- followUpJobId로 같은 프로젝트에서 성공한 새 조사에 이어 물을 수 있다. 주제와 인용만 함께 보낼 수 있고 기존 자료 지정과 같이 쓰면 `VALIDATION_FAILED`다. 다른 프로젝트나 없는 작업은 `NOT_FOUND`, 실패하거나 기존 자료를 대상으로 한 작업은 `VALIDATION_FAILED`다
+- 새 조사, 이어 묻기, 기존 자료 반영 요청에 `quote`로 자료에서 고른 글을 하나 인용할 수 있다. `{ materialId, text }`이고 다른 키는 `VALIDATION_FAILED`다. text는 앞뒤 공백을 뺀 1자 이상 3000자 이하이고 아니면 `VALIDATION_FAILED`다. materialId는 같은 프로젝트에서 지우지 않은 자료여야 하고 다른 프로젝트 자료, 지운 자료, 없는 자료는 `NOT_FOUND`다. 글이 자료에 실제로 있는지는 확인하지 않는다
+- 인용이 있으면 제공자에게 인용 글을 주제와 구분한 참고 자료로 함께 보내 그 글을 근거로 답하게 한다. 이어 묻는 조사의 의도 분류에도 같이 보내고, 앞선 질문과 답변에는 그 차례의 인용이 함께 간다. 작업 목록과 상세의 research.quote에 인용이 담기고 인용 없는 조사에는 항목이 없다
 - 조사는 팀원 모두 읽을 수 있고 research.requester에 요청한 팀원이 담긴다. 이어 묻기와 apply는 요청한 팀원만 할 수 있고 다른 팀원은 `FORBIDDEN`이다
 - 이어 묻는 조사는 등록할 때 앞선 질문과 답변을 최근 3개까지 고정해 제공자에게 함께 보낸다. 답변은 3000자까지 자른다
 - 이어 묻는 조사의 `targetType`은 `research_thread`, `targetId`는 대화의 첫 조사다. 대화 목록은 `targetType=project`, 한 대화의 이어 묻기는 `targetType=research_thread&targetId=첫 조사`로 조회한다. research에 threadId와 followUpJobId가 담긴다
@@ -195,11 +197,14 @@
 | --- | --- | --- |
 | GET /v1/materials/{materialId}/comments | cursor, limit 선택 | MaterialCommentList |
 | POST /v1/materials/{materialId}/comments | MaterialCommentRequest | 201 MaterialComment |
+| PATCH /v1/materials/{materialId}/comments/{commentId} | MaterialCommentUpdateRequest | MaterialComment |
 | DELETE /v1/materials/{materialId}/comments/{commentId} | 없음 | MaterialCommentDeleted |
 
 - 팀원이 자료에 짧은 글을 남긴다. 화면의 팀 메모를 댓글 방식으로 바꾸며 쓴다. 기존 팀 메모 API와 본문은 그대로 남는다
 - 목록은 오래된 댓글부터 나온다. limit은 기본 50, 최대 100이다. cursor는 앞 페이지 마지막 댓글의 식별자이고, 형식이 틀리거나 이 자료의 댓글이 아니면 `INVALID_CURSOR`다
 - 작성은 `Idempotency-Key`가 필수다. 본문은 앞뒤 공백을 걷어 1자에서 2000자다
+- 작성할 때 `anchor`로 자료에서 고른 글의 위치를 붙일 수 있다. `exact`는 필수로 1자에서 1000자, `prefix`와 `suffix`는 각 100자 이하, `start`와 `end`는 화면이 만든 위치 값으로 각 1자에서 1000자이고 둘 다 보내거나 둘 다 생략한다. 길이는 코드 포인트로 세고 모르는 키나 틀린 형식은 `VALIDATION_FAILED`다. 서버는 뜻을 해석하지 않고 문서에서 찾지도 않으며 그대로 저장해 돌려준다. 위치 없는 댓글에는 `anchor` 항목이 없다
+- PATCH로 `{ resolved: true }`를 보내면 해결, false면 다시 열기다. 자료에 쓸 수 있는 팀원이면 작성자가 아니어도 할 수 있다. 해결한 댓글에는 `resolvedAt`, `resolvedBy`가 담기고 해결되지 않은 댓글에는 항목이 없다. 이미 같은 상태면 그대로 돌려주고 이벤트를 내지 않는다. 지운 댓글, 없는 댓글, 다른 자료의 댓글은 `NOT_FOUND`다. 목록에는 해결한 댓글도 같은 순서로 담긴다. 답글은 없다
 - 작성자만 지울 수 있고 다른 사람은 `FORBIDDEN`, 없는 댓글은 `NOT_FOUND`다. 이미 지운 댓글을 다시 지우면 같은 결과를 돌려준다
 - 권한과 삭제한 자료의 오류는 자료 규칙과 같다
 
@@ -245,6 +250,7 @@
 | material.note.updated | 팀 메모 저장 | materialId, noteVersion |
 | material.comment.created | 댓글 작성 | materialId, commentId |
 | material.comment.deleted | 댓글 삭제 | materialId, commentId |
+| material.comment.updated | 댓글 해결과 다시 열기 | materialId, commentId |
 | job.updated | 작업 등록, 취소 요청, 종료 | jobId, type, status, targetType, targetId |
 
 ## 구현에서 정한 것

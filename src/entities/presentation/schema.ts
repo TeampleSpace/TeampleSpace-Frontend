@@ -39,12 +39,25 @@ const elementBase = {
   deletedAt: z.string().optional(),
 }
 
+// 글 일부의 서식. 위치는 UTF-16 단위(JS 문자열 인덱스)다
+export const textRangeSchema = z.looseObject({
+  start: z.number().int().min(0),
+  end: z.number().int().min(1),
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  underline: z.boolean().optional(),
+  strike: z.boolean().optional(),
+  color: color.optional(),
+})
+export type TextRange = z.infer<typeof textRangeSchema>
+
+// 내용과 스타일은 계약이 통째로 바꾸므로 이 화면이 모르는 키도 들고 있다가 저장할 때 다시 싣는다
 export const textElementSchema = z.object({
   ...elementBase,
   type: z.literal('text'),
-  // 줄바꿈은 개행 문자로 표현한다
-  content: z.object({ text: z.string() }),
-  style: z.object({
+  // 줄바꿈은 개행 문자로 표현한다. ranges는 start 순으로 겹치지 않는다
+  content: z.looseObject({ text: z.string(), ranges: z.array(textRangeSchema).max(200).optional() }),
+  style: z.looseObject({
     fontFamily: z.string().min(1),
     fontSize: z.number().positive(),
     fontWeight: z.number(),
@@ -58,8 +71,8 @@ export const textElementSchema = z.object({
 export const shapeElementSchema = z.object({
   ...elementBase,
   type: z.literal('shape'),
-  content: z.object({ shape: z.enum(['rect', 'ellipse']) }),
-  style: z.object({
+  content: z.looseObject({ shape: z.enum(['rect', 'ellipse']) }),
+  style: z.looseObject({
     fill: color.nullable(),
     stroke: color.nullable(),
     strokeWidth: z.number().min(0),
@@ -71,7 +84,7 @@ export const shapeElementSchema = z.object({
 export const imageElementSchema = z.object({
   ...elementBase,
   type: z.literal('image'),
-  content: z.object({
+  content: z.looseObject({
     // 이미지는 확정된 파일 식별자로만 참조한다
     fileObjectId: z.string(),
     alt: z.string(),
@@ -88,18 +101,37 @@ export const imageElementSchema = z.object({
     url: z.string().optional(),
     materialId: z.string().nullable().optional(),
   }),
-  style: z.object({}),
+  style: z.looseObject({}),
 })
 
-export const elementSchema = z.discriminatedUnion('type', [
-  textElementSchema,
-  shapeElementSchema,
-  imageElementSchema,
+// 모르는 종류이거나 모르는 값이 든 요소. 자리만 표시하고 위치와 크기, 삭제만 받는다
+// type은 unknown으로 바꾸고 원래 종류는 kind에 둔다. 지운 것을 되돌릴 때 원래 내용 그대로 다시 만든다
+const unknownElementSchema = z
+  .object({ ...elementBase, type: z.string(), content: z.record(z.string(), z.unknown()), style: z.record(z.string(), z.unknown()) })
+  .transform(({ type, ...element }) => ({ ...element, type: 'unknown' as const, kind: type }))
+
+export const elementSchema = z.union([
+  z.discriminatedUnion('type', [textElementSchema, shapeElementSchema, imageElementSchema]),
+  unknownElementSchema,
 ])
 export type Element = z.infer<typeof elementSchema>
+export type UnknownElement = z.infer<typeof unknownElementSchema>
 export type ShapeElement = z.infer<typeof shapeElementSchema>
 export type TextElement = z.infer<typeof textElementSchema>
 export type ImageElement = z.infer<typeof imageElementSchema>
+
+// 글을 바꾸면 서식 구간을 새 길이에 맞춰 자르고 빈 구간은 뺀다. 대리 쌍 가운데에 걸린 경계는 앞으로 당긴다
+export function withText(content: TextElement['content'], text: string): TextElement['content'] {
+  if (!content.ranges) return { ...content, text }
+  const at = (index: number) => {
+    const end = Math.min(index, text.length)
+    return /[\uDC00-\uDFFF]/.test(text.charAt(end)) && /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end
+  }
+  const ranges = content.ranges
+    .map((range) => ({ ...range, start: at(range.start), end: at(range.end) }))
+    .filter((range) => range.start < range.end)
+  return { ...content, text, ranges }
+}
 
 export const slideSchema = z.object({
   id: z.string(),

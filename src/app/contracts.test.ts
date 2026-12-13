@@ -20,9 +20,12 @@ import {
   elementSaveResultSchema,
   elementSchema,
   presentationSchema,
+  slideSchema,
 } from '../entities/presentation/schema.ts'
 import { createEditorSession } from '../features/editor/session.ts'
 import { createMaterialsApi } from '../entities/material/api.ts'
+import { createResearchApi } from '../entities/material/research.ts'
+import type { ResearchQuote } from '../entities/material/research.ts'
 import { outlineSchema } from '../features/outline/model.ts'
 import { templatePreviewSchema } from '../features/design/api.ts'
 import {
@@ -34,6 +37,7 @@ import { createMaterialsMock } from '../mocks/materials.ts'
 import { exampleSnapshot } from '../mocks/example.ts'
 import { createMockServer } from '../mocks/server.ts'
 import { createApiClient } from '../shared/api/client.ts'
+import type { ApiClient } from '../shared/api/client.ts'
 import {
   capabilitiesSchema,
   errorBodySchema,
@@ -131,6 +135,16 @@ test('프론트엔드 형식이 계약의 올바른 예제를 모두 받아들�
   expect(elementSaveResultSchema.safeParse(example('element-patch-response.json')).success).toBe(true)
   const updated = eventEnvelopeSchema.parse(example('event-element-updated.json'))
   expect(elementChangeSchema.safeParse(updated.payload).success).toBe(true)
+
+  // 이 화면이 그리지 못하는 표와 차트, 새 도형은 원래 종류를 둔 자리 표시 요소로 읽는다
+  for (const [name, kind] of [['element-table.json', 'table'], ['element-chart.json', 'chart'], ['element-shape-star.json', 'shape'], ['element-shape-line-arrow.json', 'shape']]) {
+    expect(elementSchema.parse(example(name)), name).toMatchObject({ type: 'unknown', kind })
+  }
+  // 슬라이드 복제 응답과 만든 슬라이드 이벤트는 배경과 복사한 요소를 함께 담는다
+  const duplicated = slideSchema.parse((example('slide-duplicate-response.json') as { resource: unknown }).resource)
+  expect(duplicated.elements.map((element) => element.type)).toEqual(['shape', 'text'])
+  const created = eventEnvelopeSchema.parse(example('event-slide-created.json'))
+  expect(slideSchema.safeParse((created.payload as { resource: unknown }).resource).success).toBe(true)
 })
 
 test('모킹 서버의 응답과 이벤트, 편집 세션이 보내는 요청이 계약 스키마를 통과한다', async () => {
@@ -239,6 +253,19 @@ test('모킹 서버의 응답과 이벤트, 편집 세션이 보내는 요청이
   expect(check('document.schema.json', server.getDocument())).toEqual([])
 })
 
+
+test('인용을 붙인 조사 요청이 계약 예제와 같고 작업에 담긴 인용을 읽는다', async () => {
+  const request = example('material-research-quote-request.json') as { topic: string; followUpJobId: string; quote: ResearchQuote }
+  const bodies: unknown[] = []
+  const client = { request: async (_path: string, _schema: unknown, options: { body: unknown }) => {
+    bodies.push(options.body)
+    return jobSchema.parse(example('job-research-quoted.json'))
+  } } as unknown as ApiClient
+  const job = await createResearchApi(client).start('project', request.topic, 'key', { followUpJobId: request.followUpJobId }, request.quote)
+  expect(bodies).toEqual([request])
+  expect(check(stage2('MaterialResearchJobRequest'), bodies[0])).toEqual([])
+  expect(job.research?.quote).toEqual(request.quote)
+})
 
 test('인증 기능 지원 응답을 화면 계약으로 읽을 수 있다', () => {
   expect(authCapabilitiesSchema.safeParse(example('capabilities.json')).success).toBe(true)
