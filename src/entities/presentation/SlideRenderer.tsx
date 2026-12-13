@@ -35,6 +35,7 @@ function ElementView({ element }: { element: Element }) {
     )
   }
   if (element.type === 'image') return <ImageView element={element} />
+  if (element.type === 'unknown') return <div className={styles.missing} style={boxStyle(element)}>아직 표시하지 못하는 요소예요</div>
   return <ShapeView element={element} />
 }
 

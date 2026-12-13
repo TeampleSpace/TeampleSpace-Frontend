@@ -4,6 +4,7 @@ import type { Element, Slide } from '../../entities/presentation/schema.ts'
 export function describeElement(element: Element): string {
   if (element.type === 'text') return `텍스트 ${element.content.text.slice(0, 14)}`
   if (element.type === 'image') return `이미지 ${element.content.alt}`
+  if (element.type === 'unknown') return '표시하지 못하는 요소'
   return element.content.shape === 'ellipse' ? '도형 타원' : '도형 사각형'
 }
 

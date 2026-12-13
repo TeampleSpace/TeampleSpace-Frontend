@@ -88,9 +88,25 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 편집기, 최초 생성 결과, 파일 출력이 같은 형식을 쓴다.
 
 - 발표 문서는 `slideIds`로 순서를, `slides`로 내용을 가진다. 슬라이드도 `elementIds`와 `elements`를 가진다
+- 슬라이드의 선택 항목 `background`는 단색 `{ type: color, color }`, 그라디언트 `{ type: gradient, startColor, endColor, angle }`, 이미지 `{ type: image, fileObjectId, url, fit }` 가운데 하나다. 그라디언트는 도형의 `gradient`와 같은 뜻이다. 이미지의 `url`은 서버가 정하고 `fit`은 `cover` 또는 `contain`이며 없으면 `cover`로 본다. 배경은 모든 요소 아래에 그린다. 정하지 않은 슬라이드에는 항목이 없다
 - 요소 종류는 `text`, `shape`, `image`이고 종류에 따라 `content`와 `style`이 정해진다
 - 도형의 선택 항목 `style.gradient`는 시작 색 `startColor`, 끝 색 `endColor`, 각도 `angle`로 선형 그라디언트를 지정한다. 각도는 CSS와 같이 위쪽이 0도, 오른쪽이 90도이며 0에서 360까지 허용한다. 이 항목이 있으면 `fill`보다 우선하고 생략하면 기존 단색 또는 채우기 없음을 사용한다
-- 박스의 `style.cornerRadius`는 캔버스 픽셀 단위다. 화면에서 보이는 반경은 짧은 변의 절반까지다
+- 박스의 `style.cornerRadius`는 캔버스 픽셀 단위다. 화면에서 보이는 반경은 짧은 변의 절반까지다. 모든 도형에 받지만 그릴 때는 사각형과 말풍선만 쓴다
+- 도형 `content.shape`는 `rect`, `ellipse`, `line`, `triangle`, `star`, `polygon`, `bubble`이다. `line`은 상자의 왼쪽 가운데에서 오른쪽 가운데로 긋고 방향은 `rotation`이며 상자 높이는 그리는 데 쓰지 않는다. `fill`은 쓰지 않지만 다른 도형처럼 키는 있어야 하고 null이어도 된다. `triangle`은 꼭짓점이 위인 이등변 삼각형, `bubble`은 꼬리가 아래 왼쪽인 둥근 사각형 말풍선이다
+- `star`는 `content.points`(4에서 12 정수, 없으면 5)와 `content.innerRatio`(0.2에서 0.8, 없으면 0.5), `polygon`은 `content.sides`(5에서 12 정수, 없으면 6)를 둘 수 있다. 다른 도형에 오면 거절하고 서버는 없는 값을 채우지 않는다
+- 모든 도형의 `style.strokeDash`는 `solid`, `dash`, `dot`이고 없으면 `solid`다. 선의 `style.lineStart`, `style.lineEnd`는 `none` 또는 `arrow`이고 없으면 `none`이다. 화살표는 `line`에 `lineEnd: arrow`다
+- 선 끝 모양은 `line`에만, `gradient`는 `line`이 아닌 도형에만 둔다. 수정에서 `content`나 `style` 한쪽만 보내도 저장된 다른 쪽과 맞춰 보고 맞지 않으면 `VALIDATION_FAILED`다. 예를 들어 `lineEnd`가 있는 선을 `content`만 바꿔 사각형으로 만들 수 없고 `style`에서 선 끝 모양을 함께 빼서 보내야 한다. 예제는 [element-shape-line-arrow.json](examples/element-shape-line-arrow.json)과 [element-shape-star.json](examples/element-shape-star.json)이다
+- 요소 종류에 `table`(표)이 있다. 프론트는 모르는 종류를 자리만 표시한다. 표 `content.cells`는 행 배열이고 각 행은 셀 배열이다. 행은 1에서 20개, 열은 1에서 10개이고 모든 행의 셀 수가 같다. 셀은 `{ text, fill?, color?, bold?, align? }`이고 `text`는 500자(글자 수)까지, `fill`은 색 또는 null이다. 병합 셀은 없다. 선택 값 `columnWidths`는 열 수만큼, `rowHeights`는 행 수만큼의 양수 상대 비율이고 없으면 균등이다. `headerRow`가 true이면 첫 행에 `style.headerFill`과 `style.headerColor`를 쓴다. 예제는 [element-table.json](examples/element-table.json)이다
+- 표 `style`의 필수 항목은 `fontFamily`, `fontSize`, `color`, `borderColor`(색 또는 null), `borderWidth`(0 이상)이고 선택 항목은 `fill`(색 또는 null), `headerFill`, `headerColor`, `align`, `verticalAlign`, `lineHeight`와 공통 항목이다. 글꼴 이름과 글자 크기의 상한은 글상자와 같다
+- 표는 셀 하나를 고쳐도 `content`를 통째로 보낸다. 같은 표를 두 사람이 동시에 고치면 나중 저장이 `VERSION_CONFLICT`다. `content`의 64KB 상한은 표에도 같아서 가장 큰 표에 긴 글을 채우면 `VALIDATION_FAILED`다. AI 슬라이드 수정과 발표 대본 생성은 글상자만 읽고 표의 글은 읽지 않는다
+- 요소 종류에 `chart`(차트)가 있다. 차트 `content`는 `kind`(`bar`, `line`, `pie`), `categories`(1자에서 50자 글 1개에서 20개), `series`(1개에서 6개의 `{ name, values }`)와 선택 값 `title`(100자)이다. `name`은 50자까지이고 `values`는 수 배열이며 길이가 `categories`와 같다. 값은 유한한 수이고 절댓값이 1조 미만이다. 글 길이는 글자 수로 센다. 예제는 [element-chart.json](examples/element-chart.json)이다
+- `pie`는 첫 계열만 그린다. 계열이 여러 개 와도 받아 저장하지만 그리지 않는다. 첫 계열의 값은 0 이상이어야 하고 모두 0이면 받은 뒤 화면이 빈 원으로 그린다. `kind`만 바꾸는 수정도 `content`를 통째로 보내므로 이 조건은 보낸 `content` 안에서 판정한다
+- 차트 `style`의 필수 항목은 `fontFamily`, `fontSize`, `color`, `palette`(색 1개에서 12개)이고 선택 항목은 `showLegend`(없으면 true), `showValues`(없으면 false)와 공통 항목이다. `palette`는 계열 순서대로 쓰고 모자라면 처음부터 다시 쓰며 `pie`는 항목 순서대로 쓴다. 발표 생성이 그리는 차트는 지금처럼 도형과 글상자다. AI 슬라이드 수정과 발표 대본 생성은 차트의 글을 읽지 않는다
+- 글상자 `content.ranges`는 서식 구간 배열이고 200개까지다. 구간은 `start`, `end`와 서식 `bold`, `italic`, `underline`, `strike`(boolean), `color`(`#RRGGBB`)를 담고 서식이 하나 이상 있어야 한다. 위치는 `text`의 UTF-16 코드 단위(JS 문자열 인덱스)이고 줄바꿈은 한 단위다. 글 길이 2000자는 글자 수로 세지만 구간 위치는 UTF-16으로 세므로 이모지 하나는 두 단위다. `start`는 0 이상이고 `end`보다 작으며 `end`는 글의 UTF-16 길이 이하다. `start` 순으로 정렬하고 겹치지 않아야 하며 맞닿는 것은 된다. 대리 쌍 가운데를 자르지 않는 것은 보내는 쪽이 지킨다. 맞지 않으면 추가와 수정 모두 `VALIDATION_FAILED`다. 예제는 [element-text-ranges.json](examples/element-text-ranges.json)이다
+- `content`는 통째로 바뀌므로 `text`를 바꾸는 수정은 `ranges`도 같이 보낸다. `ranges` 없이 `text`만 보내면 구간이 사라진다. AI 슬라이드 수정이 글을 바꾼 글상자도 `ranges`가 사라진다. 변경 기록의 전 상태에는 구간까지 남아 그 `content`를 다시 보내면 구간이 돌아온다
+- 글상자 `style`의 선택 항목 `italic`, `underline`, `strike`(boolean, 구간 값과 둘 중 하나라도 true이면 적용), `list`(`none`, `bullet`, `number`, 줄 하나가 항목 하나), `verticalAlign`(`top`, `middle`, `bottom`), `letterSpacing`(글자 크기에 대한 배수, -0.2에서 2)을 넣을 수 있다. 구간의 `bold`가 true이면 700으로 그리고 글상자 `fontWeight`가 700 이상이면 그대로다
+- 모든 요소의 `style`에 공통 선택 항목 `opacity`(0에서 1), `shadow`, `locked`, `groupId`(UUID), `flipX`, `flipY`(boolean)를 넣을 수 있다. 이미지의 `style`은 이 항목만 받는다. `shadow`는 `color`, `blur`(0에서 100), `offsetX`와 `offsetY`(각각 -100에서 100, 캔버스 단위), `opacity`(0에서 1)를 모두 담는다. 예제는 [element-shape-common-style.json](examples/element-shape-common-style.json)이다
+- 서버는 공통 항목을 저장만 한다. 잠긴 요소의 수정을 거절하지 않고 같은 `groupId`의 짝을 보지 않는다. 같은 슬라이드에서 `groupId`가 같은 요소가 한 묶음이다. 없는 항목은 응답에도 없다
 - 이미지는 `fileObjectId`로만 참조한다. 임의 외부 URL은 넣을 수 없다
 - 이미지 응답의 `content`에는 받기 주소 `url`과 근거 자료 `materialId`가 늘 담긴다. 둘 다 서버가 정하고 요청에 넣어도 저장한 값을 쓴다. 직접 넣은 이미지의 `materialId`는 null이다
 - 출처 연결은 자료, 개정, 개정 번호를 고정한다. 자료가 지워지면 `sourceDeleted`로 표시한다
@@ -166,7 +182,7 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 
 | 명령 | 비교하는 버전 | 응답에 싣는 것 |
 | --- | --- | --- |
-| 슬라이드 추가 | `generation`, `orderVersion` | 새 슬라이드 `resource`, 바뀐 뒤의 `slideIds` |
+| 슬라이드 추가와 복제 | `generation`, `orderVersion` | 새 슬라이드 `resource`, 바뀐 뒤의 `slideIds` |
 | 슬라이드 삭제 | `generation`, `orderVersion` | 슬라이드 `tombstone`, 바뀐 뒤의 `slideIds` |
 | 슬라이드 순서 변경 | `generation`, `orderVersion` | 바뀐 뒤의 `slideIds` |
 | 요소 추가 | `generation` | 새 요소 `resource` |
@@ -174,12 +190,15 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 
 - 새 슬라이드와 새 요소의 식별자는 클라이언트가 만든다. 이미 쓰인 식별자는 `VALIDATION_FAILED`다
 - 슬라이드 추가는 `afterSlideId` 바로 뒤에 넣는다. null이거나 없으면 맨 앞이다
+- 슬라이드 추가에 `sourceSlideId`를 보내면 그 슬라이드를 복제한다. 원본의 `layoutId`, `background`, 지우지 않은 요소를 복사하고 `resource`에 복사된 요소가 모두 담긴다. 원본은 이 발표의 지금 세대에 남은 슬라이드여야 하고 아니면 `VALIDATION_FAILED`와 `fieldErrors`의 `sourceSlideId`다. 다른 프로젝트의 슬라이드도 같은 오류다. `layoutId`를 함께 보내면 `VALIDATION_FAILED`다
+- 복사한 요소는 서버가 새 식별자를 만들고 버전 1에서 시작한다. 위치와 크기, 회전, 쌓임 순서(같은 `z` 안의 순서 포함), 내용, 스타일, `sourceRefs`, 이미지의 `fileObjectId`, `url`, `materialId`는 그대로다. `style.groupId`는 원본 묶음마다 새 값 하나로 바뀌어 복사본 안에서는 묶음이 이어지고 원본과는 끊긴다. 복제는 변경 이력에 남지 않는다
 - 슬라이드 순서 변경은 지금 있는 슬라이드를 빠짐없이 한 번씩 담은 전체 순서를 보낸다. 빠지거나 겹치면 `VALIDATION_FAILED`다
 - 슬라이드 목록을 바꾸는 명령은 `orderVersion`이 다르면 덮어쓰지 않고 `VERSION_CONFLICT`와 `currentVersions`를 돌려준다. 받은 쪽은 이벤트나 동기화 스냅샷으로 최신 순서를 얻은 뒤 사용자가 다시 시도한다
 - 슬라이드 목록이 바뀌면 `presentationVersion`과 `orderVersion`이 함께 1씩 오른다. 요소가 생기거나 지워지면 그 슬라이드의 `slideVersion`과 `presentationVersion`이 1씩 오른다
 - 삭제는 표시만 남긴다. 지운 슬라이드와 요소는 스냅샷에 나오지 않고 `tombstone`의 `version`은 지울 때 올린 버전이다. 지운 슬라이드에 있던 요소와 지운 요소의 수정은 `VERSION_CONFLICT`다
 - 마지막 남은 슬라이드는 지울 수 없고 `VALIDATION_FAILED`다
-- 요소 추가는 내용과 스타일을 요소 종류에 맞게 검증한다. 글상자 글은 2000자, 글꼴 이름은 100자, 글자 크기는 400, 이미지 설명은 255자까지다. 넘으면 추가와 수정 모두 `VALIDATION_FAILED`다. 슬라이드 하나에 요소는 200개까지이고 넘는 추가는 `VALIDATION_FAILED`와 `fieldErrors`의 `element`, `LIMIT_EXCEEDED`다. 이미지는 그 프로젝트에 올린 PNG, JPEG, WebP 파일만 놓을 수 있고 GIF와 다른 프로젝트 파일은 `VALIDATION_FAILED`다. 올리기와 받기는 메모 이미지와 같은 주소를 쓴다
+- 슬라이드 수정 `PATCH /v1/slides/{slideId}`는 `SlideUpdateRequest`로 `patch.background`만 바꾼다. null이면 배경을 지운다. `generation`만 비교하고 슬라이드 버전은 비교하지 않아 마지막 저장이 이긴다. 저장하면 `slideVersion`과 `presentationVersion`이 1씩 오르고 같은 값을 다시 저장해도 오른다. 응답에는 바뀐 뒤의 `background`(지웠으면 null)와 `slideVersion`, `presentationVersion`, `generation`이 담긴다. 이미지 배경은 요소 이미지와 같이 그 프로젝트의 PNG, JPEG, WebP 파일만 되고 `url`을 보내면 `VALIDATION_FAILED`다. 변경 이력에는 남지 않는다
+- 요소 추가는 내용과 스타일을 요소 종류에 맞게 검증한다. 글상자 글은 2000자, 글꼴 이름은 100자, 글자 크기는 400, 이미지 설명은 255자까지다. `content`와 `style`은 각각 JSON으로 64KB까지다. 넘으면 추가와 수정 모두 `VALIDATION_FAILED`다. 슬라이드 하나에 요소는 200개까지이고 넘는 추가는 `VALIDATION_FAILED`와 `fieldErrors`의 `element`, `LIMIT_EXCEEDED`다. 이미지는 그 프로젝트에 올린 PNG, JPEG, WebP 파일만 놓을 수 있고 GIF와 다른 프로젝트 파일은 `VALIDATION_FAILED`다. 올리기와 받기는 메모 이미지와 같은 주소를 쓴다
 - 발표 생성은 슬라이드의 근거 자료 중 첫 이미지 파일 자료를 그 슬라이드에 놓고 `materialId`를 담는다. 이 슬라이드는 글과 도형의 가로 폭을 줄여 오른쪽에 4:3 칸(x 896, y 240, 320x240)을 비우고 이미지는 칸 가운데에 비율을 지켜 놓인다. 글이 길어 줄인 폭에 들어가지 않으면 원래 폭으로 만들고 빈 자리를 찾는다. 캔버스를 덮는 배경 말고는 글상자, 도형과 겹치지 않으며 자리가 없거나 놓지 못하면 이미지 없이 만들고 생성은 실패하지 않는다
 - 지워지는 요소의 열린 편집 묶음은 닫는다
 
@@ -191,6 +210,7 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 - 요소 변경 이벤트의 `payload`는 요소 수정 응답과 같은 항목을 쓴다. 응답과 이벤트 중 어느 쪽이 먼저 와도 같은 `clientMutationId`와 버전으로 한 번만 반영한다. 이미 가진 것보다 오래된 요소 버전은 버린다
 - 문서 버전을 올리는 이벤트는 `presentationVersion`과 `generation`을 싣는다. 받은 `presentationVersion`이 알고 있는 값보다 2 이상 크면 중간 변경을 놓친 것이므로 동기화 스냅샷을 다시 읽는다
 - 요소 추가도 `element.updated`로 전달한다. 모르는 요소면 `resource`의 `slideId`가 가리키는 슬라이드에 더한다. 요소 삭제는 `element.deleted`와 `tombstone`이다
+- `slide.updated`는 슬라이드 수정 응답과 같은 항목을 `payload`에 싣고 `resourceId`가 슬라이드, `resourceVersion`이 새 슬라이드 버전이다. 받는 쪽은 그 슬라이드의 배경을 `payload.background`로 바꾸고 null이면 지운다
 - `slide.created`, `slide.deleted`, `slide.order.updated`의 `payload`는 해당 응답과 같은 항목을 쓰고 바뀐 뒤의 전체 순서 `slideIds`를 싣는다. 받는 쪽은 자기 목록을 이 순서로 맞춘다
 - 변경 묶음 이벤트의 `payload`는 `changeId`와 `groupState`다
 - `presence.updated`는 일시적인 커서 표시라 SSE `id` 없이 오고 다시 받을 수 있다고 보장하지 않는다. `data`는 `PresenceUpdated` 형식으로 나를 뺀 팀원의 현재 커서 전체 목록이며, 목록이 바뀔 때만 온다. 목록에 없는 팀원의 커서는 지운다
@@ -223,9 +243,10 @@ const validateError = ajv.getSchema("api.schema.json#/$defs/ErrorResponse");
 | 요소 수정 | `PATCH /v1/slides/{slideId}/elements/{elementId}` | `ElementPatchRequest`, `MutationResponse` | 구현. 버전 충돌과 닫힌 묶음은 `currentVersions`를 담은 409로 응답하고 같은 멱등키에는 같은 응답을 돌려준다. 요소 종류에 맞지 않는 내용과 스타일은 `VALIDATION_FAILED`다 | 4단계 |
 | 요소 추가 | `POST /v1/slides/{slideId}/elements` | `ElementCreateRequest`, `MutationResponse` | 구현. 텍스트, 도형, 이미지를 받는다 | 4단계 |
 | 요소 삭제 | `DELETE /v1/slides/{slideId}/elements/{elementId}` | `ElementDeleteRequest`, `MutationResponse` | 구현 | 4단계 |
-| 슬라이드 추가 | `POST /v1/presentations/{presentationId}/slides` | `SlideCreateRequest`, `MutationResponse` | 구현 | 4단계 |
+| 슬라이드 추가 | `POST /v1/presentations/{presentationId}/slides` | `SlideCreateRequest`, `MutationResponse` | 구현. `sourceSlideId`를 보내면 복제한다 | 4단계 |
 | 슬라이드 삭제 | `DELETE /v1/slides/{slideId}` | `SlideDeleteRequest`, `MutationResponse` | 구현. 마지막 슬라이드는 지울 수 없다 | 4단계 |
 | 슬라이드 순서 변경 | `PUT /v1/presentations/{presentationId}/slide-order` | `SlideOrderRequest`, `MutationResponse` | 구현 | 4단계 |
+| 슬라이드 수정 | `PATCH /v1/slides/{slideId}` | `SlideUpdateRequest`, `MutationResponse` | 구현. 배경만 바꾼다. 세대만 비교하고 마지막 저장이 이긴다 | 4단계 |
 | AI 수정 제안 | `POST /v1/slides/{slideId}/ai-revision-jobs` | `SlideRevisionRequest`, `Job`, `SlideRevisionResult` | 구현. 슬라이드의 텍스트 요소 글만 고친 제안을 작업 결과에 담는다. 적용 전에는 문서를 바꾸지 않는다. 같은 슬라이드에 진행 중인 수정이 있으면 `REQUEST_IN_PROGRESS`다. 새 작업은 사용자마다 한 시간에 20번까지이고 넘으면 `RATE_LIMITED`와 `Retry-After`다. 제공자가 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.aiRevision`이 false다 | 4단계 |
 | AI 수정 적용 | `POST /v1/ai-proposals/{proposalId}/apply` | `SlideRevisionApplied` | 구현. 제안 식별자는 작업 식별자다. 요청자만 적용한다. 모든 대상이 기준 버전 그대로일 때만 요소 수정 경로로 한 번에 반영하고, 하나라도 바뀌었으면 아무것도 바꾸지 않고 `VERSION_CONFLICT`다 | 4단계 |
 | 발표 대본 생성 | `POST /v1/presentations/{presentationId}/script-jobs` | `Job`, `PresentationScriptResult` | 구현. 본문 없음. 발표 전체의 슬라이드별 키워드 3개에서 6개와 전환 멘트 한 줄을 만든다. 진행 중인 작업이 있으면 그 작업을 돌려준다. 제공자가 꺼져 있으면 `SERVICE_UNAVAILABLE`이고 `featureFlags.presentationScript`가 false다 | 4단계 |
