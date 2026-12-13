@@ -11,7 +11,7 @@ import type {
 } from '../../../entities/presentation/schema.ts'
 import { clientToDoc, deltaToDoc, zoomShortcut } from '../coords.ts'
 import { describeElement } from '../describe.ts'
-import { boxFrom, coversCanvas, touching, union } from '../selection.ts'
+import { boxFrom, coversCanvas, isPinned, touching, union } from '../selection.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
 import { withText } from '../../../entities/presentation/schema.ts'
@@ -213,8 +213,9 @@ export function SlideStage({
       if (!isChosen(id)) onSelect([id])
       return
     }
-    // 슬라이드 전체를 덮는 배경은 끌면 선택 상자를 그리게 무대로 넘긴다
+    // 슬라이드 전체를 덮는 배경과 잠근 요소는 끌면 선택 상자를 그리게 무대로 넘긴다
     const element = byId(id)
+    if (isPinned(element)) return
     if (element && coversCanvas(element, canvas) && !(isChosen(id) && chosen.length > 1)) return
     event.stopPropagation()
     // Shift를 누르고 누르면 선택에 더하거나 뺀다
@@ -281,10 +282,17 @@ export function SlideStage({
       // 좌표 항목은 통째로 보낸다
       return x === geometry.x && y === geometry.y ? [] : [{ id, patch: { geometry: { ...geometry, x, y } } }]
     })
-    if (changes.length === 0) return
     // 놓는 순간 한 번의 명령으로 저장한다
-    onChangeMany(changes)
-    for (const { id } of changes) onCommit(id)
+    save(changes, true)
+  }
+
+  // 끄는 동안 팀원이 잠갔을 수 있어 보내기 직전에 다시 보고 잠긴 요소는 빼고 알린다
+  function save(changes: { id: string; patch: { geometry: Geometry } }[], commit: boolean) {
+    const open = changes.filter(({ id }) => !locked(id))
+    if (open.length < changes.length) onBlocked?.()
+    if (open.length === 0) return
+    onChangeMany(open)
+    if (commit) for (const { id } of open) onCommit(id)
   }
 
   function frame() {
@@ -300,16 +308,15 @@ export function SlideStage({
       const geometry = current && base?.[id] ? rebased(current, base[id], value) : value
       return current && !same(current, geometry) ? [{ id, patch: { geometry } }] : []
     })
-    if (changes.length === 0) return
-    onChangeMany(changes)
-    if (commit) for (const { id } of changes) onCommit(id)
+    save(changes, commit)
   }
 
   // 빈 곳이나 배경에서 끌기 시작하면 선택 상자를 그린다. Shift를 누르면 원래 선택에 더한다
   function startMarquee(event: PointerEvent<HTMLDivElement>) {
     // 우클릭은 메뉴가 선택을 정한다
     if (event.button !== 0) return
-    const press = event.target instanceof Element ? event.target.closest('[data-element]')?.getAttribute('data-element') ?? undefined : undefined
+    const hit = event.target instanceof Element ? event.target.closest('[data-element]')?.getAttribute('data-element') ?? undefined : undefined
+    const press = hit && !isPinned(byId(hit)) ? hit : undefined
     if (!event.shiftKey) onSelect([])
     const box = frame()
     if (!box) return

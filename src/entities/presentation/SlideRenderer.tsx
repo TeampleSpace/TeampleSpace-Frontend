@@ -4,6 +4,7 @@ import type { Element, ImageElement, Presentation, ShapeElement, Slide, TextElem
 import styles from './SlideRenderer.module.css'
 import { textBlocks, textStyle, verticalJustify } from './textStyle.ts'
 import { strokeBox } from './strokeBox.ts'
+import { effectStyle } from './effects.ts'
 import { gradientLine } from './gradient.ts'
 import { SlideBackground } from './SlideBackground.tsx'
 import { bubblePath, dashArray, lineShape, pointList, polygonPoints, starPoints, trianglePoints } from './shapes.ts'
@@ -20,14 +21,8 @@ type Props = {
 }
 
 function boxStyle(element: Element): CSSProperties {
-  const { x, y, width, height, rotation } = element.geometry
-  return {
-    left: x,
-    top: y,
-    width,
-    height,
-    transform: rotation ? `rotate(${rotation}deg)` : undefined,
-  }
+  const { x, y, width, height } = element.geometry
+  return { left: x, top: y, width, height, ...effectStyle(element) }
 }
 
 function ElementView({ element }: { element: Element }) {

@@ -39,10 +39,14 @@ export function coversCanvas(element: Element, canvas: { width: number; height: 
   return contains(bounds(element.geometry), { x: 0, y: 0, ...canvas })
 }
 
+// 잠근 요소. 화면에서 누르거나 끌어 고르지 않고 옮기지도 않는다. 우클릭과 키보드로는 골라 풀 수 있다
+export const isPinned = (element?: Element) => Boolean(element && element.type !== 'unknown' && element.style.locked)
+
 // 끌어 만든 상자에 조금이라도 닿는 요소. 상자를 통째로 품은 요소는 그 안에서 끌기 시작한 바탕으로 보고 고르지 않는다
 export function touching(area: Box, elements: Element[]): string[] {
   return elements
     .filter((element) => {
+      if (isPinned(element)) return false
       const box = bounds(element.geometry)
       const meets = box.x <= area.x + area.width && area.x <= box.x + box.width && box.y <= area.y + area.height && area.y <= box.y + box.height
       return meets && !contains(box, area)
