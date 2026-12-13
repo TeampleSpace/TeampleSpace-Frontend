@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
+import type { CSSProperties, KeyboardEvent, MutableRefObject, PointerEvent } from 'react'
 import type {
   Element,
   ElementPatch,
@@ -7,21 +7,18 @@ import type {
   Presentation,
   ShapeElement,
   Slide,
-  TextElement,
 } from '../../../entities/presentation/schema.ts'
-import { clientToDoc, deltaToDoc, zoomShortcut } from '../coords.ts'
+import { clientToDoc, deltaToDoc } from '../coords.ts'
 import { describeElement } from '../describe.ts'
 import { boxFrom, coversCanvas, isPinned, toggleGroup, touching, union, withGroups } from '../selection.ts'
 import { snap } from '../snap.ts'
 import type { Guide } from '../snap.ts'
-import { withText } from '../../../entities/presentation/schema.ts'
-import { textBlocks, textStyle } from '../../../entities/presentation/textStyle.ts'
-import { SlideRenderer, TextBody } from '../../../entities/presentation/SlideRenderer.tsx'
-import rendererStyles from '../../../entities/presentation/SlideRenderer.module.css'
-import { fittedHeight } from '../textFit.ts'
+import { SlideRenderer } from '../../../entities/presentation/SlideRenderer.tsx'
 import { colorOf } from '../../presence/viewers.ts'
 import { rebased } from '../resize.ts'
 import { CropFrame } from './CropFrame.tsx'
+import { TextEditor } from './TextEditor.tsx'
+import type { RangeTarget } from './TextEditor.tsx'
 import type { Rect } from '../crop.ts'
 import { TransformFrame } from './TransformFrame.tsx'
 import styles from './SlideStage.module.css'
@@ -45,70 +42,6 @@ type RadiusDrag = {
 // 이 거리 안으로 가까워지면 기준선에 붙인다. 화면 픽셀 단위다
 const snapDistance = 6
 
-// 한글 조합 입력을 받는 글상자. 조합 중인지 함께 알린다
-function TextEditor({
-  element,
-  readOnly,
-  onInput,
-  onDone,
-}: {
-  element: TextElement
-  readOnly: boolean
-  onInput: (value: string, composing: boolean) => void
-  // Esc로 끝냈으면 키보드로 이어서 조작할 수 있게 요소로 포커스를 돌려준다
-  onDone: (escaped: boolean) => void
-}) {
-  const composing = useRef(false)
-  const escaped = useRef(false)
-  const { x, y, width, height } = element.geometry
-  const { list = 'none', verticalAlign = 'top' } = element.style
-  // 세로 정렬은 구간 서식을 뺀 글 높이만큼 위를 띄운다. 입력창은 구간 서식을 그릴 수 없다
-  const need = verticalAlign === 'top' ? undefined : fittedHeight({ ...element, content: { text: element.content.text } })
-  const pad = need === undefined ? 0 : Math.max(0, height - need) * (verticalAlign === 'middle' ? 0.5 : 1)
-  const indent = list === 'none' ? undefined : textBlocks(element)[0].indent
-
-  return <>
-    {/* 목록 표식은 입력창 밑에 같은 줄 배치로 깐다 */}
-    {list !== 'none' && (
-      <div className={rendererStyles.text} aria-hidden="true"
-        style={{ left: x, top: y + pad, width, ...textStyle(element), textDecorationLine: undefined, pointerEvents: 'none' }}>
-        <TextBody element={element} plain />
-      </div>
-    )}
-    <textarea
-      className={styles.textEditor}
-      style={{ left: x, top: y, width, height, ...textStyle(element), paddingTop: pad, paddingLeft: indent && `${indent}em` }}
-      aria-label="텍스트 편집"
-      autoFocus
-      readOnly={readOnly}
-      // 서버와 같은 상한이다
-      maxLength={2000}
-      // 화면용 문서의 글을 그대로 보여 준다. 내 입력이 없을 때 온 다른 사람의 수정도 바로 보인다
-      value={element.content.text}
-      onChange={(event) => onInput(event.target.value, composing.current)}
-      onCompositionStart={() => {
-        composing.current = true
-      }}
-      onCompositionEnd={(event) => {
-        // 조합이 끝난 글자부터 저장 대기 시간을 센다
-        composing.current = false
-        onInput(event.currentTarget.value, false)
-      }}
-      onBlur={() => onDone(escaped.current)}
-      onKeyDown={(event) => {
-        // 입력 중의 키는 요소 조작으로 넘기지 않는다. 저장과 배율 단축키만 편집 화면이 받게 둔다
-        const save = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code || `Key${event.key.toUpperCase()}`) === 'KeyS'
-        if (!save && !zoomShortcut(event)) event.stopPropagation()
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-          escaped.current = true
-          event.currentTarget.blur()
-        }
-      }}
-      onPointerDown={(event) => event.stopPropagation()}
-    />
-  </>
-}
-
 type Props = {
   canvas: Presentation['canvas']
   slide: Slide
@@ -129,6 +62,9 @@ type Props = {
   onCommit: (elementId: string) => void
   // 고른 요소 중 잠긴 것이 있어 묶음을 옮기지 못했다
   onBlocked?: () => void
+  // 편집 중인 글상자에서 고른 글에 서식을 주는 통로와 구간 상한 안내
+  rangeTarget?: MutableRefObject<RangeTarget | null>
+  onRangeLimit?: () => void
   cursors?: StageCursor[]
   // 내 포인터의 문서 좌표. 캔버스를 벗어나면 null이다
   onPointer?: (point: { x: number; y: number } | null) => void
@@ -161,6 +97,8 @@ export function SlideStage({
   onChangeMany,
   onCommit,
   onBlocked,
+  rangeTarget,
+  onRangeLimit,
   cursors = [],
   onPointer,
   crop,
@@ -532,9 +470,9 @@ export function SlideStage({
               key={editing.id}
               element={editing}
               readOnly={locked(editing.id)}
-              onInput={(value, composing) =>
-                onChange(editing.id, { content: withText(editing.content, value) }, { composing })
-              }
+              formatRef={rangeTarget}
+              onLimit={onRangeLimit}
+              onInput={(content, composing) => onChange(editing.id, { content }, { composing })}
               onDone={(escaped) => {
                 onCommit(editing.id)
                 onEditingChange(undefined)
