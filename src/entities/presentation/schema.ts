@@ -39,6 +39,19 @@ const elementBase = {
   deletedAt: z.string().optional(),
 }
 
+// 글상자, 도형, 이미지에 공통인 꾸밈과 편집 속성
+// 그림자는 다섯 값이 모두 있어야 하고 묶음은 같은 슬라이드에서 groupId가 같은 요소다
+export const shadowSchema = z.object({ color, blur: z.number(), offsetX: z.number(), offsetY: z.number(), opacity: z.number() })
+export type Shadow = z.infer<typeof shadowSchema>
+const commonStyle = {
+  opacity: z.number().min(0).max(1).optional(),
+  shadow: shadowSchema.optional(),
+  locked: z.boolean().optional(),
+  groupId: z.string().optional(),
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
+}
+
 // 글 일부의 서식. 위치는 UTF-16 단위(JS 문자열 인덱스)다
 export const textRangeSchema = z.looseObject({
   start: z.number().int().min(0),
@@ -73,6 +86,7 @@ export const textElementSchema = z.object({
     verticalAlign: z.enum(['top', 'middle', 'bottom']).optional(),
     // 글자 크기에 대한 배수
     letterSpacing: z.number().optional(),
+  ...commonStyle,
   }),
 })
 
@@ -96,6 +110,7 @@ export const shapeElementSchema = z.object({
     lineStart: z.enum(['none', 'arrow']).optional(),
     lineEnd: z.enum(['none', 'arrow']).optional(),
     gradient: z.object({ startColor: color, endColor: color, angle: z.number().min(0).max(360) }).optional(),
+  ...commonStyle,
   }),
 })
 
@@ -119,7 +134,7 @@ export const imageElementSchema = z.object({
     url: z.string().optional(),
     materialId: z.string().nullable().optional(),
   }),
-  style: z.looseObject({}),
+  style: z.looseObject(commonStyle),
 })
 
 // 모르는 종류이거나 모르는 값이 든 요소. 자리만 표시하고 위치와 크기, 삭제만 받는다
