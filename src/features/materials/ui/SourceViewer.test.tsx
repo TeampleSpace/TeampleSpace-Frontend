@@ -239,6 +239,8 @@ test('원문 주소가 만료되면 다시 발급받고 보던 쪽을 유지한�
   mount()
   const popup = await openViewer()
   await popup.findByText('PDF · 1쪽 / 3쪽')
+  // 쪽 수 글자는 문서를 열면 바로 보인다. 첫 쪽 그리기가 끝난 뒤에 넘겨야 두 쪽이 모두 그려진다
+  await waitFor(() => expect(pdf.rendered).toEqual([1]))
   fireEvent.click(popup.getByRole('button', { name: '다음 쪽' }))
   await waitFor(() => expect(pdf.rendered).toEqual([1, 2]))
   // 다음 쪽을 읽다가 주소가 만료된다
