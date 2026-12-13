@@ -35,6 +35,7 @@ import { SlideRevision } from './SlideRevision.tsx'
 import { ScriptPanel } from './ScriptPanel.tsx'
 import { SlideList } from './SlideList.tsx'
 import { ExportButton } from './ExportDialog.tsx'
+import { PresentControls } from './PresentControls.tsx'
 import type { Capabilities } from '../../../shared/api/contract.ts'
 import { useScript } from '../script.ts'
 import type { ScriptControl } from '../script.ts'
@@ -320,6 +321,7 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
           </p>
         </div>
         <Link to={`/projects/${projectId}?team=1`}>팀원 {state.memberCount}명</Link>
+        <PresentControls canvas={view.canvas} slides={view.slides} currentId={slide.id} script={presentationScript ? script.script : undefined} />
         <ExportButton session={session} formats={exportFormats} projectName={projectName} />
       </header>
 
