@@ -5,7 +5,8 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { elementSaveResultSchema } from '../../../entities/presentation/schema.ts'
 import type { EditorSnapshot, Element } from '../../../entities/presentation/schema.ts'
-import table from '../../../../contracts/examples/element-table.json'
+// 병합 셀이 든 표는 이 화면이 그리지 못해 자리 표시 요소로 읽는다
+import table from '../../../../contracts/examples/invalid/element-table-merged-cell.json'
 import chart from '../../../../contracts/examples/element-chart.json'
 import { exampleSnapshot } from '../../../mocks/example.ts'
 import { createMockServer } from '../../../mocks/server.ts'
@@ -442,6 +443,38 @@ test('도형을 삽입하고 색상과 크기를 저장해 다시 열 수 있다
   fireEvent.keyDown(reopened.find((button) => button.getAttribute('data-element') === id)!, { key: ' ' })
   expect((screen.getByLabelText('채우기 색상') as HTMLInputElement).value).toBe('#345678')
   expect((screen.getByRole('spinbutton', { name: /너비/ }) as HTMLInputElement).value).toBe('310')
+})
+
+test('표를 넣고 키보드로 셀을 옮기며 고친 것은 한 단계로 되돌리고 행 넣기와 열 경계 옮기기를 저장한다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  fireEvent.change(screen.getByRole('combobox', { name: '표 행 수' }), { target: { value: '2' } })
+  fireEvent.change(screen.getByRole('combobox', { name: '표 열 수' }), { target: { value: '2' } })
+  fireEvent.click(screen.getByRole('button', { name: '표 추가' }))
+  const selected = await screen.findByRole('button', { name: '표 2행 2열', pressed: true })
+  const id = selected.getAttribute('data-element')!
+  const table = () => server.getDocument().slides.flatMap((slide) => slide.elements).find((el) => el.id === id)! as unknown as
+    { content: { cells: { text: string }[][]; columnWidths?: number[]; headerRow?: boolean } }
+  await waitFor(() => expect(table().content).toMatchObject({ headerRow: true, cells: [[{ text: '' }, { text: '' }], [{ text: '' }, { text: '' }]] }))
+
+  fireEvent.keyDown(selected, { key: 'Enter' })
+  const first = screen.getByRole('textbox', { name: '표 1행 1열 셀 편집' })
+  fireEvent.change(first, { target: { value: '이름' } })
+  fireEvent.keyDown(first, { key: 'Tab' })
+  const second = screen.getByRole('textbox', { name: '표 1행 2열 셀 편집' })
+  fireEvent.change(second, { target: { value: '점수' } })
+  fireEvent.change(second, { target: { value: 'a'.repeat(501) } })
+  expect((second as HTMLTextAreaElement).value).toBe('점수')
+  fireEvent.keyDown(second, { key: 'Escape' })
+  await waitFor(() => expect(table().content.cells[0].map((cell) => cell.text)).toEqual(['이름', '점수']))
+  undo()
+  await waitFor(() => expect(table().content.cells[0].map((cell) => cell.text)).toEqual(['', '']))
+
+  fireEvent.click(screen.getByRole('button', { name: '아래에 행 넣기' }))
+  await waitFor(() => expect(table().content.cells).toHaveLength(3))
+  fireEvent.keyDown(screen.getByRole('separator', { name: '1열과 2열 경계' }), { key: 'ArrowRight' })
+  await waitFor(() => expect(table().content.columnWidths?.[0]).toBeGreaterThan(table().content.columnWidths![1]))
 })
 
 test('원 차트를 넣고 패널에서 제목과 값을 고치면 저장하고 편집 한 번씩 되돌린다', async () => {
