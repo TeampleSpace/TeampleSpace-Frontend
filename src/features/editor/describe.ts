@@ -1,10 +1,20 @@
-import type { Element, Slide } from '../../entities/presentation/schema.ts'
+import type { Element, Slide, UnknownElement } from '../../entities/presentation/schema.ts'
+
+const kindNames: Record<string, string> = { table: '표', chart: '차트', shape: '도형' }
+const shapeNames: Record<string, string> = { line: '선', triangle: '삼각형', star: '별', polygon: '다각형', bubble: '말풍선' }
+
+// 표시하지 못하는 요소의 원래 종류. 아는 이름은 한글로, 모르는 이름은 서버가 준 그대로 쓴다
+export function kindName(element: UnknownElement): string {
+  const kind = kindNames[element.kind] ?? element.kind
+  const shape = element.kind === 'shape' && typeof element.content.shape === 'string' ? element.content.shape : undefined
+  return shape ? `${kind} ${shapeNames[shape] ?? shape}` : kind
+}
 
 // 목록과 안내에 쓰는 요소 이름
 export function describeElement(element: Element): string {
   if (element.type === 'text') return `텍스트 ${element.content.text.slice(0, 14)}`
   if (element.type === 'image') return `이미지 ${element.content.alt}`
-  if (element.type === 'unknown') return '표시하지 못하는 요소'
+  if (element.type === 'unknown') return `표시하지 못하는 요소 ${kindName(element)}`
   return element.content.shape === 'ellipse' ? '도형 타원' : '도형 사각형'
 }
 

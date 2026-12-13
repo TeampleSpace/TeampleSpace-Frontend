@@ -1247,7 +1247,7 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   const live = () => server.getDocument().slides.find((candidate) => candidate.id === slideId)!.elements
   const stored = () => live().find((element) => element.id === table.id) as unknown as typeof table | undefined
 
-  const placeholder = await screen.findByRole('button', { name: '표시하지 못하는 요소' })
+  const placeholder = await screen.findByRole('button', { name: '표시하지 못하는 요소 표' })
   expect(screen.getByText('아직 표시하지 못하는 요소예요')).toBeTruthy()
 
   // 팀원이 모르는 종류를 더해도 스냅샷을 다시 읽지 않고 자리 표시로 더한다
@@ -1257,6 +1257,7 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
     body: { generation: 1, clientMutationId: crypto.randomUUID(), element: { id: crypto.randomUUID(), type: 'chart', geometry: chart.geometry, content: chart.content, style: chart.style } },
   })
   await waitFor(() => expect(screen.getAllByText('아직 표시하지 못하는 요소예요')).toHaveLength(2))
+  expect(screen.getByRole('button', { name: '표시하지 못하는 요소 차트' })).toBeTruthy()
   expect(session.getState().stats.snapshots).toBe(1)
 
   fireEvent.keyDown(placeholder, { key: ' ' })
