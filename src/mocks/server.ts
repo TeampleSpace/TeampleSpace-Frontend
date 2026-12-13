@@ -2,7 +2,7 @@ import {
   elementSaveRequestSchema,
   elementSchema,
 } from '../entities/presentation/schema.ts'
-import type { EditorSnapshot, Element } from '../entities/presentation/schema.ts'
+import type { EditorSnapshot, Element, Slide } from '../entities/presentation/schema.ts'
 import errorCodes from '../../contracts/error-codes.json'
 import { REQUEST_ID_HEADER } from '../shared/api/contract.ts'
 import type { EventEnvelope } from '../shared/api/contract.ts'
@@ -390,6 +390,56 @@ export function createMockServer(
     return Promise.resolve(json(200, response))
   }
 
+  // 슬라이드 추가, 복제, 삭제, 순서 변경. 목록 버전이 다르면 거절하고 같은 요청을 다시 보내면 처음 결과를 돌려준다
+  const listResults = new Map<string, unknown>()
+  function changeSlides(actorId: string, method: string, path: string, init: RequestInit): Response | undefined {
+    const presentation = `/v1/presentations/${doc.id}`
+    const removeId = method === 'DELETE' ? path.match(/^\/v1\/slides\/([^/]+)$/)?.[1] : undefined
+    const kind = method === 'POST' && path === `${presentation}/slides` ? 'slide.created'
+      : method === 'PUT' && path === `${presentation}/slide-order` ? 'slide.order.updated'
+        : removeId ? 'slide.deleted' : undefined
+    if (!kind) return undefined
+    const body = JSON.parse(String(init.body)) as {
+      generation: number; orderVersion: number; clientMutationId: string
+      slideId?: string; afterSlideId?: string | null; sourceSlideId?: string; slideIds?: string[]
+    }
+    const replay = listResults.get(body.clientMutationId)
+    if (replay) return json(200, replay)
+    if (body.orderVersion !== doc.orderVersion || body.generation !== doc.generation) {
+      return json(statusOf('VERSION_CONFLICT'), errorBody('VERSION_CONFLICT', '슬라이드 목록이 바뀌었어요.', { fieldErrors: [] }))
+    }
+    const invalid = () => json(statusOf('VALIDATION_FAILED'), errorBody('VALIDATION_FAILED', '입력을 확인해 주세요.', { fieldErrors: [] }))
+    let resource: Slide | undefined
+    let tombstone: object | undefined
+    if (kind === 'slide.created') {
+      const source = doc.slides.find((slide) => slide.id === body.sourceSlideId)
+      const id = body.slideId ?? `slide_${doc.slides.length + 1}`
+      // 복제는 요소마다 새 식별자를 받는다
+      const elements = (source?.elements ?? []).map((element) => ({ ...structuredClone(element), id: `${id}_${element.id}`, slideId: id, version: 1 }))
+      resource = { id, presentationId: doc.id, generation: doc.generation, version: 1, layoutId: source?.layoutId, elementIds: elements.map((element) => element.id), elements }
+      const at = body.afterSlideId ? doc.slides.findIndex((slide) => slide.id === body.afterSlideId) + 1 : 0
+      doc.slides.splice(at, 0, resource)
+    } else if (kind === 'slide.deleted') {
+      const index = doc.slides.findIndex((slide) => slide.id === removeId)
+      if (index < 0) return json(statusOf('NOT_FOUND'), errorBody('NOT_FOUND', '대상을 찾을 수 없어요.'))
+      if (doc.slides.length === 1) return invalid()
+      const [slide] = doc.slides.splice(index, 1)
+      tombstone = { resourceType: 'slide', id: slide.id, version: slide.version + 1, deletedAt: new Date(now()).toISOString() }
+    } else {
+      const ids = body.slideIds ?? []
+      if (ids.length !== doc.slides.length || ids.some((id) => !doc.slides.some((slide) => slide.id === id))) return invalid()
+      doc.slides = ids.map((id) => doc.slides.find((slide) => slide.id === id)!)
+    }
+    doc.slideIds = doc.slides.map((slide) => slide.id)
+    doc.orderVersion += 1
+    doc.version += 1
+    const change = { ...(resource ? { resource } : {}), ...(tombstone ? { tombstone } : {}), slideIds: doc.slideIds, presentationVersion: doc.version, orderVersion: doc.orderVersion, generation: doc.generation }
+    const { eventId } = emit(kind, actorId, { clientMutationId: body.clientMutationId, resourceId: resource?.id ?? removeId ?? doc.id }, change)
+    const response = { clientMutationId: body.clientMutationId, ...change, eventId }
+    listResults.set(body.clientMutationId, response)
+    return json(200, response)
+  }
+
   // 문서와 이벤트 커서를 같은 시점에서 읽는다
   function snapshot(): EditorSnapshot {
     const presentation = structuredClone(doc)
@@ -500,6 +550,8 @@ export function createMockServer(
     if (create) return createElement(actorId, create[1], init)
     const remove = method === 'DELETE' && path.match(/^\/v1\/slides\/([^/]+)\/elements\/([^/]+)$/)
     if (remove) return deleteElement(actorId, remove[1], remove[2], init)
+    const listed = changeSlides(actorId, method, path, init)
+    if (listed) return listed
     return json(statusOf('NOT_FOUND'), errorBody('NOT_FOUND', '대상을 찾을 수 없어요.'))
   }
 

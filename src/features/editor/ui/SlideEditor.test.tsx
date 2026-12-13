@@ -843,6 +843,100 @@ test('Tab으로 고른 요소에서 전체 선택해도 초점이 그 요소에 
   await waitFor(() => expect(document.activeElement).toBe(all[0]))
 })
 
+const slideLinks = () => screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.includes('/slides/'))
+const pathOf = (id: string) => `/projects/${projectId}/slides/${id}`
+
+test('슬라이드를 추가하고 복제하면 바로 뒤에 넣어 그 슬라이드로 가고 버튼과 끌기로 순서를 바꾼다', async () => {
+  const { server } = setup()
+  const router = mount(open(server.fetchAs(userA)))
+  await body()
+  const [first] = exampleSnapshot.presentation!.slideIds
+
+  fireEvent.click(screen.getByRole('button', { name: '슬라이드 추가' }))
+  await waitFor(() => expect(slideLinks()).toHaveLength(3))
+  const added = server.getDocument().slideIds[2]
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(added)))
+  expect(slideLinks()[2].getAttribute('aria-current')).toBe('page')
+
+  fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 복제' }))
+  await waitFor(() => expect(slideLinks()).toHaveLength(4))
+  const copy = server.getDocument().slideIds[3]
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(copy)))
+
+  // 맨 뒤 슬라이드는 더 뒤로 보낼 수 없고 앞으로는 옮길 수 있다
+  expect(screen.getByRole('button', { name: '현재 슬라이드를 뒤로' }).getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드를 앞으로' }))
+  await waitFor(() => expect(server.getDocument().slideIds).toEqual([first, slideId, copy, added]))
+  expect((await screen.findByText('3번째로 옮겼어요')).getAttribute('role')).toBe('status')
+  expect(router.state.location.pathname).toBe(pathOf(copy))
+
+  // 끌어 놓은 자리로 옮긴다
+  const items = () => slideLinks().map((link) => link.closest('li')!)
+  const data = { setData() {}, effectAllowed: '' }
+  fireEvent.dragStart(items()[3], { dataTransfer: data })
+  fireEvent.dragOver(items()[0], { dataTransfer: data })
+  fireEvent.drop(items()[0], { dataTransfer: data })
+  await waitFor(() => expect(server.getDocument().slideIds).toEqual([added, first, slideId, copy]))
+  await waitFor(() => expect(slideLinks().map((link) => link.getAttribute('href'))).toEqual([added, first, slideId, copy].map(pathOf)))
+})
+
+test('슬라이드를 지우기 전에 되돌릴 수 없다고 확인받고 지운 뒤 옆 슬라이드로 간다', async () => {
+  const { server } = setup()
+  const router = mount(open(server.fetchAs(userA)))
+  await body()
+  const [first] = exampleSnapshot.presentation!.slideIds
+
+  fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 삭제' }))
+  const dialog = await screen.findByRole('dialog', { name: '슬라이드를 지울까요?' })
+  expect(dialog.textContent).toContain('되돌릴 수 없어요')
+  fireEvent.click(within(dialog).getByRole('button', { name: '취소' }))
+  expect(server.getDocument().slides).toHaveLength(2)
+
+  fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 삭제' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '삭제' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(first)))
+  expect(server.getDocument().slideIds).toEqual([first])
+  expect(screen.queryByText(/다른 팀원이 지워/)).toBeNull()
+  // 마지막 남은 슬라이드는 지울 수 없다
+  expect(screen.getByRole('button', { name: '현재 슬라이드 삭제' }).getAttribute('aria-disabled')).toBe('true')
+})
+
+test('삭제를 확인하는 사이 그 슬라이드를 다른 팀원이 지우면 창을 닫고 옆 슬라이드는 지우지 않는다', async () => {
+  const { server } = setup()
+  const router = mount(open(server.fetchAs(userA)))
+  await body()
+  const [first] = exampleSnapshot.presentation!.slideIds
+  const teammate = open(server.fetchAs(userB))
+  await waitFor(() => expect(teammate.getState().loaded).toBe(true))
+  const added = await teammate.createSlide(slideId)
+  await waitFor(() => expect(slideLinks()).toHaveLength(3))
+
+  fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 삭제' }))
+  const dialog = await screen.findByRole('dialog', { name: '슬라이드를 지울까요?' })
+  expect(dialog.textContent).toContain('2번 슬라이드')
+  await teammate.deleteSlide(slideId)
+
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '슬라이드를 지울까요?' })).toBeNull())
+  expect(await screen.findByText('지우려던 슬라이드를 다른 팀원이 먼저 지워 삭제를 멈췄어요')).toBeTruthy()
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(added)))
+  expect(server.getDocument().slideIds).toEqual([first, added])
+})
+
+test('보던 슬라이드를 다른 팀원이 지우면 옆 슬라이드로 옮기고 알린다', async () => {
+  const { server } = setup()
+  const router = mount(open(server.fetchAs(userA)))
+  await body()
+  const [first] = exampleSnapshot.presentation!.slideIds
+
+  const teammate = open(server.fetchAs(userB))
+  await waitFor(() => expect(teammate.getState().loaded).toBe(true))
+  await teammate.deleteSlide(slideId)
+
+  expect(await screen.findByText(/보던 슬라이드를 다른 팀원이 지워/)).toBeTruthy()
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(first)))
+  expect(slideLinks()).toHaveLength(1)
+})
+
 // 내려받기. 형식 목록은 서버의 기능 지원 정보에서 받는다
 function mountWithExport(session: EditorSession, formats: ('pptx' | 'pdf')[] = ['pptx', 'pdf']) {
   function Page() {

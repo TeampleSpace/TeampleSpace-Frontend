@@ -24,6 +24,7 @@ import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
 import { ScriptPanel } from './ScriptPanel.tsx'
+import { SlideList } from './SlideList.tsx'
 import { ExportButton } from './ExportDialog.tsx'
 import type { Capabilities } from '../../../shared/api/contract.ts'
 import { useScript } from '../script.ts'
@@ -208,7 +209,22 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
   const navigate = useNavigate()
   const base = `/projects/${projectId}/slides`
   const view = state.view
-  const index = Math.max(0, view?.slides.findIndex((candidate) => candidate.id === slideId) ?? 0)
+  const found = view?.slides.findIndex((candidate) => candidate.id === slideId) ?? -1
+  // 보던 슬라이드가 목록에서 빠지면 같은 자리의 옆 슬라이드를 연다
+  const [seen, setSeen] = useState<{ id?: string; index: number }>({ index: 0 })
+  if (found >= 0 && (seen.id !== slideId || seen.index !== found)) setSeen({ id: slideId, index: found })
+  const gone = found < 0 && slideId !== undefined && seen.id === slideId
+  const index = found >= 0 ? found : gone ? Math.min(seen.index, Math.max(0, (view?.slides.length ?? 1) - 1)) : 0
+  const removing = useRef<string>(undefined)
+  const [removed, setRemoved] = useState(false)
+  const goneTo = gone ? view?.slides[index]?.id : undefined
+  useEffect(() => {
+    if (!goneTo) return
+    // 내가 지운 슬라이드가 아니면 다른 팀원이 지웠다고 알린다
+    if (removing.current !== seen.id) setRemoved(true)
+    removing.current = undefined
+    navigate(`${base}/${goneTo}`, { replace: true })
+  }, [goneTo, seen.id, base, navigate])
   const currentId = state.loaded && !state.rejected ? view?.slides[index]?.id : undefined
   useEffect(() => {
     onViewSlide?.(currentId)
@@ -286,6 +302,12 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
           </Button>
         </div>
       )}
+      {removed && (
+        <div role="alert" className={styles.banner}>
+          <p>보던 슬라이드를 다른 팀원이 지워 옆 슬라이드로 옮겼어요.</p>
+          <Button variant="secondary" onClick={() => setRemoved(false)}>닫기</Button>
+        </div>
+      )}
       {conflictElsewhere && (
         <div role="alert" className={styles.banner}>
           <p>다른 슬라이드에 확인이 필요한 수정이 있어요.</p>
@@ -297,23 +319,8 @@ export function SlideEditor({ projectId, projectName, session, slideId, slideVie
         <nav aria-label="슬라이드 목록" className={styles.slides}>
           <Resizer label="슬라이드 목록 폭" storageKey="teamplespace.slideListWidth" cssVar="--list-width" min={120} max={360} initial={144} side="right" />
           <h2>슬라이드 {view.slides.length}장</h2>
-          <ol>
-            {view.slides.map((candidate, position) => (
-              <li key={candidate.id}>
-                <Link
-                  to={`${base}/${candidate.id}`}
-                  aria-current={candidate.id === slide.id ? 'page' : undefined}
-                >
-                  {slideName(candidate, position)}
-                </Link>
-                {slideViewers.filter((viewer) => viewer.slideId === candidate.id).map((viewer) => (
-                  <span className={styles.slideViewer} key={viewer.userId} role="note" aria-label={`${viewer.name}, ${position + 1}페이지 보는 중`}>
-                    <i aria-hidden="true" style={{ backgroundColor: viewer.color }} />{viewer.name}
-                  </span>
-                ))}
-              </li>
-            ))}
-          </ol>
+          <SlideList session={session} slides={view.slides} index={index} base={base} viewers={slideViewers}
+            online={online} onRemove={(id) => { removing.current = id }} />
         </nav>
         <Workspace
           key={slide.id}

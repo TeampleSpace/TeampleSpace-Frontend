@@ -234,6 +234,18 @@ export const elementDeletedSchema = z.object({
   presentationVersion: version.optional(),
 })
 
+// 슬라이드 추가, 복제, 삭제, 순서 변경의 응답과 이벤트 payload. 바뀐 뒤의 전체 순서를 싣는다
+export const slideListChangeSchema = z.object({
+  resource: slideSchema.optional(),
+  tombstone: z.object({ resourceType: z.literal('slide'), id: z.string(), version, deletedAt: z.string() }).optional(),
+  slideIds: z.array(z.string()),
+  slideVersion: version.optional(),
+  presentationVersion: version.optional(),
+  orderVersion: version.optional(),
+  generation: version.optional(),
+})
+export type SlideListChange = z.infer<typeof slideListChangeSchema>
+
 // 편집 화면 동기화 스냅샷. 문서와 각 버전, 이벤트 커서를 같은 시점에서 읽은 묶음이다
 export const editorSnapshotSchema = z.object({
   scope: z.literal('editor'),
