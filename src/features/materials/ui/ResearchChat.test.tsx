@@ -317,3 +317,31 @@ test('긴 인용은 상한까지만 보내고 줄였다고 알리며 대화에�
   mount('root')
   expect((await screen.findByLabelText('인용한 글')).textContent).toBe('하루 평균 1200개')
 })
+
+test('인용 상자와 대화의 인용은 마크다운으로 그리고 보내는 글은 마크다운 그대로 보낸다', async () => {
+  vi.spyOn(researchApi, 'threads').mockResolvedValue({ items: [], nextCursor: null })
+  const start = vi.spyOn(researchApi, 'start').mockResolvedValue({ ...job('root', '정리해 줘'), status: 'queued' })
+  const table = '## 결과\n\n| 항목 | 값 |\n| --- | --- |\n| 속도 | 120 |\n\n- **굵은** 항목'
+  mount(null, { materialId: 'memo', text: table })
+  const box = screen.getByText('인용한 글').closest('figure')!
+  expect(box.querySelector('table')).not.toBeNull()
+  expect(box.querySelector('h2')?.textContent).toBe('결과')
+  expect(box.querySelector('strong')?.textContent).toBe('굵은')
+  expect(box.textContent).not.toMatch(/[|*]/)
+  fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '정리해 줘' } })
+  fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
+  await vi.waitFor(() => expect(start).toHaveBeenCalled())
+  expect(start.mock.calls[0][4]?.text).toBe(table)
+
+  // 3000자에서 표 가운데가 잘려도 표로 그린다
+  cleanup()
+  const rows = Array.from({ length: 200 }, (_, index) => `| 행 ${index} | 값 ${index} |`).join('\n')
+  const cut = `| 항목 | 값 |\n| --- | --- |\n${rows}`.slice(0, 3000)
+  const quoted = job('root', '이어서 정리해 줘', me, { research: { topic: '이어서 정리해 줘', operation: 'new', requester: me, threadId: 'root', quote: { materialId: 'memo', text: cut } } })
+  vi.spyOn(materialsApi, 'job').mockResolvedValue(quoted)
+  vi.spyOn(researchApi, 'thread').mockResolvedValue({ items: [], nextCursor: null })
+  mount('root')
+  const history = await screen.findByLabelText('인용한 글')
+  expect(history.querySelectorAll('tr').length).toBeGreaterThan(100)
+  expect(history.textContent).not.toContain('|')
+})
