@@ -85,6 +85,20 @@ function readRetryAfter(response: Response): number | undefined {
   return Number.isInteger(seconds) && seconds >= 0 ? seconds : undefined
 }
 
+// 첨부 파일 이름. filename*=UTF-8''로 온 이름을 먼저 쓰고 없으면 filename을 쓴다
+export function fileNameOf(disposition: string | null): string | undefined {
+  if (!disposition) return undefined
+  const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition)?.[1]
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim())
+    } catch {
+      // 잘못 인코딩된 이름은 버리고 아래 이름을 쓴다
+    }
+  }
+  return /filename\s*=\s*"?([^";]+)"?/i.exec(disposition)?.[1]
+}
+
 // 세션 조회가 끝나지 않아 뒤따르는 요청이 계속 막히는 일을 막는다
 const BOOTSTRAP_TIMEOUT_MS = 10000
 
@@ -264,5 +278,35 @@ export function createApiClient(
     return bootstrapping
   }
 
-  return { request, bootstrap, onSessionChange }
+  // 파일 응답을 받는다. 실패는 request와 같은 오류로 알린다
+  async function download(
+    path: string,
+    options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<{ blob: Blob; fileName?: string }> {
+    const signals = [
+      options.signal,
+      options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
+    ].filter((signal) => signal !== undefined)
+    const signal = signals.length > 0 ? AbortSignal.any(signals) : undefined
+    try {
+      const response = await fetchImpl(`/v1${path}`, { credentials: 'same-origin', signal })
+      if (!response.ok) {
+        const error = errorBodySchema.safeParse(await response.json().catch(() => undefined))
+        if (!error.success) {
+          throw new TransportError('invalid_response', {
+            status: response.status,
+            requestId: response.headers.get(REQUEST_ID_HEADER) ?? undefined,
+          })
+        }
+        throw new ApiError(response.status, error.data, readRetryAfter(response))
+      }
+      // 본문을 다 받는 동안에도 시간 제한과 취소가 걸린다
+      const blob = await response.blob()
+      return { blob, fileName: fileNameOf(response.headers.get('Content-Disposition')) }
+    } catch (cause) {
+      throw transportFailure(cause, options.signal)
+    }
+  }
+
+  return { request, download, bootstrap, onSessionChange }
 }

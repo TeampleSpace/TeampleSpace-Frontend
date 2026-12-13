@@ -506,6 +506,7 @@ export function createMockServer(
     method: string,
     path: string,
     init: RequestInit,
+    query = new URLSearchParams(),
   ): Promise<Response> {
     const project = `/v1/projects/${doc.projectId}`
     if (method === 'GET' && path === '/v1/auth/bootstrap') {
@@ -535,6 +536,13 @@ export function createMockServer(
       for (const stream of streams) stream.presence(othersOf(stream.actorId))
       return new Response(null, { status: 204 })
     }
+    // 발표 파일. 파일 이름은 서버처럼 UTF-8로 인코딩해 싣는다
+    if (method === 'GET' && path === `/v1/presentations/${doc.id}/export`) {
+      const format = query.get('format') === 'pdf' ? 'pdf' : 'pptx'
+      return new Response(new Blob([`${format} ${doc.version}`]), {
+        headers: { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`팀 과제.${format}`)}`, 'Cache-Control': 'no-store' },
+      })
+    }
     const save =
       method === 'PATCH' && path.match(/^\/v1\/slides\/([^/]+)\/elements\/([^/]+)$/)
     if (save) return saveElement(actorId, path, save[1], save[2], init)
@@ -552,7 +560,7 @@ export function createMockServer(
     return (input, init = {}) => {
       if (offline) return Promise.reject(new TypeError('mock: 연결 끊김'))
       const url = new URL(String(input), 'http://mock.local')
-      const work = route(actorId, init.method ?? 'GET', url.pathname, init)
+      const work = route(actorId, init.method ?? 'GET', url.pathname, init, url.searchParams)
       const signal = init.signal
       if (!signal) return work
       // 클라이언트가 기다리기를 그만둬도 서버 처리는 계속된다

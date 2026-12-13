@@ -29,6 +29,8 @@ export const elementLimit = 200
 export const tooManyElements = '슬라이드에 요소가 너무 많아요. 요소를 지운 뒤 다시 시도해 주세요'
 export const slidesChanged = '다른 팀원이 슬라이드 목록을 바꿔 최신 순서로 맞췄어요. 다시 시도해 주세요'
 export const lastSlide = '마지막 남은 슬라이드는 지울 수 없어요'
+const exportTimeoutMs = 120_000
+export const unsavedEdits = '저장하지 못했거나 다른 팀원과 겹친 수정이 있어요. 수정을 확인한 뒤 다시 시도해 주세요'
 
 // 편집 세션. 서버 확인본과 아직 보내지 못한 로컬 입력을 따로 들고
 // 저장 큐, 이력 묶음, 실시간 이벤트 반영을 한곳에서 처리한다
@@ -339,6 +341,37 @@ export function createEditorSession(options: {
         (connection !== 'online' && Boolean(entry.draft || entry.flight)) ||
         (entry.draft !== undefined && entry.flight?.seq !== entry.seq),
     )
+  }
+
+  // 남은 입력을 모두 보내고 저장이 끝날 때까지 기다린다. 저장하지 못한 요소가 있거나 연결이 끊기면 거절한다
+  function saveAll(signal?: AbortSignal): Promise<void> {
+    flush()
+    return new Promise((resolve, reject) => {
+      const finish = (error?: unknown) => {
+        listeners.delete(check)
+        signal?.removeEventListener('abort', check)
+        if (error) reject(error)
+        else resolve()
+      }
+      function check() {
+        if (signal?.aborted) return finish(signal.reason)
+        if ([...entries.values()].some((entry) => entry.status === 'failed' || entry.status === 'conflict')) {
+          return finish(new Error(unsavedEdits))
+        }
+        if (connection !== 'online') return finish(new Error('연결이 복구된 뒤 다시 시도해 주세요'))
+        if (!hasPending()) finish()
+      }
+      listeners.add(check)
+      signal?.addEventListener('abort', check)
+      check()
+    })
+  }
+
+  // 수정을 모두 저장한 뒤 발표 파일을 받는다. 큰 발표는 만드는 데 오래 걸려 제한 시간을 길게 둔다
+  async function exportFile(format: 'pptx' | 'pdf', signal?: AbortSignal) {
+    await saveAll(signal)
+    const current = requireOnline()
+    return client.download(`/presentations/${current.id}/export?format=${format}`, { signal, timeoutMs: exportTimeoutMs })
   }
 
   // 화면에 보이는 요소. 서버 확인본 위에 아직 보내지 못한 입력을 얹는다
@@ -1451,6 +1484,8 @@ export function createEditorSession(options: {
     undo: () => serial(() => step(undoStack, redoStack, false)),
     redo: () => serial(() => step(redoStack, undoStack, true)),
     retry,
+    saveAll,
+    exportFile,
     resolveConflict,
     accept,
     reconnect,
