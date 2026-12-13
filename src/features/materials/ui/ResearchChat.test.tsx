@@ -304,7 +304,7 @@ test('긴 인용은 상한까지만 보내고 줄였다고 알리며 대화에�
   vi.spyOn(researchApi, 'threads').mockResolvedValue({ items: [], nextCursor: null })
   const start = vi.spyOn(researchApi, 'start').mockResolvedValue({ ...job('root', '요약해 줘'), status: 'queued' })
   mount(null, { materialId: 'memo', text: '가'.repeat(3200) })
-  expect(screen.getByText('글이 길어 앞의 3,000자만 보내요')).toBeTruthy()
+  expect(screen.getByText('글이 길어 앞의 3,000자만 보내요').getAttribute('role')).toBe('status')
   fireEvent.change(screen.getByLabelText('조사할 주제'), { target: { value: '요약해 줘' } })
   fireEvent.click(screen.getByRole('button', { name: '조사 시작' }))
   await vi.waitFor(() => expect(start).toHaveBeenCalled())

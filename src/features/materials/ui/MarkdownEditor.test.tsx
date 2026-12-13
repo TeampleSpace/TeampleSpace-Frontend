@@ -264,3 +264,42 @@ test('등록 응답을 기다리는 동안 취소하거나 다른 이미지를 �
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![셋째 사진](/v1/projects/p1/images/f3)')))
   expect([...body.querySelectorAll('img[src]')].map((image) => image.getAttribute('src'))).toEqual(['/v1/projects/p1/images/f3'])
 })
+
+test('선택 막대는 Esc로 닫아도 고른 글과 편집기 초점을 지키고 표에 걸친 글은 표 모양 그대로 넘긴다', async () => {
+  const onAsk = vi.fn()
+  render(<MarkdownEditor id="memo" value={'첫 문단\n\n| 항목 | 값 |\n| --- | --- |\n| 속도 | 120 |'} onChange={vi.fn()} onAsk={onAsk} />)
+  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const editor = (body as unknown as { editor: Editor }).editor
+  let end = 0
+  editor.state.doc.descendants((node, pos) => { if (node.text === '120') end = pos + 3 })
+  const bar = () => screen.queryByRole('toolbar', { name: '고른 글' })
+  const pick = async (from: number, to: number) => {
+    act(() => { editor.chain().focus().setTextSelection({ from, to }).run() })
+    return screen.findByRole('button', { name: 'AI에게 묻기' }, { timeout: 2000 })
+  }
+
+  // 편집기에서 Esc를 누르면 막대만 닫는다
+  await pick(1, 3)
+  fireEvent.keyDown(body, { key: 'Escape' })
+  await waitFor(() => expect(bar()).toBeNull())
+  expect(editor.state.selection.from).toBe(1)
+  expect(editor.state.selection.to).toBe(3)
+  expect(document.activeElement).toBe(body)
+
+  // 막대 버튼에서 Esc를 누르면 편집기로 돌아간다
+  const ask = await pick(1, end)
+  ask.focus()
+  fireEvent.keyDown(ask, { key: 'Escape' })
+  await waitFor(() => expect(bar()).toBeNull())
+  expect(document.activeElement).toBe(body)
+  expect(editor.state.selection.to).toBe(end)
+
+  // 문단과 표에 걸친 글은 마크다운으로 넘기고 창을 닫으면 편집기로 초점을 돌린다
+  const again = await pick(2, end)
+  fireEvent.click(again)
+  expect(onAsk.mock.calls[0][0]).toMatch(/^ 문단\n+\| 항목 +\| 값 +\|\n\| -+ \| -+ \|\n\| 속도 +\| 120 +\|/)
+  again.blur()
+  act(() => onAsk.mock.calls[0][1]())
+  expect(document.activeElement).toBe(body)
+  expect(editor.state.selection.from).toBe(2)
+})
