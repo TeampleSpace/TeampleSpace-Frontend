@@ -26,12 +26,31 @@
   overflow: hidden;
 }
 
+/* 세로 정렬을 위해 블록을 세로로 쌓는다 */
 .text {
+  display: flex;
+  flex-direction: column;
   white-space: pre-wrap;
   /* 서버 배치 계산처럼 띄어쓰기에서 줄을 바꾸고 한 줄보다 긴 낱말만 글자 단위로 나눈다 */
   word-break: keep-all;
   overflow-wrap: anywhere;
   letter-spacing: 0;
+}
+
+/* 목록 항목은 글자 크기의 1.5배만큼 들여 쓰고 표식을 그 자리에 둔다 */
+.item {
+  position: relative;
+  min-height: 1lh;
+  padding-left: 1.5em;
+}
+
+.marker {
+  position: absolute;
+  left: 0;
+}
+
+.hidden {
+  visibility: hidden;
 }
 
 .image {

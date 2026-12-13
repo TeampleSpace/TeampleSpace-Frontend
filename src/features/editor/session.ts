@@ -314,7 +314,7 @@ export function createEditorSession(options: {
     const next = applyPatch(current, patch) as TextElement
     // 사용자가 정한 높이가 새 기준이다
     if (next.geometry.height !== current.geometry.height) autoBase.delete(elementId)
-    const touched = next.content.text !== current.content.text || next.geometry.width !== current.geometry.width ||
+    const touched = JSON.stringify(next.content) !== JSON.stringify(current.content) || next.geometry.width !== current.geometry.width ||
       JSON.stringify(next.style) !== JSON.stringify(current.style)
     if (!touched) return patch
     const need = fitText(next)
