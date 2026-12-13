@@ -1,6 +1,7 @@
 /* 편집 화면 머리글은 이름과 저장 상태를 한 줄로 둔다 */
 .header { align-items: center; min-height: 32px; }
-.header > a { min-height: 32px; padding: 4px 10px; }
+.header > a { min-height: 32px; padding: 4px 10px; margin-left: auto; }
+.header > button { flex: none; white-space: nowrap; }
 .title { display: flex; align-items: baseline; gap: var(--space-12); min-width: 0; }
 .title h1 { font: var(--text-subsection); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title p { flex: none; }
@@ -114,3 +115,14 @@
 .paintColor input:disabled { opacity: 0.5; }
 .gradientPreview { min-height: 22px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .noStroke { display: flex; align-items: center; gap: var(--space-8); min-height: 28px; font: var(--text-nav); }
+
+/* 내려받기 창 */
+.export { display: flex; flex-direction: column; gap: var(--space-16); }
+.export fieldset { display: grid; gap: var(--space-8); min-width: 0; margin: 0; padding: 0; border: 0; }
+.export legend { margin-bottom: var(--space-8); padding: 0; font: var(--text-label); }
+.export label { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: var(--space-8) var(--space-12); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.export label:has(input:checked) { border-color: var(--color-border-strong); }
+.export input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-primary); }
+.export ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: var(--space-16); color: var(--color-secondary); font: var(--text-body); }
+.export p[role='status'] { color: var(--color-secondary); font: var(--text-body); }
+.exportError { color: var(--color-danger); font: var(--text-body); }
