@@ -68,6 +68,8 @@ export function CellEditor({ element, cell, scale, readOnly, onCell, onInput, on
           lineHeight: style.lineHeight ?? 1.4,
           textAlign: at.align,
         }}
+        // 입력창을 눌러 커서를 옮겨도 무대의 선택 해제로 넘기지 않는다
+        onPointerDown={(event) => event.stopPropagation()}
         onChange={(event) => send(event.target.value, composing.current)}
         onCompositionStart={() => { composing.current = true }}
         // 마지막 조합 입력과 글이 같아도 조합이 끝났다고 알려 저장 대기 시간을 센다
@@ -128,6 +130,11 @@ export function TableHandles({ element, scale, onChange, onCommit }: {
       const radians = (rotation * Math.PI) / 180
       return vertical ? dx * Math.cos(radians) + dy * Math.sin(radians) : dy * Math.cos(radians) - dx * Math.sin(radians)
     }
+    const finish = () => {
+      if (!drag.current) return
+      drag.current = undefined
+      onCommit()
+    }
     const position = mirror(at, 0, vertical ? width : height, flip)
     return (
       <div
@@ -146,12 +153,9 @@ export function TableHandles({ element, scale, onChange, onCommit }: {
         onPointerMove={(event) => {
           if (drag.current) move(drag.current.ratios, along(event))
         }}
-        onPointerUp={() => {
-          if (!drag.current) return
-          drag.current = undefined
-          onCommit()
-        }}
-        onPointerCancel={() => { drag.current = undefined }}
+        // 끌다 취소돼도 이미 바꾼 비율이 있으니 같은 묶음으로 끝낸다
+        onPointerUp={finish}
+        onPointerCancel={finish}
         onKeyDown={(event) => {
           const step = { ArrowLeft: -4, ArrowUp: -4, ArrowRight: 4, ArrowDown: 4 }[event.key]
           if (step === undefined) return
