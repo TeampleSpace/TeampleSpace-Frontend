@@ -158,7 +158,7 @@ export function TransformFrame({ elements, canvas, scale, origin, onPreview, onA
       </>}
       {handles.map((handle) => (
         <button key={handle.name} type="button" className={styles.resizeHandle} data-handle={handle.name}
-          aria-label={`${handle.label} 크기 조절`} title="끌어서 크기 조절, Shift를 누르면 비율 유지"
+          aria-label={`${handle.label} 크기 조절`} title={image ? '끌어서 크기 조절, Shift를 누르면 비율을 풀어요' : '끌어서 크기 조절, Shift를 누르면 비율 유지'}
           style={handleStyle(`${(handle.x + 1) * 50}%`, `${(handle.y + 1) * 50}%`, cursorOf(handle, rotation))}
           onKeyDown={(event) => resizeKey(event, handle)}
           {...pointer((event) => ({ pointerId: event.pointerId, start: { x: event.clientX, y: event.clientY }, base: geometries, handle }))} />

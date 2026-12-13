@@ -21,7 +21,8 @@
   color-scheme: light;
 }
 
-.layer > :not(.transform) {
+/* 무게를 클래스 하나로 낮춰 뒤에 오는 커서, 선택 상자, 안내선의 pointer-events: none이 이기게 한다 */
+.layer > :where(:not(.transform)) {
   pointer-events: auto;
 }
 
