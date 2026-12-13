@@ -125,6 +125,9 @@
 .format label { display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); }
 .format label input[type='number'] { width: 52px; border: none; background: transparent; font: inherit; color: inherit; }
 .format input:disabled, .format select:disabled { opacity: 0.5; }
+.format .italic { font-style: italic; }
+.format .underline { text-decoration: underline; }
+.format .strike { text-decoration: line-through; }
 .format [aria-pressed='true'] { border-color: var(--color-border-strong); background: var(--color-subtle); }
 .paintColor { display: flex; align-items: center; gap: 4px; padding-left: var(--space-8); }
 .paintColor > div { display: flex; align-items: center; gap: 4px; padding: 3px; }
