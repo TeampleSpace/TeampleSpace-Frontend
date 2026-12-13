@@ -61,7 +61,8 @@ export function anchorOf(state: EditorState): CommentAnchor | undefined {
   while (start < end && /\s/.test(text[start])) start++
   while (end > start && /\s/.test(text[end - 1])) end--
   if (start === end) return
-  const exact = codePoints(text.slice(start, end)).slice(0, 1000).join('')
+  // 1000자에서 자르면 끝이 공백이나 문단 사이일 수 있어 끝 공백을 한 번 더 뺀다
+  const exact = codePoints(text.slice(start, end)).slice(0, 1000).join('').trimEnd()
   end = start + exact.length
   const anchor: CommentAnchor = { exact }
   const prefix = codePoints(text.slice(Math.max(0, start - context * 2), start)).slice(-context).join('')
@@ -91,15 +92,22 @@ function byPosition(state: EditorState, anchor: CommentAnchor): Range | null {
   } catch { return null }
 }
 
+// 앞뒤 글 없이 고른 글만으로 찾을 수 있는 길이. 짧은 낱말은 다른 자리의 같은 낱말에 붙기 쉽다
+// ponytail: 길이로만 가른다. 긴 글이 문서에 두 번 있다가 하나가 지워지면 남은 쪽에 붙는다
+const looseMin = 10
+
 // 글로 다시 찾는다. 앞뒤 글자가 맞는 곳을 먼저 고른다
+// 앞뒤 글이 모두 다르면 문서에 한 번만 있는 긴 글일 때만 쓴다. 잘라서 옮긴 문장은 따라가고 지운 낱말은 다른 자리로 옮겨 붙지 않는다
 function byText(doc: Node, anchor: CommentAnchor, flat = flatten(doc)): Range | null {
   const { text, at } = flat
   const { exact, prefix = '', suffix = '' } = anchor
   if (!exact) return null
-  const tries: [string, number][] = [[prefix + exact + suffix, prefix.length], [exact + suffix, 0], [prefix + exact, prefix.length], [exact, 0]]
+  const tries: [string, number][] = [[prefix + exact + suffix, prefix.length], [exact + suffix, 0], [prefix + exact, prefix.length]]
+  if ((!prefix && !suffix) || codePoints(exact).length >= looseMin) tries.push([exact, 0])
   for (const [needle, skip] of tries) {
     const index = text.indexOf(needle)
-    if (index >= 0) return { from: at[index + skip], to: at[index + skip + exact.length - 1] + 1 }
+    if (index < 0 || (needle === exact && text.lastIndexOf(exact) !== index)) continue
+    return { from: at[index + skip], to: at[index + skip + exact.length - 1] + 1 }
   }
   return null
 }
@@ -130,10 +138,13 @@ function apply(tr: Transaction, marks: Marks, _old: EditorState, state: EditorSt
   if (!tr.docChanged) return marks
   // 팀원의 수정과 되돌리기는 공유 문서에서 들어오므로 위치를 다시 찾는다. 내 입력은 바뀐 만큼 옮긴다
   if (tr.getMeta(ySyncPluginKey)) return { ...marks, ranges: locate(state, marks.anchors) }
+  // 잃은 노트도 다시 찾는다. 지운 글을 다시 쓰거나 붙여 넣으면 표시가 돌아온다
   const ranges = new Map<string, Range>()
-  for (const [id, range] of marks.ranges) {
-    const from = tr.mapping.map(range.from, 1), to = tr.mapping.map(range.to, -1)
-    const found = from < to ? { from, to } : byText(state.doc, marks.anchors.get(id)!)
+  let flat: ReturnType<typeof flatten> | undefined
+  for (const [id, anchor] of marks.anchors) {
+    const range = marks.ranges.get(id)
+    const mapped = range && { from: tr.mapping.map(range.from, 1), to: tr.mapping.map(range.to, -1) }
+    const found = mapped && mapped.from < mapped.to ? mapped : byText(state.doc, anchor, flat ??= flatten(state.doc))
     if (found) ranges.set(id, found)
   }
   return { ...marks, ranges }
