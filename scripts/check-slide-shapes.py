@@ -9,9 +9,10 @@ from browser_project import ORIGIN, run
 def check_shapes(owner: Page, member: Page, project: str):
     for page in (owner, member):
         page.goto(f"{ORIGIN}/projects/{project}/slides")
-        expect(page.get_by_role("button", name="타원 추가")).to_be_enabled()
+        expect(page.get_by_role("button", name="도형 추가")).to_be_enabled()
 
-    owner.get_by_role("button", name="타원 추가").click()
+    owner.get_by_label("추가할 도형").select_option("ellipse")
+    owner.get_by_role("button", name="도형 추가").click()
     selected = owner.get_by_role("button", name="도형 타원", pressed=True)
     expect(selected).to_have_count(1)
     ellipse_id = selected.get_attribute("data-element")
@@ -62,7 +63,8 @@ def check_shapes(owner: Page, member: Page, project: str):
     expect(owner.get_by_label("테두리 없음")).to_be_checked()
     print("좁은 화면에서 새로고침 후 도형 서식 유지", flush=True)
 
-    owner.get_by_role("button", name="박스 추가").click()
+    owner.get_by_label("추가할 도형").select_option("rect")
+    owner.get_by_role("button", name="도형 추가").click()
     rect = owner.get_by_role("button", name="도형 사각형", pressed=True)
     expect(rect).to_have_count(1)
     rect_id = rect.get_attribute("data-element")
@@ -72,7 +74,8 @@ def check_shapes(owner: Page, member: Page, project: str):
     expect(peer_rect).to_have_count(0)
     print("모바일 너비에서 사각형 삽입과 실행 취소 확인", flush=True)
 
-    owner.get_by_role("button", name="박스 추가").click()
+    owner.get_by_label("추가할 도형").select_option("rect")
+    owner.get_by_role("button", name="도형 추가").click()
     rect = owner.get_by_role("button", name="도형 사각형", pressed=True)
     expect(rect).to_be_visible()
     rect_id = rect.get_attribute("data-element")

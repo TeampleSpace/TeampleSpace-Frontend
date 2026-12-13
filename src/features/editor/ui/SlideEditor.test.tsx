@@ -415,7 +415,8 @@ test('도형을 삽입하고 색상과 크기를 저장해 다시 열 수 있다
   const session = open(server.fetchAs(userA))
   mount(session)
   await body()
-  fireEvent.click(screen.getByRole('button', { name: '타원 추가' }))
+  fireEvent.change(screen.getByRole('combobox', { name: '추가할 도형' }), { target: { value: 'ellipse' } })
+  fireEvent.click(screen.getByRole('button', { name: '도형 추가' }))
   const width = await screen.findByRole('spinbutton', { name: /너비/ })
   const selected = screen.getByRole('button', { name: '도형 타원', pressed: true })
   const id = selected.getAttribute('data-element')!
@@ -439,6 +440,50 @@ test('도형을 삽입하고 색상과 크기를 저장해 다시 열 수 있다
   expect((screen.getByRole('spinbutton', { name: /너비/ }) as HTMLInputElement).value).toBe('310')
 })
 
+test('별과 선을 골라 넣고 꼭짓점 수와 끝 화살표, 선 모양을 바꾸면 저장하고 한 단계씩 되돌린다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  const shapes = () => server.getDocument().slides.flatMap((slide) => slide.elements).filter((el) => el.type === 'shape' && !el.deletedAt)
+  const add = async (kind: string, name: string) => {
+    // 실제 브라우저처럼 누른 버튼으로 초점을 옮긴다
+    const button = screen.getByRole('button', { name: '도형 추가' })
+    fireEvent.change(screen.getByRole('combobox', { name: '추가할 도형' }), { target: { value: kind } })
+    button.focus()
+    fireEvent.click(button)
+    const id = (await screen.findByRole('button', { name, pressed: true })).getAttribute('data-element')!
+    return () => shapes().find((el) => el.id === id)
+  }
+  const star = await add('star', '도형 별')
+  const points = screen.getByRole('spinbutton', { name: /꼭짓점/ })
+  fireEvent.change(points, { target: { value: '7' } })
+  fireEvent.blur(points)
+  await waitFor(() => expect(star()).toMatchObject({ content: { shape: 'star', points: 7 }, geometry: { width: 160, height: 160 } }))
+  // 계약이 정수라 소수는 반올림해 보낸다
+  fireEvent.change(points, { target: { value: '8.6' } })
+  fireEvent.blur(points)
+  await waitFor(() => expect(star()!.content.points).toBe(9))
+  const polygon = await add('polygon', '도형 다각형')
+  const sides = screen.getByRole('spinbutton', { name: /변/ })
+  fireEvent.change(sides, { target: { value: '6.5' } })
+  fireEvent.blur(sides)
+  await waitFor(() => expect(polygon()!.content.sides).toBe(7))
+
+  const line = await add('line', '도형 선')
+  // 선에는 채우기와 모서리 반경을 두지 않고 그라디언트도 보내지 않는다
+  fireEvent.change(await screen.findByRole('combobox', { name: '끝 모양' }), { target: { value: 'arrow' } })
+  expect(screen.queryByRole('group', { name: '채우기' })).toBeNull()
+  expect(screen.queryByRole('spinbutton', { name: /모서리 반경/ })).toBeNull()
+  fireEvent.change(screen.getByRole('combobox', { name: '선 모양' }), { target: { value: 'dot' } })
+  await waitFor(() => expect(line()).toMatchObject({ content: { shape: 'line' }, style: { fill: null, lineEnd: 'arrow', strokeDash: 'dot' } }))
+  expect(line()!.style).not.toHaveProperty('gradient')
+
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect([line()!.style.lineEnd, line()!.style.strokeDash ?? 'solid']).toEqual(['arrow', 'solid']))
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(line()!.style.lineEnd ?? 'none').toBe('none'))
+})
+
 test('빈 슬라이드에 사각형을 추가하고 서식 수정과 삽입을 차례로 되돌린다', async () => {
   const snapshot = structuredClone(exampleSnapshot)
   const blank = snapshot.presentation!.slides.find((entry) => entry.id === slideId)!
@@ -448,7 +493,7 @@ test('빈 슬라이드에 사각형을 추가하고 서식 수정과 삽입을 �
   const elements = () => server.getDocument().slides.find((entry) => entry.id === slideId)!.elements
   mount(open(server.fetchAs(userA)))
 
-  fireEvent.click(await screen.findByRole('button', { name: '박스 추가' }))
+  fireEvent.click(await screen.findByRole('button', { name: '도형 추가' }))
   await screen.findByRole('button', { name: '도형 사각형', pressed: true })
   const original = structuredClone(elements()[0])
   fireEvent.change(screen.getByLabelText('채우기 색상'), { target: { value: '#cc9966' } })
@@ -469,7 +514,7 @@ test('박스 그라디언트와 반경을 저장하고 다시 열어 단색과 �
   const { server } = setup()
   const session = open(server.fetchAs(userA))
   mount(session)
-  fireEvent.click(await screen.findByRole('button', { name: '박스 추가' }))
+  fireEvent.click(await screen.findByRole('button', { name: '도형 추가' }))
   const hit = await screen.findByRole('button', { name: '도형 사각형', pressed: true })
   const id = hit.getAttribute('data-element')
   const saved = () => server.getDocument().slides.flatMap((entry) => entry.elements).find((el) => el.id === id)!.style

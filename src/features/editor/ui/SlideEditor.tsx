@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncEx
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { materialsApi } from '../../../entities/material/api.ts'
-import type { Element, ImageElement, Presentation, Slide } from '../../../entities/presentation/schema.ts'
+import type { Element, ImageElement, Presentation, ShapeElement, Slide } from '../../../entities/presentation/schema.ts'
 import { ApiError } from '../../../shared/api/client.ts'
 import type { SlideViewer } from '../../../shared/lib/shellContext.ts'
 import { Button } from '../../../shared/ui/Button.tsx'
@@ -50,6 +50,12 @@ const saveLabels: Record<SaveStatus, string> = {
 
 const typeLabels = { text: '텍스트', shape: '도형', image: '이미지', unknown: '표시하지 못하는 요소' }
 // 표시하지 못하는 요소는 내용을 다룰 수 없어 위치와 크기, 삭제만 받는다
+type ShapeKind = ShapeElement['content']['shape']
+const shapeKinds: [ShapeKind, string][] = [
+  ['rect', '사각형'], ['ellipse', '타원'], ['line', '선'], ['triangle', '삼각형'], ['star', '별'], ['polygon', '다각형'], ['bubble', '말풍선'],
+]
+// 꼭짓점이 고르게 보이도록 정사각형 상자로 넣는 도형
+const square: ShapeKind[] = ['triangle', 'star', 'polygon']
 const notCopyable = '표시하지 못하는 요소는 복사하거나 복제할 수 없어요'
 const hasUnknown = (elements: Element[]) => elements.some((element) => element.type === 'unknown')
 
@@ -393,6 +399,7 @@ function Workspace({
 
   const [selection, setSelection] = useState<string[]>([])
   const [editingId, setEditingId] = useState<string>()
+  const [shapeKind, setShapeKind] = useState<ShapeKind>('rect')
   const [zoom, setZoom] = useState(0)
   // 닫아 둔 충돌 안내. 요소 정보에서 다시 열 수 있다
   const [dismissed, setDismissed] = useState<string>()
@@ -646,15 +653,18 @@ function Workspace({
     rearrange(restack(slide.elements, chosen.map(({ id }) => id), move), done)
   }
 
-  function insert(kind: 'text' | 'rect' | 'ellipse') {
-    const width = Math.min(canvas.width, kind === 'text' ? 360 : 200)
-    const height = Math.min(canvas.height, kind === 'text' ? 72 : 120)
+  function insert(kind: 'text' | ShapeKind) {
+    const [boxWidth, boxHeight] = kind === 'text' ? [360, 72] : kind === 'line' ? [240, 24] : square.includes(kind) ? [160, 160] : [200, 120]
+    const width = Math.min(canvas.width, boxWidth)
+    const height = Math.min(canvas.height, boxHeight)
     const geometry = { x: Math.round((canvas.width - width) / 2), y: Math.round((canvas.height - height) / 2), width, height, rotation: 0, z: 0 }
     const element: InsertElement = kind === 'text'
       ? { type: 'text', geometry, sourceRefs: [], content: { text: '텍스트 입력' },
         style: { fontFamily: 'Pretendard', fontSize: 32, fontWeight: 400, color: '#20242B', align: 'left', lineHeight: 1.4 } }
-      : { type: 'shape', geometry, sourceRefs: [], content: { shape: kind },
-        style: { fill: '#BFD6F6', stroke: '#42618B', strokeWidth: 2, ...(kind === 'rect' && { cornerRadius: 0 }) } }
+      : kind === 'line'
+        ? { type: 'shape', geometry, sourceRefs: [], content: { shape: kind }, style: { fill: null, stroke: '#42618B', strokeWidth: 4 } }
+        : { type: 'shape', geometry, sourceRefs: [], content: { shape: kind },
+          style: { fill: '#BFD6F6', stroke: '#42618B', strokeWidth: 2, ...(kind === 'rect' && { cornerRadius: 0 }), ...(kind === 'bubble' && { cornerRadius: 16 }) } }
     run(session.createElement(slide.id, (current) => placed(element, current, canvas)).then((created) => focusElement(created.id)))
   }
 
@@ -843,8 +853,10 @@ function Workspace({
         <div className={styles.tools}>
           <div className={styles.insertTools} role="group" aria-label="요소 추가">
             <Button variant="secondary" disabled={!online} onClick={() => insert('text')}>글상자 추가</Button>
-            <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>박스 추가</Button>
-            <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
+            <select aria-label="추가할 도형" value={shapeKind} disabled={!online} onChange={(event) => setShapeKind(event.target.value as ShapeKind)}>
+              {shapeKinds.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+            <Button variant="secondary" disabled={!online} onClick={() => insert(shapeKind)}>도형 추가</Button>
             <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
           </div>
           <Button variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(menu) && !menu?.list}

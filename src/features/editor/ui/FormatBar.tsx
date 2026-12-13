@@ -27,7 +27,8 @@ export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace 
   onReplace: () => void
 }) {
   if (element.type === 'text') return <TextFormat element={element} fonts={fonts} disabled={disabled} onEdit={onEdit} onDone={onDone} />
-  if (element.type === 'shape') return <ShapeAppearance element={element} disabled={disabled} onChange={(style) => onEdit({ style })} onDone={onDone} />
+  if (element.type === 'shape') return <ShapeAppearance element={element} disabled={disabled} onChange={(style) => onEdit({ style })}
+    onContent={(content) => onEdit({ content })} onDone={onDone} />
   if (element.type === 'image') return <>
     <Button variant="secondary" disabled={disabled} onClick={onReplace}>이미지 바꾸기</Button>
     <AltField element={element} disabled={disabled} onEdit={onEdit} />

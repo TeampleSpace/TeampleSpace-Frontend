@@ -34,7 +34,8 @@ test('요소가 다른 슬라이드를 가리키는 문서는 거절한다', () 
 })
 
 test('모르는 종류나 값의 요소는 문서를 막지 않고 원래 종류를 kind에 둔 자리 표시 요소로 읽는다', () => {
-  for (const [raw, kind] of [[table, 'table'], [chart, 'chart'], [star, 'shape'], [line, 'shape']] as const) {
+  const heart = { ...star, content: { shape: 'heart' } }
+  for (const [raw, kind] of [[table, 'table'], [chart, 'chart'], [heart, 'shape']] as const) {
     expect(elementSchema.parse(raw)).toEqual({
       id: raw.id, slideId: raw.slideId, version: raw.version, geometry: raw.geometry, sourceRefs: raw.sourceRefs,
       type: 'unknown', kind, content: raw.content, style: raw.style,
@@ -43,6 +44,15 @@ test('모르는 종류나 값의 요소는 문서를 막지 않고 원래 종류
   const future = structuredClone(example)
   future.slides[0].elements[0].type = 'video'
   expect(presentationSchema.parse(future).slides[0].elements[0]).toMatchObject({ type: 'unknown', kind: 'video' })
+})
+
+test('별과 화살촉 달린 선 예제는 도형으로 읽고 꼭짓점 수와 선 모양을 그대로 둔다', () => {
+  for (const raw of [star, line]) {
+    const shape = elementSchema.parse(raw)
+    expect(shape.type).toBe('shape')
+    expect(shape.content).toEqual(raw.content)
+    expect(shape.style).toEqual(raw.style)
+  }
 })
 
 test('아는 요소에 이 화면이 모르는 키와 글상자 서식 구간이 있어도 버리지 않는다', () => {

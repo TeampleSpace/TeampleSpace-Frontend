@@ -15,7 +15,8 @@ export function describeElement(element: Element): string {
   if (element.type === 'text') return `텍스트 ${element.content.text.slice(0, 14)}`
   if (element.type === 'image') return `이미지 ${element.content.alt}`
   if (element.type === 'unknown') return `표시하지 못하는 요소 ${kindName(element)}`
-  return element.content.shape === 'ellipse' ? '도형 타원' : '도형 사각형'
+  const names: Record<string, string> = { rect: '사각형', ellipse: '타원', ...shapeNames }
+  return `도형 ${names[element.content.shape]}`
 }
 
 // 계약에 제목 표시가 없어 글자가 가장 큰 글상자의 첫 줄을 쓴다. 단계 번호나 따옴표처럼 숫자와 기호만 있는 글은 뺀다

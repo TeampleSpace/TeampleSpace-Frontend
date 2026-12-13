@@ -26,6 +26,11 @@
   overflow: hidden;
 }
 
+/* 화살촉과 뾰족한 꼭짓점은 상자 밖으로 조금 나갈 수 있어 자르지 않는다 */
+.shape {
+  overflow: visible;
+}
+
 .text {
   white-space: pre-wrap;
   /* 서버 배치 계산처럼 띄어쓰기에서 줄을 바꾸고 한 줄보다 긴 낱말만 글자 단위로 나눈다 */
