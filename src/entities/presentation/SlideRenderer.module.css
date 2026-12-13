@@ -16,6 +16,7 @@
 
 .text,
 .imageBox,
+.chart,
 .shape,
 .missing {
   position: absolute;
@@ -31,7 +32,9 @@
   pointer-events: none;
 }
 
-.imageBox {
+/* 차트는 요소 상자에서만 잘라 낸다 */
+.imageBox,
+.chart {
   overflow: hidden;
 }
 

@@ -22,6 +22,8 @@ import { align, distribute, restack } from '../arrange.ts'
 import type { Order, Side } from '../arrange.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { BackgroundPanel } from './BackgroundPanel.tsx'
+import { ChartPanel } from './ChartPanel.tsx'
+import { defaultChartContent, defaultChartStyle, type ChartKind } from '../../../entities/presentation/chart.ts'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
 import { ElementMenu } from './ElementMenu.tsx'
@@ -54,7 +56,8 @@ const saveLabels: Record<SaveStatus, string> = {
   conflict: '확인이 필요한 수정이 있어요',
 }
 
-const typeLabels = { text: '텍스트', shape: '도형', image: '이미지', unknown: '표시하지 못하는 요소' }
+const chartKinds = [['bar', '막대 차트'], ['line', '꺾은선 차트'], ['pie', '원 차트']] as const
+const typeLabels = { text: '텍스트', shape: '도형', image: '이미지', chart: '차트', unknown: '표시하지 못하는 요소' }
 // 표시하지 못하는 요소는 내용을 다룰 수 없어 위치와 크기, 삭제만 받는다
 type ShapeKind = ShapeElement['content']['shape']
 const shapeKinds: [ShapeKind, string][] = [
@@ -407,6 +410,7 @@ function Workspace({
   const [selection, setSelection] = useState<string[]>([])
   const [editingId, setEditingId] = useState<string>()
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect')
+  const [chartKind, setChartKind] = useState<ChartKind>('bar')
   const [zoom, setZoom] = useState(0)
   // 닫아 둔 충돌 안내. 요소 정보에서 다시 열 수 있다
   const [dismissed, setDismissed] = useState<string>()
@@ -716,12 +720,15 @@ function Workspace({
     rearrange(restack(slide.elements, chosen.map(({ id }) => id), move), done)
   }
 
-  function insert(kind: 'text' | ShapeKind) {
-    const [boxWidth, boxHeight] = kind === 'text' ? [360, 72] : kind === 'line' ? [240, 24] : square.includes(kind) ? [160, 160] : [200, 120]
+  function insert(kind: 'text' | ShapeKind | { chart: ChartKind }) {
+    const [boxWidth, boxHeight] = typeof kind === 'object' ? [480, 300]
+      : kind === 'text' ? [360, 72] : kind === 'line' ? [240, 24] : square.includes(kind) ? [160, 160] : [200, 120]
     const width = Math.min(canvas.width, boxWidth)
     const height = Math.min(canvas.height, boxHeight)
     const geometry = { x: Math.round((canvas.width - width) / 2), y: Math.round((canvas.height - height) / 2), width, height, rotation: 0, z: 0 }
-    const element: InsertElement = kind === 'text'
+    const element: InsertElement = typeof kind === 'object'
+      ? { type: 'chart', geometry, sourceRefs: [], content: { ...defaultChartContent, kind: kind.chart }, style: defaultChartStyle }
+      : kind === 'text'
       ? { type: 'text', geometry, sourceRefs: [], content: { text: '텍스트 입력' },
         style: { fontFamily: 'Pretendard', fontSize: 32, fontWeight: 400, color: '#20242B', align: 'left', lineHeight: 1.4 } }
       : kind === 'line'
@@ -932,6 +939,10 @@ function Workspace({
               {shapeKinds.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
             <Button variant="secondary" disabled={!online} onClick={() => insert(shapeKind)}>도형 추가</Button>
+            <select aria-label="추가할 차트" value={chartKind} disabled={!online} onChange={(event) => setChartKind(event.target.value as ChartKind)}>
+              {chartKinds.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+            <Button variant="secondary" disabled={!online} onClick={() => insert({ chart: chartKind })}>차트 추가</Button>
             <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
           </div>
           <Button variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(menu) && !menu?.list}
@@ -1093,6 +1104,11 @@ function Workspace({
               </>
             )}
             {selected.type === 'image' && <ImageSource key={selected.id} projectId={projectId} element={selected} />}
+            {selected.type === 'chart' && (
+              <ChartPanel key={selected.id} content={selected.content} style={selected.style} disabled={locked(selected.id)}
+                onContent={(content) => session.edit(selected.id, { content })} onChange={(style) => session.edit(selected.id, { style })}
+                onDone={() => session.endEdit(selected.id)} />
+            )}
             <h3>위치</h3>
             <div className={styles.position}>
               {(['x', 'y'] as const).map((axis) => (

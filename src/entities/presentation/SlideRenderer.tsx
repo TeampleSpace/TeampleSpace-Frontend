@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Element, ImageElement, Presentation, ShapeElement, Slide, TextElement } from './schema.ts'
+import { ChartView } from './ChartView.tsx'
 import styles from './SlideRenderer.module.css'
 import { textBlocks, textStyle, verticalJustify } from './textStyle.ts'
 import { strokeBox } from './strokeBox.ts'
@@ -34,6 +35,13 @@ function ElementView({ element }: { element: Element }) {
     )
   }
   if (element.type === 'image') return <ImageView element={element} />
+  if (element.type === 'chart') {
+    return (
+      <div className={styles.chart} style={boxStyle(element)}>
+        <ChartView content={element.content} style={element.style} width={element.geometry.width} height={element.geometry.height} />
+      </div>
+    )
+  }
   if (element.type === 'unknown') return <div className={styles.missing} style={boxStyle(element)}>아직 표시하지 못하는 요소예요</div>
   return <ShapeView element={element} />
 }

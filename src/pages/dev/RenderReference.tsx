@@ -48,6 +48,7 @@ function summary(element: Element): string {
     return `${element.content.shape} 채움 ${fill ?? '없음'} 선 ${stroke ?? '없음'} ${strokeWidth}${corner}`
   }
   if (element.type === 'unknown') return `모르는 요소 ${element.kind}`
+  if (element.type === 'chart') return `${element.content.kind} 차트 항목 ${element.content.categories.length} 계열 ${element.content.series.length}`
   const crop = element.content.crop
   const cropText = crop ? ` 자르기 ${crop.x}, ${crop.y}, ${crop.width}, ${crop.height}` : ''
   return `파일 ${element.content.fileObjectId}${cropText}`

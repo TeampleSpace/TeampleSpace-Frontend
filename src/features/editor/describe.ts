@@ -15,6 +15,7 @@ export function describeElement(element: Element): string {
   if (element.type === 'text') return `텍스트 ${element.content.text.slice(0, 14)}`
   if (element.type === 'image') return `이미지 ${element.content.alt}`
   if (element.type === 'unknown') return `표시하지 못하는 요소 ${kindName(element)}`
+  if (element.type === 'chart') return `차트 ${element.content.title ?? ''}`.trim()
   const names: Record<string, string> = { rect: '사각형', ellipse: '타원', ...shapeNames }
   return `도형 ${names[element.content.shape]}`
 }
