@@ -1006,7 +1006,7 @@ test('슬라이드를 추가하고 복제하면 바로 뒤에 넣어 그 슬라�
   await waitFor(() => expect(slideLinks()).toHaveLength(3))
   const added = server.getDocument().slideIds[2]
   await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(added)))
-  expect(slideLinks()[2].getAttribute('aria-current')).toBe('page')
+  await waitFor(() => expect(slideLinks()[2].getAttribute('aria-current')).toBe('page'))
 
   fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드 복제' }))
   await waitFor(() => expect(slideLinks()).toHaveLength(4))
@@ -1014,7 +1014,7 @@ test('슬라이드를 추가하고 복제하면 바로 뒤에 넣어 그 슬라�
   await waitFor(() => expect(router.state.location.pathname).toBe(pathOf(copy)))
 
   // 맨 뒤 슬라이드는 더 뒤로 보낼 수 없고 앞으로는 옮길 수 있다
-  expect(screen.getByRole('button', { name: '현재 슬라이드를 뒤로' }).getAttribute('aria-disabled')).toBe('true')
+  await waitFor(() => expect(screen.getByRole('button', { name: '현재 슬라이드를 뒤로' }).getAttribute('aria-disabled')).toBe('true'))
   fireEvent.click(screen.getByRole('button', { name: '현재 슬라이드를 앞으로' }))
   await waitFor(() => expect(server.getDocument().slideIds).toEqual([first, slideId, copy, added]))
   expect((await screen.findByText('3번째로 옮겼어요')).getAttribute('role')).toBe('status')
