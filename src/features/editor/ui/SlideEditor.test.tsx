@@ -614,6 +614,27 @@ test('요소를 우클릭하거나 메뉴 키로 메뉴를 열고 방향키로 �
   expect(within(empty).getAllByRole('menuitem').filter((item) => !(item as HTMLButtonElement).disabled).map((item) => item.textContent)).toEqual([expect.stringMatching(/^붙여넣기/)])
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
 
+  // 무대 바깥 여백을 우클릭해도 선택을 푼다
+  fireEvent.keyDown(target, { key: ' ' })
+  expect(target.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.contextMenu(stage.parentElement!)
+  const margin = await screen.findByRole('menu')
+  expect(within(margin).getAllByRole('menuitem').filter((item) => !(item as HTMLButtonElement).disabled).map((item) => item.textContent)).toEqual([expect.stringMatching(/^붙여넣기/)])
+  expect(target.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+  // 여러 요소 중 하나나 손잡이를 우클릭해도 선택이 그대로다
+  fireEvent.keyDown(target, { key: ' ' })
+  const other = screen.getAllByRole('button', { pressed: false }).find((button) => button.dataset.element)!
+  fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
+  for (const spot of [other, document.querySelector<HTMLElement>('[data-transform] button')!]) {
+    fireEvent.pointerDown(spot, { button: 2 })
+    fireEvent.contextMenu(spot)
+    await screen.findByRole('menu')
+    expect([target, other].map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'true'])
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  }
+
   // 연결이 끊긴 동안에는 복사만 쓸 수 있고 서식도 바꿀 수 없다
   fireEvent.keyDown(target, { key: ' ' })
   server.setOffline(true)
