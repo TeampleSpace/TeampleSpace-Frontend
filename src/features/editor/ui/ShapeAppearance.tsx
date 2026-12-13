@@ -68,16 +68,17 @@ export function ShapeAppearance({ element, disabled, onChange, onContent, onDone
       pick({ ...plain, fill: next === 'none' ? null : fill })
     }
   }
+  // 꼭짓점과 변은 계약이 정수라 소수를 넣으면 반올림한다
   return (
     <>
       {content.shape === 'star' && <div role="group" aria-label="별 모양" className={styles.formatGroup}>
         <PositionField label="꼭짓점" unit="개" min={4} max={12} value={content.points ?? 5} disabled={disabled}
-          onChange={(points) => onContent({ ...content, points })} />
+          onChange={(points) => onContent({ ...content, points: Math.round(points) })} />
         <PositionField label="안쪽 비율" unit="%" min={20} max={80} value={Math.round((content.innerRatio ?? 0.5) * 100)} disabled={disabled}
           onChange={(ratio) => onContent({ ...content, innerRatio: ratio / 100 })} />
       </div>}
       {content.shape === 'polygon' && <PositionField label="변" unit="개" min={5} max={12} value={content.sides ?? 6} disabled={disabled}
-        onChange={(sides) => onContent({ ...content, sides })} />}
+        onChange={(sides) => onContent({ ...content, sides: Math.round(sides) })} />}
       {!line && <div role="group" aria-label="채우기" className={styles.formatGroup}>
         <select aria-label="채우기 방식" value={mode} disabled={disabled}
           onChange={(event) => setMode(event.target.value as FillMode)}>

@@ -459,6 +459,15 @@ test('별과 선을 골라 넣고 꼭짓점 수와 끝 화살표, 선 모양을 
   fireEvent.change(points, { target: { value: '7' } })
   fireEvent.blur(points)
   await waitFor(() => expect(star()).toMatchObject({ content: { shape: 'star', points: 7 }, geometry: { width: 160, height: 160 } }))
+  // 계약이 정수라 소수는 반올림해 보낸다
+  fireEvent.change(points, { target: { value: '8.6' } })
+  fireEvent.blur(points)
+  await waitFor(() => expect(star()!.content.points).toBe(9))
+  const polygon = await add('polygon', '도형 다각형')
+  const sides = screen.getByRole('spinbutton', { name: /변/ })
+  fireEvent.change(sides, { target: { value: '6.5' } })
+  fireEvent.blur(sides)
+  await waitFor(() => expect(polygon()!.content.sides).toBe(7))
 
   const line = await add('line', '도형 선')
   // 선에는 채우기와 모서리 반경을 두지 않고 그라디언트도 보내지 않는다
