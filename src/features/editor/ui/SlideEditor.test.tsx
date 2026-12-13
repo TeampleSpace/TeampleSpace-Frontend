@@ -4,6 +4,9 @@ import { createMemoryRouter, RouterProvider, useParams } from 'react-router'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { elementSaveResultSchema } from '../../../entities/presentation/schema.ts'
+import type { EditorSnapshot, Element } from '../../../entities/presentation/schema.ts'
+import table from '../../../../contracts/examples/element-table.json'
+import chart from '../../../../contracts/examples/element-chart.json'
 import { exampleSnapshot } from '../../../mocks/example.ts'
 import { createMockServer } from '../../../mocks/server.ts'
 import { ApiError, createApiClient } from '../../../shared/api/client.ts'
@@ -60,8 +63,22 @@ function mount(session: EditorSession, onCreateSample?: () => Promise<void>) {
   return router
 }
 
-function setup() {
-  const server = createMockServer(exampleSnapshot)
+// 표 요소와 서식 구간이 든 본문을 더한 스냅샷. 표는 서버가 보내는 계약 모양 그대로 둔다
+function seeded(): EditorSnapshot {
+  const snapshot = structuredClone(exampleSnapshot)
+  const slide = snapshot.presentation!.slides.find((candidate) => candidate.id === slideId)!
+  slide.elements.push({ ...table, slideId } as unknown as Element)
+  slide.elementIds.push(table.id)
+  const text = slide.elements.find((element) => element.id === bodyId)!
+  if (text.type === 'text') {
+    text.content.ranges = [{ start: 0, end: 2, bold: true }, { start: 3, end: 7, italic: true }]
+    Object.assign(text.style, { italic: true, letterSpacing: 0.1 })
+  }
+  return snapshot
+}
+
+function setup(initial = exampleSnapshot) {
+  const server = createMockServer(initial)
   const serverText = () => {
     const element = server
       .getDocument()
@@ -721,4 +738,66 @@ test('여러 요소를 고르면 요소 정보에서 복제하고 선택을 해�
   expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(count + 2)
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
+})
+
+test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제만 되며 지운 것을 되돌리면 원래 내용으로 다시 만든다', async () => {
+  const { server } = setup(seeded())
+  const sent: { method: string; body: { patch?: object; element?: { type: string; content: unknown } } }[] = []
+  const inner = server.fetchAs(userA)
+  const session = open((input, init = {}) => {
+    if (init.body) sent.push({ method: init.method ?? 'GET', body: JSON.parse(String(init.body)) })
+    return inner(input, init)
+  })
+  mount(session)
+  const live = () => server.getDocument().slides.find((candidate) => candidate.id === slideId)!.elements
+  const stored = () => live().find((element) => element.id === table.id) as unknown as typeof table | undefined
+
+  const placeholder = await screen.findByRole('button', { name: '표시하지 못하는 요소' })
+  expect(screen.getByText('아직 표시하지 못하는 요소예요')).toBeTruthy()
+
+  // 팀원이 모르는 종류를 더해도 스냅샷을 다시 읽지 않고 자리 표시로 더한다
+  await createApiClient(server.fetchAs(userB)).request(`/slides/${slideId}/elements`, elementSaveResultSchema, {
+    method: 'POST',
+    idempotencyKey: crypto.randomUUID(),
+    body: { generation: 1, clientMutationId: crypto.randomUUID(), element: { id: crypto.randomUUID(), type: 'chart', geometry: chart.geometry, content: chart.content, style: chart.style } },
+  })
+  await waitFor(() => expect(screen.getAllByText('아직 표시하지 못하는 요소예요')).toHaveLength(2))
+  expect(session.getState().stats.snapshots).toBe(1)
+
+  fireEvent.keyDown(placeholder, { key: ' ' })
+  expect(screen.getByRole('heading', { name: '표시하지 못하는 요소' })).toBeTruthy()
+  fireEvent.keyDown(placeholder, { key: 'ArrowRight' })
+  await waitFor(() => expect(stored()!.geometry.x).toBeGreaterThan(table.geometry.x))
+  expect(stored()).toMatchObject({ type: 'table', content: table.content, style: table.style })
+  const patches = sent.filter((request) => request.method === 'PATCH' && request.body.patch)
+  expect(patches.length).toBeGreaterThan(0)
+  for (const request of patches) expect(Object.keys(request.body.patch!)).toEqual(['geometry'])
+
+  for (const code of ['KeyD', 'KeyC']) {
+    fireEvent.keyDown(placeholder, { key: code.at(-1)!.toLowerCase(), code, metaKey: true })
+    expect(screen.getByText('표시하지 못하는 요소는 복사하거나 복제할 수 없어요')).toBeTruthy()
+  }
+  expect(sent.filter((request) => request.method === 'POST' && request.body.element)).toHaveLength(0)
+
+  fireEvent.keyDown(placeholder, { key: 'Delete' })
+  await waitFor(() => expect(stored()).toBeUndefined())
+  fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
+  await waitFor(() => expect(live().filter((element) => (element.type as string) === 'table')).toHaveLength(1))
+  expect(live().find((element) => (element.type as string) === 'table')).toMatchObject({ content: table.content, style: table.style })
+  expect(sent.find((request) => request.method === 'POST' && request.body.element)!.body.element!.type).toBe('table')
+})
+
+test('글을 고치면 서식 구간을 새 길이에 맞춰 함께 보내고 이 화면이 모르는 스타일 키도 남긴다', async () => {
+  const { server } = setup(seeded())
+  mount(open(server.fetchAs(userA)))
+  const saved = () => server.getDocument().slides.flatMap((slide) => slide.elements).find((element) => element.id === bodyId)!
+
+  fireEvent.doubleClick(await body())
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '조사 결' } })
+  await waitFor(() => expect(saved().content).toEqual({ text: '조사 결', ranges: [{ start: 0, end: 2, bold: true }, { start: 3, end: 4, italic: true }] }))
+  fireEvent.change(screen.getByRole('textbox', { name: '텍스트 편집' }), { target: { value: '조사' } })
+  await waitFor(() => expect(saved().content).toEqual({ text: '조사', ranges: [{ start: 0, end: 2, bold: true }] }))
+
+  fireEvent.change(screen.getByRole('spinbutton', { name: /글자 크기/ }), { target: { value: '30' } })
+  await waitFor(() => expect(saved().style).toMatchObject({ fontSize: 30, italic: true, letterSpacing: 0.1 }))
 })
