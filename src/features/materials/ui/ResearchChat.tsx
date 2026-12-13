@@ -143,7 +143,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
   const author = jobs?.[0]?.research?.requester
   const header = <div className={styles.header}>
     <div>
-      <h2>AI 자료 조사</h2>
+      <h2>자료 조사</h2>
       <p>{threadId && author ? (owner ? (followUp ? '내 대화예요. 이어서 묻거나 자료에 추가해 달라고 말해 보세요' : '내 대화예요. 결과를 보고 이어서 물어보세요.') : `${author.name} 님의 대화예요. 읽기만 할 수 있어요.`)
         : '궁금한 주제를 물어보면 웹에서 찾아 출처와 함께 정리해요.'}</p>
     </div>
@@ -163,7 +163,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
     <Button type="submit" loading={busy === 'send'} disabled={!draft.trim() || pending}>{followUp ? '보내기' : '조사 시작'}</Button>
   </form>
 
-  if (!threadId) return <section className={styles.chat} aria-label="AI 자료 조사">
+  if (!threadId) return <section className={styles.chat} aria-label="자료 조사">
     {header}
     <div className={styles.threads}>
       <h3>지난 대화</h3>
@@ -182,7 +182,7 @@ export function ResearchChat({ projectId, threadId, onThread, onAdded, onOpenMat
     {composer}
   </section>
 
-  return <section className={styles.chat} aria-label="AI 자료 조사">
+  return <section className={styles.chat} aria-label="자료 조사">
     {header}
     <div className={styles.log} role="log" aria-live="polite">
       {!jobs && !loadError && <p role="status">대화를 불러오고 있어요.</p>}
@@ -258,7 +258,6 @@ function Turn({ job, prior, mine, busy, onAdd, onCancel, onOpen }: {
             {checked && <span className={styles.checked}>확인 완료</span>}</p>
           {research?.appliedMaterialId && <Button variant="secondary" onClick={() => onOpen(research.appliedMaterialId!)}>자료 열기</Button>}
         </div>
-        <p className={styles.note}>AI가 추가한 자료예요. 자료에서 내용을 확인해 주세요</p>
         <div className={styles.fold}>
           <Button variant="text" aria-expanded={shown} aria-controls={bodyId} onClick={() => setUnfolded(!shown)}>
             {shown ? '추가한 내용 접기' : '추가한 내용 보기'}</Button>

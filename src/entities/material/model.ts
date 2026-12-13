@@ -152,7 +152,7 @@ export const materialCommentDeletedSchema = z.object({ id: z.string(), materialI
 export const limits = { title: 255, description: 2000, markdown: 100000, note: 20000, comment: 2000, url: 2048 }
 
 export const kindLabels: Record<MaterialKind, string> = { file: '파일', link: '링크', memo: '메모' }
-export const tabLabels: Record<MaterialTab, string> = { ...kindLabels, research: 'AI' }
+export const tabLabels: Record<MaterialTab, string> = { ...kindLabels, research: '조사' }
 const statusLabels: Record<MaterialSummary['status'], string> = {
   processing: '처리 중', ready: '분석 완료', failed: '분석 실패',
 }
@@ -166,7 +166,7 @@ export function statusLabel(item: Pick<MaterialSummary, 'kind' | 'status'>) {
 
 // 목록과 상세의 유형 줄. PDF는 실제 쪽수를 함께 보여 준다
 export function kindLine(item: Pick<MaterialSummary, 'kind' | 'pageCount'> & { createdFrom?: MaterialSummary['createdFrom']; source?: { mimeType: string | null } }) {
-  if (item.createdFrom === 'research') return 'AI 조사'
+  if (item.createdFrom === 'research') return '조사'
   const label = item.kind === 'file' && item.source ? fileFormat(item.source.mimeType) : kindLabels[item.kind]
   return item.pageCount ? `${label} · ${item.pageCount}쪽` : label
 }

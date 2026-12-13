@@ -107,7 +107,7 @@ export function MaterialAiSummary({ material, onChanged, onError, onGone }: {
   const failed = job?.status === 'failed' || job?.status === 'canceled'
   const close = () => { if (!busy) setOpen(false) }
   const status = activeId ? <p role="status" className={styles.listNote}>
-    {job?.status === 'queued' ? '분석 대기 중' : 'AI가 자료를 분석하는 중'}
+    {job?.status === 'queued' ? '분석 대기 중' : '자료를 분석하는 중'}
   </p> : failed ? <p role="alert" className={styles.listNote}>
     {job?.status === 'canceled' ? '분석이 취소됐어요.' : job?.error?.message ?? '분석 정리를 만들지 못했어요.'}
   </p> : null
@@ -115,15 +115,15 @@ export function MaterialAiSummary({ material, onChanged, onError, onGone }: {
     <div className={styles.sectionHeader}>
       <h3 className={styles.sectionTitle}>AI 분석 정리</h3>
       {!analysis && enabled && !activeId && <Button variant="secondary" onClick={() => { setError(undefined); setOpen(true) }}>
-        {failed ? '분석 다시 요청' : 'AI 분석 만들기'}
+        {failed ? '분석 다시 요청' : '분석 만들기'}
       </Button>}
     </div>
     {analysis ? <AnalysisView analysis={analysis} /> : <>
       {summary && <p className={styles.plain}>{summary}</p>}
-      {status ?? (!summary && <p className={styles.listNote}>{enabled ? '아직 분석 정리가 없어요.' : '이 환경에서는 AI 분석을 만들 수 없어요.'}</p>)}
+      {status ?? (!summary && <p className={styles.listNote}>{enabled ? '아직 분석 정리가 없어요.' : '이 환경에서는 분석을 만들 수 없어요.'}</p>)}
     </>}
     <RequestError error={pollError} action={<Button variant="text" onClick={() => setAttempt((value) => value + 1)}>상태 다시 확인</Button>} />
-    <Modal open={open} size="confirm" title="자료를 AI로 분석할까요?"
+    <Modal open={open} size="confirm" title="자료를 분석할까요?"
       description="이 자료의 제목과 원문 일부가 AI 서비스로 전달돼요. 개요, 주요 논점과 근거, 발표 포인트로 정리해요." onClose={close}
       footer={<><Button variant="secondary" disabled={busy} onClick={close}>취소</Button>
         <Button loading={busy} onClick={() => void submit()}>분석 요청</Button></>}>

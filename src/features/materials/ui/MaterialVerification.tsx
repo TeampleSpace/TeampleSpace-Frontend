@@ -198,7 +198,7 @@ export function MaterialVerification({ material, onChanged, onError }: {
           <p role="alert">출처 대조를 마치지 못했어요. 확인 상태는 그대로예요</p>
           <Button variant="secondary" onClick={() => { focusCheck(); void check() }}>다시 대조</Button>
         </div>
-        : !result && <p className={own.note}>아직 출처 대조를 하지 않았어요. 출처 대조를 누르면 문장마다 출처와 맞는지 AI가 살펴봐요</p>}
+        : !result && <p className={own.note}>아직 출처 대조를 하지 않았어요. 출처 대조를 누르면 문장마다 출처와 맞는지 살펴봐요</p>}
       <RequestError error={checkError} />
       {result && <Claims result={result} stale={stale} />}
     </>}
