@@ -706,6 +706,10 @@ test('배율을 버튼, 단축키, Ctrl 휠로 바꾸고 맞춤으로 돌아온�
   const wheel = fireEvent.wheel(area, { deltaY: -100, ctrlKey: true, clientX: 10, clientY: 10 })
   expect(wheel).toBe(false)
   expect(fit.getAttribute('aria-pressed')).toBe('false')
+  // 잇단 휠은 멈춘 뒤 마지막 배율 하나만 알린다
+  fireEvent.wheel(area, { deltaY: -100, ctrlKey: true, clientX: 10, clientY: 10 })
+  expect(screen.queryByText(`배율 ${shown()}`)).toBeNull()
+  expect(await screen.findByText(`배율 ${shown()}`)).toBeTruthy()
   // Ctrl 없이 굴리면 배율을 바꾸지 않고 그대로 스크롤한다
   const before = shown()
   expect(fireEvent.wheel(area, { deltaY: -100 })).toBe(true)
