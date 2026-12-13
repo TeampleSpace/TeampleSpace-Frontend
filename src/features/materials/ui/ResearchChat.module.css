@@ -4,7 +4,8 @@
 .header h2 { font: var(--text-emphasis); color: var(--color-ink); }
 .header p { margin-top: var(--space-8); font: var(--text-meta); color: var(--color-secondary); }
 .headerActions { display: flex; gap: var(--space-8); }
-.logArea { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* 감싼 칸이 줄어도 대화 영역은 240 아래로 줄지 않고 아래 안내와 입력 줄을 덮는 대신 밀어낸다 */
+.logArea { position: relative; flex: 1; min-height: 240px; display: flex; flex-direction: column; }
 .log { flex: 1; min-height: 240px; overflow-y: auto; scroll-behavior: smooth; display: flex; flex-direction: column; gap: var(--space-20); padding-right: var(--space-8); }
 .toBottom { position: absolute; bottom: var(--space-12); inset-inline: 0; width: fit-content; margin-inline: auto; box-shadow: var(--shadow-popover); animation: chat-enter var(--motion-normal) var(--motion-ease-out); }
 .question { align-self: flex-end; max-width: min(80%, 560px); padding: var(--space-12) var(--space-16); border-radius: var(--radius-lg); background: var(--color-subtle); }
@@ -35,7 +36,7 @@
 .composer textarea:focus-visible { outline: none; border-color: var(--color-ink); box-shadow: var(--focus-ring); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* 높이 맞춤을 쓰지 않는 화면은 페이지가 스크롤된다. 대화 영역과 그 아래 안내, 입력 줄이 한 화면에 들어오게 그 높이를 뺀다 */
-@media (max-width: 1100px) {
+@media (max-width: 1100px), (max-height: 759px) {
   .log, .threads { max-height: calc(100dvh - 180px); }
 }
 /* 위쪽 고정 막대(56px)가 대화 영역을 가리지 않게 더 뺀다 */
