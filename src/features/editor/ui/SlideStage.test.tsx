@@ -360,6 +360,13 @@ test('가운데 손잡이로 줄이다 작게 보이는 변이 되어도 끄는 
   expect(onChangeMany.mock.lastCall![0][0].patch.geometry).toMatchObject({ width: 60, height: 12 })
 })
 
+test('선은 상자가 얇게 보여도 길이를 바꾸는 양 끝 손잡이만 둔다', () => {
+  const line = { ...target, type: 'shape' as const, content: { shape: 'line' as const }, style: { fill: null, stroke: '#000000', strokeWidth: 4 }, geometry: { ...target.geometry, height: 8 } }
+  const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [line] }} scale={1} selectedIds={[line.id]}
+    locked={() => false} onSelect={vi.fn()} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />)
+  expect(view.getAllByRole('button', { name: /크기 조절$/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['오른쪽 크기 조절', '왼쪽 크기 조절'])
+})
+
 test('이미지 손잡이는 Shift가 비율을 푼다고 안내한다', () => {
   const image = { ...target, type: 'image' as const, content: { fileObjectId: 'f1', alt: '그림' } }
   const view = render(<SlideStage canvas={presentation.canvas} slide={{ ...slide, elements: [image] }} scale={1} selectedIds={[image.id]}
