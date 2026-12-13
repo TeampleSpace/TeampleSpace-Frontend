@@ -33,6 +33,11 @@ const MemoParagraph = Paragraph.extend({
       ? helpers.createNode('paragraph', undefined, helpers.parseInline(token.tokens))
       : this.parent!(token, helpers)
   },
+  // 문단 첫머리의 3. 이나 - 같은 글자가 다시 읽을 때 목록과 제목으로 바뀌지 않게 이스케이프한다. 꺾쇠는 원래 &gt;로 바뀐다
+  renderMarkdown(node, helpers, context) {
+    return this.parent!(node, helpers, context)
+      .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2').replace(/^(?:[-+](?=\s|$)|#(?=[\s#]|$))/, '\\$&')
+  },
 })
 
 // 메모 이미지. 단락 안에 두고 화면에서는 한 줄을 차지하게 그린다. 마크다운으로는 ![설명](주소)로 저장한다
@@ -80,7 +85,9 @@ const MemoMarkdown = Markdown.extend({
     const manager = this.editor.markdown as unknown as { escapeMarkdownSyntax: (text: string) => string } | undefined
     if (!manager) return
     const escape = manager.escapeMarkdownSyntax.bind(manager)
+    // 링크 없이 적은 주소 안의 밑줄과 물결은 그대로 둔다. 이스케이프하면 주소가 바뀌고 주소 안에서는 서식으로 읽히지 않는다
     manager.escapeMarkdownSyntax = (text) => escape(text).replace(/\\\[(\d+)\\\](?![(:])/g, '[$1]')
+      .replace(/(?:https?:\/\/|www\.)[^\s<]+/g, (url) => url.replace(/\\([_~])/g, '$1'))
   },
 })
 

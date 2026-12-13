@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { Button } from '../../../shared/ui/Button.tsx'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
+import { Progress } from '../../../shared/ui/Progress.tsx'
 import { materialsApi } from '../../../entities/material/api.ts'
-import type { Material } from '../../../entities/material/model.ts'
+import { jobPercent, type Material } from '../../../entities/material/model.ts'
 import styles from './Materials.module.css'
 
 export function MaterialJob({ material, onChanged, onError }: {
@@ -42,14 +43,9 @@ export function MaterialJob({ material, onChanged, onError }: {
     } finally { lock.current = false; setBusy(false) }
   }
   return <div className={styles.job}>
-    <div className={styles.jobBar}>
-      <div className={styles.jobStatus} role="status">
-        <p>{status}</p>
-        {!queued && !canceling && job.progress > 0 && <span>{job.progress}%</span>}
-      </div>
-      {/* ponytail: 작업 응답에 요청자가 없어 소유자와 자료를 추가한 사람에게만 보인다. 다른 팀원이 다시 시도한 작업은 요청자가 계약에 생기면 맞춘다 */}
-      {material.canDelete && <Button variant="secondary" loading={busy} aria-disabled={canceling} onClick={() => void cancel()}>{link ? '읽기 취소' : '분석 취소'}</Button>}
-    </div>
+    {/* ponytail: 작업 응답에 요청자가 없어 소유자와 자료를 추가한 사람에게만 취소가 보인다. 다른 팀원이 다시 시도한 작업은 요청자가 계약에 생기면 맞춘다 */}
+    <Progress status={status} label={link ? '본문 읽기 진행률' : '자료 분석 진행률'} value={canceling ? undefined : jobPercent(job)}
+      action={material.canDelete && <Button variant="secondary" loading={busy} aria-disabled={canceling} onClick={() => void cancel()}>{link ? '읽기 취소' : '분석 취소'}</Button>} />
     <RequestError error={error} />
   </div>
 }

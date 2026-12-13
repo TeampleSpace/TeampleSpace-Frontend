@@ -19,6 +19,7 @@ import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
 import { PositionField } from './PositionField.tsx'
+import { normalAngle } from '../resize.ts'
 import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
@@ -62,7 +63,9 @@ const shortcuts: [string, string][] = [
   ['방향키', '선택한 요소 1px 이동, Shift를 함께 누르면 10px 이동'],
   ['Enter', '선택한 글상자 수정'],
   ['Esc', '글 수정 끝내기, 선택 해제'],
-  ['Tab', '다음 요소 선택'],
+  ['Tab', '다음 요소 선택, 고른 요소에서는 크기와 회전 손잡이로 이동'],
+  ['손잡이에서 방향키', '크기 1px 조절이나 1도 회전, Shift를 함께 누르면 10px이나 15도'],
+  ['Shift + 손잡이 끌기', '비율을 지켜 크기 조절, 15도 단위로 회전. 이미지는 기본으로 비율을 지켜요'],
   ['Page Up, Page Down', '이전 슬라이드, 다음 슬라이드'],
   ['Home, End', '첫 슬라이드, 마지막 슬라이드'],
   [`${mod} + S`, '남은 입력 바로 저장'],
@@ -749,7 +752,7 @@ function Workspace({
           />
         </div>
         <div className={styles.stageFoot}>
-          <p>요소를 클릭해 선택하고 더블클릭해 글을 수정해요. 빈 곳이나 배경에서 끌거나 Shift를 누른 채 클릭하면 여러 요소를 골라요. 끌면 다른 요소와 가운데에 맞춰지고 Alt를 누르면 그대로 옮겨요</p>
+          <p>요소를 클릭해 선택하고 더블클릭해 글을 수정해요. 빈 곳이나 배경에서 끌거나 Shift를 누른 채 클릭하면 여러 요소를 골라요. 끌면 다른 요소와 가운데에 맞춰지고 Alt를 누르면 그대로 옮겨요. 손잡이를 끌면 크기와 각도가 바뀌어요</p>
           <p aria-live="polite" className={styles.shortcutMessage}>{message}</p>
           <Button variant="text" onClick={() => setHelp(true)}>
             단축키
@@ -852,6 +855,12 @@ function Workspace({
                   value={selected.geometry[axis]} min={1} disabled={locked(selected.id)}
                   onChange={(value) => session.edit(selected.id, { geometry: sized(selected, axis, value) })} />
               ))}
+            </div>
+            <h3>회전</h3>
+            <div className={styles.position}>
+              <PositionField key={`${selected.id}-rotation`} label="각도" unit="도" value={normalAngle(selected.geometry.rotation)} min={0} max={359}
+                disabled={locked(selected.id)}
+                onChange={(value) => session.edit(selected.id, { geometry: { ...selected.geometry, rotation: value } })} />
             </div>
             {selected.type === 'image' && (
               <Button variant="secondary" disabled={locked(selected.id)} onClick={() => setPicking({ replace: selected })}>이미지 바꾸기</Button>

@@ -142,9 +142,15 @@ export const materialNoteSchema = z.object({
 export type MaterialNote = z.infer<typeof materialNoteSchema>
 export const materialNoteSavedSchema = z.object({ materialId: z.string(), version, eventId: z.string() })
 
+// 노트가 달린 본문 글. start와 end는 화면이 만든 위치 값이고 서버는 그대로 돌려준다
+export const commentAnchorSchema = z.object({
+  exact: z.string(), prefix: z.string().optional(), suffix: z.string().optional(), start: z.string().optional(), end: z.string().optional(),
+})
+export type CommentAnchor = z.infer<typeof commentAnchorSchema>
 export const materialCommentSchema = z.object({
   id: z.string(), materialId: z.string(), body: z.string(),
   author: z.object({ userId: z.string(), name: z.string() }), createdAt: z.string(),
+  anchor: commentAnchorSchema.nullish(), resolvedAt: z.string().nullish(), resolvedBy: z.object({ userId: z.string(), name: z.string() }).nullish(),
 })
 export type MaterialComment = z.infer<typeof materialCommentSchema>
 export const materialCommentListSchema = z.object({ items: z.array(materialCommentSchema), nextCursor: z.string().nullable() })
@@ -213,3 +219,6 @@ export const jobErrorMessages: Record<string, string> = {
   JOB_ATTEMPTS_EXHAUSTED: '분석을 끝내지 못했어요. 다시 시도해 주세요',
   JOB_TARGET_GONE: '자료가 삭제되어 분석을 멈췄어요',
 }
+
+// 진행률을 아직 모르면 값 없이 두어 움직이는 막대로 보여 준다
+export const jobPercent = (job: Pick<Job, 'status' | 'progress'>) => job.status === 'running' && job.progress > 0 ? job.progress : undefined

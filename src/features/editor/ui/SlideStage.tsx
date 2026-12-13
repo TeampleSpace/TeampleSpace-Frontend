@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import type {
   Element,
   ElementPatch,
+  Geometry,
   Presentation,
   ShapeElement,
   Slide,
@@ -17,6 +18,7 @@ import { withText } from '../../../entities/presentation/schema.ts'
 import { textStyle } from '../../../entities/presentation/textStyle.ts'
 import { SlideRenderer } from '../../../entities/presentation/SlideRenderer.tsx'
 import { colorOf } from '../../presence/viewers.ts'
+import { TransformFrame } from './TransformFrame.tsx'
 import styles from './SlideStage.module.css'
 
 // moved는 맞춤 전 포인터가 움직인 거리로, 클릭과 끌기를 가른다
@@ -143,6 +145,8 @@ export function SlideStage({
   const [drag, setDrag] = useState<Drag>()
   const [marquee, setMarquee] = useState<Marquee>()
   const [radiusDrag, setRadiusDrag] = useState<RadiusDrag>()
+  // 손잡이로 크기나 각도를 바꾸는 동안 미리 보여 줄 좌표
+  const [preview, setPreview] = useState<Record<string, Geometry>>()
   const stage = useRef<HTMLDivElement>(null)
   // 눌러서 고른 요소. 이어서 오는 포커스로 선택을 다시 바꾸지 않는다
   const pressed = useRef<string>(undefined)
@@ -163,7 +167,8 @@ export function SlideStage({
 
   // 끄는 동안에는 화면에서만 미리 옮겨 보여 준다
   const moved = (element: Element): Element =>
-    drag && drag.ids.includes(element.id)
+    preview?.[element.id] ? ({ ...element, geometry: preview[element.id] } as Element)
+    : drag && drag.ids.includes(element.id)
       ? ({
           ...element,
           geometry: {
@@ -176,7 +181,7 @@ export function SlideStage({
   const shown = activeRadius ? { ...slide, elements: slide.elements.map((element) =>
     element.id === activeRadius.id && element.type === 'shape'
       ? { ...element, style: { ...element.style, cornerRadius: activeRadius.value } } : element) }
-    : drag ? { ...slide, elements: slide.elements.map(moved) } : slide
+    : drag || preview ? { ...slide, elements: slide.elements.map(moved) } : slide
 
   function finishRadius(element: ShapeElement, value: number) {
     if (value === (element.style.cornerRadius ?? 0) || locked(element.id)) return
@@ -265,6 +270,18 @@ export function SlideStage({
     return stage.current?.firstElementChild?.getBoundingClientRect()
   }
 
+  // 손잡이로 바꾼 좌표 가운데 달라진 것만 보낸다. commit이면 한 번의 조작으로 저장한다
+  function applyTransform(next: Record<string, Geometry>, commit: boolean) {
+    const same = (a: Geometry, b: Geometry) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height && a.rotation === b.rotation
+    const changes = Object.entries(next).flatMap(([id, geometry]) => {
+      const current = byId(id)?.geometry
+      return current && !same(current, geometry) ? [{ id, patch: { geometry } }] : []
+    })
+    if (changes.length === 0) return
+    onChangeMany(changes)
+    if (commit) for (const { id } of changes) onCommit(id)
+  }
+
   // 빈 곳이나 배경에서 끌기 시작하면 선택 상자를 그린다. Shift를 누르면 원래 선택에 더한다
   function startMarquee(event: PointerEvent<HTMLDivElement>) {
     const press = event.target instanceof Element ? event.target.closest('[data-element]')?.getAttribute('data-element') ?? undefined : undefined
@@ -335,6 +352,9 @@ export function SlideStage({
   }
 
   const editing = editingId ? byId(editingId) : undefined
+  // 손잡이는 고른 요소 가운데 맨 위 요소 바로 뒤에 두어 탭 한 번에 닿게 한다. 글을 고치는 중이나 잠긴 요소가 있으면 두지 않는다
+  const framed = !editingId && chosen.length > 0 && !chosen.some(locked) ? elements.filter((element) => isChosen(element.id)) : []
+  const frameAfter = framed.at(-1)?.id
 
   return (
     <div
@@ -352,120 +372,129 @@ export function SlideStage({
       onPointerCancel={() => setMarquee(undefined)}
       onPointerLeave={() => onPointer?.(null)}
     >
-      <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={editingId}>
-        {elements.map(moved).map((element) => {
-          const { x, y, width, height, rotation } = element.geometry
-          return (
+      <SlideRenderer canvas={canvas} slide={shown} scale={scale} hiddenElementId={editingId} />
+      {/* 선택 표시와 손잡이는 슬라이드 밖으로 조금 나가도 보이게 슬라이드를 자르는 틀 밖의 층에 그린다 */}
+      <div className={styles.overlay}>
+        <div className={styles.layer} style={{ width: canvas.width, height: canvas.height, transform: `scale(${scale})` }}>
+          {elements.map(moved).map((element) => {
+            const { x, y, width, height, rotation } = element.geometry
+            return (
+              <Fragment key={element.id}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={failed(element.id) ? `${describeElement(element)}, 저장 실패` : describeElement(element)}
+                  aria-pressed={isChosen(element.id)}
+                  data-element={element.id}
+                  className={[styles.hit, isChosen(element.id) ? styles.selected : '', failed(element.id) ? styles.failed : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                  style={
+                    {
+                      left: x,
+                      top: y,
+                      width,
+                      height,
+                      transform: rotation ? `rotate(${rotation}deg)` : undefined,
+                      // 선택 표시 굵기가 배율에 따라 달라지지 않게 한다
+                      '--stage-scale': scale,
+                    } as CSSProperties
+                  }
+                  onPointerDown={(event) => onPointerDown(event, element.id)}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={() => {
+                    pressed.current = undefined
+                    setDrag(undefined)
+                  }}
+                  onDoubleClick={() => {
+                    if (element.type === 'text' && !locked(element.id)) onEditingChange(element.id)
+                  }}
+                  onKeyDown={(event) => onKeyDown(event, element)}
+                  // Tab으로 옮겨 온 요소를 선택해 단축키가 포커스된 요소에 적용되게 한다
+                  // 여러 요소를 고른 동안에는 포커스만 옮기고 선택은 그대로 둔다. Shift와 Enter로 더하거나 뺀다
+                  onFocus={() => {
+                    if (pressed.current === element.id) return
+                    if (chosen.length > 1 || isChosen(element.id)) return
+                    beforeFocus.current = { id: element.id, ids: chosen }
+                    onSelect([element.id])
+                  }}
+                  onBlur={() => {
+                    if (beforeFocus.current?.id === element.id) beforeFocus.current = undefined
+                  }}
+                />
+                {element.id === frameAfter && (
+                  <TransformFrame elements={framed.map(moved)} canvas={canvas} scale={scale} origin={frame} onPreview={setPreview} onApply={applyTransform}
+                    onExit={() => stage.current?.querySelector<HTMLElement>(`[data-element="${element.id}"]`)?.focus()} />
+                )}
+              </Fragment>
+            )
+          })}
+          {box && (
+            <CornerHandle element={moved(box) as ShapeElement} scale={scale} drag={activeRadius} setDrag={setRadiusDrag}
+              onCommit={(value) => finishRadius(box, value)} />
+          )}
+          {marquee && (
             <div
-              key={element.id}
-              role="button"
-              tabIndex={0}
-              aria-label={failed(element.id) ? `${describeElement(element)}, 저장 실패` : describeElement(element)}
-              aria-pressed={isChosen(element.id)}
-              data-element={element.id}
-              className={[styles.hit, isChosen(element.id) ? styles.selected : '', failed(element.id) ? styles.failed : '']
-                .filter(Boolean)
-                .join(' ')}
+              className={styles.marquee}
+              data-marquee
+              style={(({ x, y, width, height }) => ({ left: x, top: y, width, height, '--stage-scale': scale }))(boxFrom(marquee.start, marquee.end)) as CSSProperties}
+            />
+          )}
+          {drag?.guides.map((guide) => (
+            <div
+              key={`${guide.axis}${guide.at}`}
+              className={guide.axis === 'x' ? styles.guideX : styles.guideY}
+              data-guide={guide.axis}
               style={
                 {
-                  left: x,
-                  top: y,
-                  width,
-                  height,
-                  transform: rotation ? `rotate(${rotation}deg)` : undefined,
-                  // 선택 표시 굵기가 배율에 따라 달라지지 않게 한다
+                  left: guide.axis === 'x' ? guide.at : 0,
+                  top: guide.axis === 'y' ? guide.at : 0,
+                  width: guide.axis === 'y' ? canvas.width : 0,
+                  height: guide.axis === 'x' ? canvas.height : 0,
                   '--stage-scale': scale,
                 } as CSSProperties
               }
-              onPointerDown={(event) => onPointerDown(event, element.id)}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => {
-                pressed.current = undefined
-                setDrag(undefined)
-              }}
-              onDoubleClick={() => {
-                if (element.type === 'text' && !locked(element.id)) onEditingChange(element.id)
-              }}
-              onKeyDown={(event) => onKeyDown(event, element)}
-              // Tab으로 옮겨 온 요소를 선택해 단축키가 포커스된 요소에 적용되게 한다
-              // 여러 요소를 고른 동안에는 포커스만 옮기고 선택은 그대로 둔다. Shift와 Enter로 더하거나 뺀다
-              onFocus={() => {
-                if (pressed.current === element.id) return
-                if (chosen.length > 1 || isChosen(element.id)) return
-                beforeFocus.current = { id: element.id, ids: chosen }
-                onSelect([element.id])
-              }}
-              onBlur={() => {
-                if (beforeFocus.current?.id === element.id) beforeFocus.current = undefined
+            />
+          ))}
+          {cursors.map((cursor) => (
+            <div
+              key={cursor.userId}
+              className={styles.cursor}
+              data-cursor={cursor.userId}
+              style={
+                {
+                  translate: `${cursor.x}px ${cursor.y}px`,
+                  scale: 1 / scale,
+                  '--cursor-color': colorOf(cursor.userId),
+                } as CSSProperties
+              }
+            >
+              <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true">
+                <path d="M1.5 1.5 L16 9.2 L9.3 10.6 L6.1 17.8 Z" />
+              </svg>
+              <span>{cursor.name}</span>
+            </div>
+          ))}
+          {editing?.type === 'text' && (
+            <TextEditor
+              key={editing.id}
+              element={editing}
+              readOnly={locked(editing.id)}
+              onInput={(value, composing) =>
+                onChange(editing.id, { content: withText(editing.content, value) }, { composing })
+              }
+              onDone={(escaped) => {
+                onCommit(editing.id)
+                onEditingChange(undefined)
+                if (!escaped) return
+                const hit = stage.current?.querySelector<HTMLElement>(`[data-element="${editing.id}"]`)
+                requestAnimationFrame(() => hit?.focus())
               }}
             />
-          )
-        })}
-        {box && (
-          <CornerHandle element={box} scale={scale} drag={activeRadius} setDrag={setRadiusDrag}
-            onCommit={(value) => finishRadius(box, value)} />
-        )}
-        {marquee && (
-          <div
-            className={styles.marquee}
-            data-marquee
-            style={(({ x, y, width, height }) => ({ left: x, top: y, width, height, '--stage-scale': scale }))(boxFrom(marquee.start, marquee.end)) as CSSProperties}
-          />
-        )}
-        {drag?.guides.map((guide) => (
-          <div
-            key={`${guide.axis}${guide.at}`}
-            className={guide.axis === 'x' ? styles.guideX : styles.guideY}
-            data-guide={guide.axis}
-            style={
-              {
-                left: guide.axis === 'x' ? guide.at : 0,
-                top: guide.axis === 'y' ? guide.at : 0,
-                width: guide.axis === 'y' ? canvas.width : 0,
-                height: guide.axis === 'x' ? canvas.height : 0,
-                '--stage-scale': scale,
-              } as CSSProperties
-            }
-          />
-        ))}
-        {cursors.map((cursor) => (
-          <div
-            key={cursor.userId}
-            className={styles.cursor}
-            data-cursor={cursor.userId}
-            style={
-              {
-                translate: `${cursor.x}px ${cursor.y}px`,
-                scale: 1 / scale,
-                '--cursor-color': colorOf(cursor.userId),
-              } as CSSProperties
-            }
-          >
-            <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true">
-              <path d="M1.5 1.5 L16 9.2 L9.3 10.6 L6.1 17.8 Z" />
-            </svg>
-            <span>{cursor.name}</span>
-          </div>
-        ))}
-        {editing?.type === 'text' && (
-          <TextEditor
-            key={editing.id}
-            element={editing}
-            readOnly={locked(editing.id)}
-            onInput={(value, composing) =>
-              onChange(editing.id, { content: withText(editing.content, value) }, { composing })
-            }
-            onDone={(escaped) => {
-              onCommit(editing.id)
-              onEditingChange(undefined)
-              if (!escaped) return
-              const hit = stage.current?.querySelector<HTMLElement>(`[data-element="${editing.id}"]`)
-              requestAnimationFrame(() => hit?.focus())
-            }}
-          />
-        )}
-      </SlideRenderer>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -481,7 +510,8 @@ function CornerHandle({ element, scale, drag, setDrag, onCommit }: {
   const maximum = Math.min(width, height) / 2
   const clamp = (value: number) => Math.max(0, Math.min(maximum, value))
   const radius = clamp(drag?.value ?? element.style.cornerRadius ?? 0)
-  const inset = Math.min(12 / scale, width / 4, height / 4)
+  // 크기 손잡이와 겹치지 않게 모서리에서 띄운다
+  const inset = Math.min(20 / scale, width / 4, height / 4)
   function projected(event: PointerEvent<HTMLButtonElement>, start: RadiusDrag) {
     const radians = rotation * Math.PI / 180
     const dx = event.clientX - start.x
