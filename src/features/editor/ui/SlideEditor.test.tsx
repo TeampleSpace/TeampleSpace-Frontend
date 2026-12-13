@@ -779,3 +779,49 @@ test('여러 요소를 고르면 요소 정보에서 복제하고 선택을 해�
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(chosen()).toHaveLength(0)
 })
+
+test('여러 요소를 옮기지 못한 안내는 선택이 바뀌거나 다시 연결되면 사라진다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  const target = await body()
+  const notice = '연결이 끊겨 옮기지 못했어요'
+  const block = async () => {
+    fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
+    await waitFor(() => expect(screen.queryAllByRole('button', { pressed: true }).length).toBeGreaterThan(1))
+    fireEvent.keyDown(target, { key: 'ArrowRight' })
+    expect(await screen.findByText(notice)).toBeTruthy()
+  }
+  server.setOffline(true)
+  await screen.findByRole('alert')
+  await block()
+  // 선택을 풀면 안내도 지운다
+  fireEvent.keyDown(target, { key: 'Escape' })
+  expect(screen.queryByText(notice)).toBeNull()
+  // 다시 연결되면 지운다
+  await block()
+  server.setOffline(false)
+  fireEvent.click(screen.getByRole('button', { name: '다시 연결' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(screen.queryByText(notice)).toBeNull()
+})
+
+test('Tab으로 고른 요소에서 전체 선택해도 초점이 그 요소에 남고 Shift Enter가 그 요소를 뺀다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  await body()
+  const all = screen.getAllByRole('button').filter((button) => button.dataset.element)
+  const target = all[1]
+  target.focus()
+  fireEvent.keyDown(target, { key: 'a', code: 'KeyA', ctrlKey: true })
+  await screen.findByRole('heading', { name: `요소 ${all.length}개 선택` })
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  expect(document.activeElement).toBe(target)
+  fireEvent.keyDown(target, { key: 'Enter', shiftKey: true })
+  expect(await screen.findByRole('heading', { name: `요소 ${all.length - 1}개 선택` })).toBeTruthy()
+  expect(target.getAttribute('aria-pressed')).toBe('false')
+  // 초점이 무대 밖이면 전처럼 첫 요소로 옮긴다
+  fireEvent.keyDown(target, { key: 'Escape' })
+  ;(document.activeElement as HTMLElement).blur()
+  fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA', ctrlKey: true })
+  await waitFor(() => expect(document.activeElement).toBe(all[0]))
+})

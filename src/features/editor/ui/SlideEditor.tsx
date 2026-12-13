@@ -70,6 +70,8 @@ const shortcuts: [string, string][] = [
 let clipboard: Element[] = []
 
 const unsavedText = '저장하지 못한 입력이 있어요'
+// 여러 요소를 옮기지 못했을 때의 안내. 선택이 바뀌거나 다시 연결되면 지운다
+const blockedText = { conflict: '충돌한 요소가 있어 옮기지 못했어요', offline: '연결이 끊겨 옮기지 못했어요' }
 
 // 입력창, 선택 상자, 모달 안에서는 단축키를 쓰지 않고 기본 입력을 따른다
 function typing(target: EventTarget | null) {
@@ -371,6 +373,7 @@ function Workspace({
     const current = session.getState()
     const settled = current.connection === 'online' && Object.values(current.elements).every((element) => element.status === 'clean' || element.status === 'saved')
     if (settled) setMessage((shown) => (shown === unsavedText ? '' : shown))
+    if (current.connection === 'online') setMessage((shown) => (shown === blockedText.offline ? '' : shown))
   }), [session])
   // 이미지 추가 창. 바꿀 이미지가 있으면 바꾸기로 연다
   const [picking, setPicking] = useState<{ replace?: ImageElement }>()
@@ -468,6 +471,8 @@ function Workspace({
     if (editingId && !(ids.length === 1 && ids[0] === editingId)) setEditingId(undefined)
     selectedRef.current = ids
     setSelection(ids)
+    if (ids.length !== previous.length || ids.some((id) => !previous.includes(id)))
+      setMessage((shown) => (shown === blockedText.conflict || shown === blockedText.offline ? '' : shown))
     if (ids.length > 1 && ids.length !== previous.length) setMessage(`${countLabel(ids.length)}를 선택했어요`)
   }
 
@@ -646,7 +651,11 @@ function Workspace({
       return handle(() => {
         // 브라우저가 고른 페이지 글은 풀고 요소만 고른다
         window.getSelection()?.removeAllRanges()
-        focusElements(ids)
+        // 무대의 요소에 초점이 있으면 그 요소에 두어 Shift Enter가 그 요소를 넣고 뺀다
+        const active = document.activeElement
+        const kept = active instanceof HTMLElement && !!area?.contains(active) && ids.includes(active.dataset.element ?? '')
+        if (kept) select(ids)
+        else focusElements(ids)
         if (ids.length === 1) setMessage(`${countLabel(1)}를 선택했어요`)
       })
     }
@@ -714,7 +723,7 @@ function Workspace({
             onEditingChange={(id) => (id ? startEditing(id) : setEditingId(undefined))}
             onChange={(id, patch, input) => session.edit(id, patch, input)}
             onChangeMany={(changes) => session.editMany(changes)}
-            onBlocked={() => setMessage(online ? '충돌한 요소가 있어 옮기지 못했어요' : '연결이 끊겨 옮기지 못했어요')}
+            onBlocked={() => setMessage(online ? blockedText.conflict : blockedText.offline)}
             onCommit={(id) => session.endEdit(id)}
             cursors={state.cursors
               .filter((cursor) => cursor.slideId === slide.id)
