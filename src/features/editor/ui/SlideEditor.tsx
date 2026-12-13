@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { materialsApi } from '../../../entities/material/api.ts'
@@ -11,7 +11,7 @@ import layout from '../../../shared/ui/PageLayout.module.css'
 import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
-import { fitScale } from '../coords.ts'
+import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } from '../coords.ts'
 import { describeElement, slideName } from '../describe.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import { placeGroup } from '../selection.ts'
@@ -60,6 +60,9 @@ const shortcuts: [string, string][] = [
   ['Page Up, Page Down', '이전 슬라이드, 다음 슬라이드'],
   ['Home, End', '첫 슬라이드, 마지막 슬라이드'],
   [`${mod} + S`, '남은 입력 바로 저장'],
+  [`${mod} + =, ${mod} + -`, '확대, 축소'],
+  [`${mod} + 0`, '슬라이드를 화면에 맞추기'],
+  [`${mod} + 휠`, '가리킨 곳을 기준으로 확대, 축소'],
   ['?', '단축키 안내 열기'],
 ]
 
@@ -360,6 +363,8 @@ function Workspace({
   // 맞춤 배율에 쓰는 편집 영역 크기. 높이는 화면 아래까지 남은 공간이다
   const [areaSize, setAreaSize] = useState({ width: 0, height: 0 })
   const selectedRef = useRef<string[]>([])
+  // 배율을 바꿀 때 기준이 된 화면 위치와 그 자리의 문서 좌표. 다시 그린 뒤 같은 점이 그 자리에 오게 스크롤한다
+  const anchor = useRef<{ x: number; y: number; docX: number; docY: number }>(undefined)
   const [help, setHelp] = useState(false)
   // 단축키 결과 안내. 화면 읽기 도구에도 읽힌다
   const [message, setMessage] = useState('')
@@ -404,7 +409,52 @@ function Workspace({
   const online = state.connection === 'online'
   const statusOf = (id: string) => state.elements[id]?.status ?? 'clean'
   const locked = (id: string) => !online || statusOf(id) === 'conflict'
-  const scale = zoom > 0 ? zoom : fitScale(canvas, { width: areaSize.width || 1, height: areaSize.height || Infinity })
+  const fit = fitScale(canvas, { width: areaSize.width || 1, height: areaSize.height || Infinity })
+  const scale = zoom > 0 ? zoom : fit
+
+  // next가 0이면 화면 맞춤이다. at이 없으면 보이는 영역의 가운데를 기준으로 한다
+  function zoomTo(next: number, at?: { clientX: number; clientY: number }) {
+    const frame = area?.firstElementChild?.getBoundingClientRect()
+    if (area && frame) {
+      const box = area.getBoundingClientRect()
+      const x = at?.clientX ?? box.left + box.width / 2
+      const y = at?.clientY ?? box.top + box.height / 2
+      anchor.current = { x, y, docX: (x - frame.left) / scale, docY: (y - frame.top) / scale }
+    }
+    const value = next > 0 ? clampZoom(next) : 0
+    setZoom(value)
+    return value > 0 ? `배율 ${Math.round(value * 100)}%` : '화면에 맞췄어요'
+  }
+
+  useLayoutEffect(() => {
+    const point = anchor.current
+    const frame = area?.firstElementChild?.getBoundingClientRect()
+    anchor.current = undefined
+    if (!area || !point || !frame) return
+    area.scrollBy?.(anchorShift(frame.left, point.x, point.docX, scale), anchorShift(frame.top, point.y, point.docY, scale))
+  }, [area, scale])
+
+  // Ctrl이나 Cmd를 누른 휠과 트랙패드 오므리기로 가리킨 곳을 기준으로 확대한다
+  // 휠은 잇달아 오므로 멈춘 뒤 마지막 배율만 알린다
+  const wheelTimer = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(wheelTimer.current), [])
+  const onZoomWheel = useEffectEvent((event: WheelEvent) => {
+    const step = event.deltaMode === 1 ? 16 : 1
+    const text = zoomTo(scale * Math.exp(-event.deltaY * step * 0.002), event)
+    window.clearTimeout(wheelTimer.current)
+    wheelTimer.current = window.setTimeout(() => setMessage(text), 300)
+  })
+  useEffect(() => {
+    if (!area) return
+    const listener = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      // 브라우저 페이지 확대 대신 슬라이드만 확대한다
+      event.preventDefault()
+      onZoomWheel(event)
+    }
+    area.addEventListener('wheel', listener, { passive: false })
+    return () => area.removeEventListener('wheel', listener)
+  }, [area])
   const modified = slide.elements.some((element) =>
     ['dirty', 'saving', 'failed', 'conflict'].includes(statusOf(element.id)),
   )
@@ -558,6 +608,12 @@ function Workspace({
       event.preventDefault()
       return void saveNow()
     }
+    // 확대와 축소는 글을 입력하는 중에도 받는다. 브라우저 페이지 확대 대신 슬라이드만 바꾼다
+    const zoomKey = zoomShortcut(event)
+    if (zoomKey) {
+      event.preventDefault()
+      return void setMessage(zoomTo(zoomKey === 'fit' ? 0 : stepZoom(scale, zoomKey === 'in' ? 1 : -1)))
+    }
     if (typing(event.target)) return
     // 한글 자판에서도 같은 자리의 글쇠로 동작하도록 글쇠 위치를 먼저 본다
     const key = command ? (event.code || `Key${event.key.toUpperCase()}`) : event.key
@@ -649,7 +705,12 @@ function Workspace({
           <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
           <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
         </div>
-        <div ref={setArea} className={styles.stageArea}>
+        <div
+          ref={setArea}
+          className={styles.stageArea}
+          // 영역은 맞춤 배율의 크기로 두고 키운 슬라이드는 이 안에서 스크롤한다
+          style={{ height: areaSize.width ? canvas.height * fit + 24 : undefined }}
+        >
           <SlideStage
             canvas={canvas}
             slide={slide}
@@ -676,15 +737,18 @@ function Workspace({
           <Button variant="text" onClick={() => setHelp(true)}>
             단축키
           </Button>
-          <label>
-            배율
-            <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
-              <option value={0}>맞춤</option>
-              <option value={0.5}>50%</option>
-              <option value={1}>100%</option>
-              <option value={1.5}>150%</option>
-            </select>
-          </label>
+          <div role="group" aria-label="배율" className={styles.zoom}>
+            <Button variant="text" disabled={scale <= zoomRange.min} onClick={() => setMessage(zoomTo(stepZoom(scale, -1)))}>
+              축소
+            </Button>
+            <span aria-label={`현재 배율 ${Math.round(scale * 100)}%`}>{Math.round(scale * 100)}%</span>
+            <Button variant="text" disabled={scale >= zoomRange.max} onClick={() => setMessage(zoomTo(stepZoom(scale, 1)))}>
+              확대
+            </Button>
+            <Button variant="text" aria-pressed={zoom === 0} onClick={() => setMessage(zoomTo(0))}>
+              맞춤
+            </Button>
+          </div>
         </div>
         {script && <ScriptPanel control={script} slide={slide} slideCount={slideCount} online={online} />}
       </section>
