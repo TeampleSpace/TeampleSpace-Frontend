@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest'
 import example from '../../../contracts/examples/presentation.json'
-import { presentationSchema } from './schema.ts'
+import table from '../../../contracts/examples/element-table.json'
+import chart from '../../../contracts/examples/element-chart.json'
+import star from '../../../contracts/examples/element-shape-star.json'
+import line from '../../../contracts/examples/element-shape-line-arrow.json'
+import ranged from '../../../contracts/examples/element-text-ranges.json'
+import common from '../../../contracts/examples/element-shape-common-style.json'
+import { elementSchema, presentationSchema, withText } from './schema.ts'
 
 test('계약의 예제 문서가 문서 형식 검사를 통과한다', () => {
   const doc = presentationSchema.parse(example)
@@ -27,8 +33,30 @@ test('요소가 다른 슬라이드를 가리키는 문서는 거절한다', () 
   expect(presentationSchema.safeParse(broken).success).toBe(false)
 })
 
-test('허용하지 않는 요소 종류는 거절한다', () => {
-  const broken = structuredClone(example)
-  broken.slides[0].elements[0].type = 'video'
-  expect(presentationSchema.safeParse(broken).success).toBe(false)
+test('모르는 종류나 값의 요소는 문서를 막지 않고 원래 종류를 kind에 둔 자리 표시 요소로 읽는다', () => {
+  for (const [raw, kind] of [[table, 'table'], [chart, 'chart'], [star, 'shape'], [line, 'shape']] as const) {
+    expect(elementSchema.parse(raw)).toEqual({
+      id: raw.id, slideId: raw.slideId, version: raw.version, geometry: raw.geometry, sourceRefs: raw.sourceRefs,
+      type: 'unknown', kind, content: raw.content, style: raw.style,
+    })
+  }
+  const future = structuredClone(example)
+  future.slides[0].elements[0].type = 'video'
+  expect(presentationSchema.parse(future).slides[0].elements[0]).toMatchObject({ type: 'unknown', kind: 'video' })
+})
+
+test('아는 요소에 이 화면이 모르는 키와 글상자 서식 구간이 있어도 버리지 않는다', () => {
+  const text = elementSchema.parse(ranged)
+  expect(text.type).toBe('text')
+  expect(text.content).toEqual(ranged.content)
+  expect(text.style).toEqual(ranged.style)
+  expect(elementSchema.parse(common).style).toEqual(common.style)
+})
+
+test('글을 바꾸면 서식 구간을 새 길이로 자르고 빈 구간과 대리 쌍 가운데 경계를 정리한다', () => {
+  const content = { text: 'abcdef', extra: 1, ranges: [{ start: 0, end: 2, bold: true }, { start: 2, end: 5, italic: true }, { start: 5, end: 6, color: '#FF0000' }] }
+  expect(withText(content, 'abcd')).toEqual({ text: 'abcd', extra: 1, ranges: [{ start: 0, end: 2, bold: true }, { start: 2, end: 4, italic: true }] })
+  // 이모지 가운데를 가리키게 된 경계는 이모지 앞으로 당긴다
+  expect(withText({ ...content, ranges: [{ start: 0, end: 4, bold: true }] }, 'abc\u{1F600}d').ranges).toEqual([{ start: 0, end: 3, bold: true }])
+  expect(withText({ text: 'a' }, 'b')).toEqual({ text: 'b' })
 })

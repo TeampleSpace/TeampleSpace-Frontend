@@ -115,6 +115,10 @@ export function createMockServer(
   }
 
   // 이미지의 받기 주소와 근거 자료는 서버가 정한다
+  // 모르는 요소는 읽을 때 type을 unknown으로 바꾸므로 보관과 응답은 원래 종류로 되돌린다
+  const asStored = (element: Element): Element =>
+    element.type === 'unknown' ? (({ kind, ...rest }) => ({ ...rest, type: kind }))(element) as unknown as Element : element
+
   function imageOf(element: Element, materialId: string | null = null): Element {
     if (element.type !== 'image') return element
     const url = `/v1/projects/${doc.projectId}/images/${element.content.fileObjectId}`
@@ -269,7 +273,7 @@ export function createMockServer(
 
         let saved = element
         if (next?.success) {
-          saved = next.data
+          saved = asStored(next.data)
           if (saved.type === 'image' && element.type === 'image') saved = imageOf(saved, element.content.materialId ?? null)
           slide.elements[index] = saved
           slide.version += 1
@@ -349,7 +353,7 @@ export function createMockServer(
     if (!parsed.success) {
       return Promise.resolve(json(statusOf('VALIDATION_FAILED'), errorBody('VALIDATION_FAILED', '입력을 확인해 주세요.', { fieldErrors: [] })))
     }
-    parsed.data = imageOf(parsed.data)
+    parsed.data = asStored(imageOf(parsed.data))
     slide.elements.push(parsed.data)
     slide.elementIds.push(parsed.data.id)
     slide.version += 1

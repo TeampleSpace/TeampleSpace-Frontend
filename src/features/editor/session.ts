@@ -96,8 +96,9 @@ const flat = (op: Op): Single[] => (op.kind === 'batch' ? op.ops : [op])
 type AddAttempt = { id: string; key: string; mutationId: string }
 const newAttempt = (): AddAttempt => ({ id: crypto.randomUUID(), key: crypto.randomUUID(), mutationId: crypto.randomUUID() })
 
+// 모르는 요소는 원래 종류(kind)를 함께 들고 있다
 export type InsertElement = {
-  [Kind in Element['type']]: Pick<Extract<Element, { type: Kind }>, 'type' | 'content' | 'style' | 'geometry' | 'sourceRefs'>
+  [Kind in Element['type']]: Omit<Extract<Element, { type: Kind }>, 'id' | 'slideId' | 'version' | 'deletedAt'>
 }[Element['type']]
 
 const historyLimit = 100
@@ -521,7 +522,8 @@ export function createEditorSession(options: {
   async function add(slideId: string, source: InsertElement, attempt = newAttempt()): Promise<Element> {
     const current = requireOnline()
     // 이미지의 받기 주소와 근거 자료는 보내도 서버가 정한 값을 쓴다
-    const { type, geometry, content, style } = source
+    const { geometry, content, style } = source
+    const type = source.type === 'unknown' ? source.kind : source.type
     const request = () =>
       client.request(`/slides/${slideId}/elements`, elementSaveResultSchema, {
         method: 'POST',
