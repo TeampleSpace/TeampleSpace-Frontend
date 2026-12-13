@@ -192,6 +192,12 @@ export function SlideStage({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>, id: string) {
     pressed.current = id
+    // 우클릭은 메뉴를 열 요소만 고르고 끌지 않는다. 이미 고른 여러 요소는 그대로 둔다
+    if (event.button === 2) {
+      event.stopPropagation()
+      if (!isChosen(id)) onSelect([id])
+      return
+    }
     // 슬라이드 전체를 덮는 배경은 끌면 선택 상자를 그리게 무대로 넘긴다
     const element = byId(id)
     if (element && coversCanvas(element, canvas) && !(isChosen(id) && chosen.length > 1)) return
@@ -284,10 +290,12 @@ export function SlideStage({
 
   // 빈 곳이나 배경에서 끌기 시작하면 선택 상자를 그린다. Shift를 누르면 원래 선택에 더한다
   function startMarquee(event: PointerEvent<HTMLDivElement>) {
+    // 우클릭은 메뉴가 선택을 정한다
+    if (event.button !== 0) return
     const press = event.target instanceof Element ? event.target.closest('[data-element]')?.getAttribute('data-element') ?? undefined : undefined
     if (!event.shiftKey) onSelect([])
     const box = frame()
-    if (!box || event.button !== 0) return
+    if (!box) return
     const point = clientToDoc(event.clientX, event.clientY, box, scale)
     event.currentTarget.setPointerCapture?.(event.pointerId)
     setMarquee({ start: point, end: point, base: event.shiftKey ? chosen : [], press })

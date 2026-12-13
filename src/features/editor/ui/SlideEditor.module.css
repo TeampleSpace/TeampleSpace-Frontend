@@ -63,12 +63,7 @@
 .multiActions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .position input { width: 64px; min-height: 32px; border: none; background: transparent; font: inherit; color: var(--color-ink); }
 .position input:disabled { color: var(--color-tertiary); }
-/* 작은 제목과 같은 글자로 쓴다 */
-.alt { display: flex; flex-direction: column; gap: var(--space-8); margin-top: var(--space-8); font: var(--text-meta); color: var(--color-secondary); }
-.alt textarea { box-sizing: border-box; width: 100%; padding: var(--space-8) var(--space-12); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); font: var(--text-body); color: var(--color-ink); resize: vertical; }
-.alt textarea:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.inspector .altHint, .inspector .altEmpty { margin: 0; font: var(--text-caption); color: var(--color-tertiary); }
-.inspector .altEmpty { color: var(--color-accent); }
+.inspector .altHint { margin: 0; font: var(--text-caption); color: var(--color-tertiary); }
 .notice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); padding: var(--space-12); border-radius: var(--radius-md); background: var(--color-danger-soft); color: var(--color-danger); font: var(--text-body); }
 
 .compare { padding: var(--space-16); border-radius: var(--radius-md); background: var(--color-subtle); font: var(--text-body); white-space: pre-wrap; }
@@ -114,18 +109,36 @@
 .shortcuts dt { font-weight: 600; color: var(--color-ink); }
 .shortcuts dd { margin: 0; color: var(--color-secondary); }
 
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .insertTools { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.insertTools button { min-height: 36px; }
-.paint { display: grid; gap: var(--space-8); min-width: 0; }
-.paint select, .paintColor > div { width: 100%; min-width: 0; min-height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); }
-.paint select { padding-inline: var(--space-8); font: var(--text-nav); }
-.paintColor { display: grid; grid-template-columns: minmax(64px, 1fr) minmax(100px, 1.6fr); align-items: center; gap: var(--space-8); font: var(--text-nav); }
+.tools button, .format button { min-height: 36px; }
+.tools > button:last-child { margin-left: auto; }
+
+/* 선택한 요소의 서식 막대. 높이를 고정하고 넘치면 가로로 넘긴다 */
+.format, .formatGroup { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-8); }
+.format { min-height: 44px; padding: 2px; margin: -2px; overflow-x: auto; overscroll-behavior-x: contain; }
+.format > *, .formatGroup > * { flex: none; }
+.format > p { margin: 0; font: var(--text-meta); color: var(--color-tertiary); white-space: nowrap; }
+.format button { padding-inline: var(--space-12); }
+.format select, .format label, .paintColor { box-sizing: border-box; min-height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink); font: var(--text-nav); white-space: nowrap; }
+.format select { max-width: 180px; padding-inline: var(--space-8); }
+.format label { display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); }
+.format label input[type='number'] { width: 52px; border: none; background: transparent; font: inherit; color: inherit; }
+.format input:disabled, .format select:disabled { opacity: 0.5; }
+.format [aria-pressed='true'] { border-color: var(--color-border-strong); background: var(--color-subtle); }
+.paintColor { display: flex; align-items: center; gap: 4px; padding-left: var(--space-8); }
 .paintColor > div { display: flex; align-items: center; gap: 4px; padding: 3px; }
 .paintColor input[type='color'] { flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.paintColor input[type='text'] { width: 100%; min-width: 0; height: 28px; padding: 0 2px; border: none; background: transparent; color: inherit; font: var(--text-meta); }
-.paintColor input:disabled { opacity: 0.5; }
-.gradientPreview { min-height: 22px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.noStroke { display: flex; align-items: center; gap: var(--space-8); min-height: 28px; font: var(--text-nav); }
+.paintColor input[type='text'] { width: 64px; height: 28px; padding: 0 2px; border: none; background: transparent; color: inherit; font: var(--text-meta); }
+.altField { display: flex; align-items: center; gap: var(--space-8); }
+.altField input { width: 240px; min-height: 32px; border: none; background: transparent; font: var(--text-body); color: inherit; }
+.altEmpty { font: var(--text-caption); color: var(--color-accent); white-space: nowrap; }
+
+/* 우클릭과 더 보기로 여는 요소 메뉴 */
+.menu { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 220px; padding: var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-popover); animation: var(--motion-page-enter); }
+.menu button { justify-content: space-between; gap: var(--space-16); }
+.menu kbd { font: var(--text-caption); color: var(--color-tertiary); }
+.menu:focus { outline: none; }
 
 /* 내려받기 창 */
 .export { display: flex; flex-direction: column; gap: var(--space-16); }

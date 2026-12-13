@@ -6,8 +6,10 @@ import styles from './SlideEditor.module.css'
 type ShapeStyle = ShapeElement['style']
 type FillMode = 'solid' | 'gradient' | 'none'
 
-function ColorField({ label, color, disabled, onChange }: {
+// 보이는 이름은 짧게 쓰고 화면 낭독기에는 label 전체를 읽힌다
+export function ColorField({ label, text = label, color, disabled, onChange }: {
   label: string
+  text?: string
   color: string
   disabled: boolean
   onChange: (color: string) => void
@@ -20,7 +22,7 @@ function ColorField({ label, color, disabled, onChange }: {
   }
   return (
     <div className={styles.paintColor}>
-      <span>{label}</span>
+      <span aria-hidden="true">{text}</span>
       <div>
         <input aria-label={label} type="color" value={color} disabled={disabled}
           onChange={(event) => onChange(event.target.value)} />
@@ -34,67 +36,62 @@ function ColorField({ label, color, disabled, onChange }: {
   )
 }
 
-export function ShapeAppearance({ element, disabled, onChange }: {
+// 서식 막대의 도형 서식. 고르는 값은 바로 한 단계로 끝내고 입력하는 값은 칸을 떠날 때 끝낸다
+export function ShapeAppearance({ element, disabled, onChange, onDone }: {
   element: ShapeElement
   disabled: boolean
   onChange: (style: ShapeStyle) => void
+  onDone: () => void
 }) {
   const { gradient, ...plain } = element.style
   const maxRadius = Math.min(element.geometry.width, element.geometry.height) / 2
   const mode: FillMode = gradient ? 'gradient' : plain.fill === null ? 'none' : 'solid'
+  const pick = (style: ShapeStyle) => {
+    onChange(style)
+    onDone()
+  }
   function setMode(next: FillMode) {
     const fill = gradient?.startColor ?? plain.fill ?? '#BFD6F6'
     if (next === 'gradient') {
       const endColor = fill.toUpperCase() === '#42618B' ? '#FFFFFF' : '#42618B'
-      onChange({ ...plain, fill, gradient: { startColor: fill, endColor, angle: 90 } })
+      pick({ ...plain, fill, gradient: { startColor: fill, endColor, angle: 90 } })
     } else {
-      onChange({ ...plain, fill: next === 'none' ? null : fill })
+      pick({ ...plain, fill: next === 'none' ? null : fill })
     }
   }
   return (
     <>
-      {element.content.shape === 'rect' && <>
-        <h3>박스 모서리</h3>
-        <div className={styles.position}>
-          <PositionField label="모서리 반경" min={0} max={maxRadius}
-            value={Math.min(element.style.cornerRadius ?? 0, maxRadius)} disabled={disabled}
-            onChange={(cornerRadius) => onChange({ ...element.style, cornerRadius })} />
-        </div>
-      </>}
-      <h3>채우기</h3>
-      <div className={styles.paint}>
+      <div role="group" aria-label="채우기" className={styles.formatGroup}>
         <select aria-label="채우기 방식" value={mode} disabled={disabled}
           onChange={(event) => setMode(event.target.value as FillMode)}>
           <option value="solid">단색</option>
           <option value="gradient">선형 그라디언트</option>
           <option value="none">없음</option>
         </select>
-        {mode === 'solid' && <ColorField label="채우기 색상" color={plain.fill!} disabled={disabled}
+        {mode === 'solid' && <ColorField label="채우기 색상" text="채우기" color={plain.fill!} disabled={disabled}
           onChange={(fill) => onChange({ ...plain, fill })} />}
         {gradient && <>
-          <div className={styles.gradientPreview} aria-hidden="true"
-            style={{ backgroundImage: `linear-gradient(${gradient.angle}deg, ${gradient.startColor}, ${gradient.endColor})` }} />
-          <ColorField label="시작 색상" color={gradient.startColor} disabled={disabled}
+          <ColorField label="시작 색상" text="시작" color={gradient.startColor} disabled={disabled}
             onChange={(startColor) => onChange({ ...plain, fill: startColor, gradient: { ...gradient, startColor } })} />
-          <ColorField label="끝 색상" color={gradient.endColor} disabled={disabled}
+          <ColorField label="끝 색상" text="끝" color={gradient.endColor} disabled={disabled}
             onChange={(endColor) => onChange({ ...plain, gradient: { ...gradient, endColor } })} />
-          <div className={styles.position}>
-            <PositionField label="그라디언트 각도" unit="도" min={0} max={360} value={gradient.angle}
-              disabled={disabled} onChange={(angle) => onChange({ ...plain, gradient: { ...gradient, angle } })} />
-          </div>
+          <PositionField label="그라디언트 각도" unit="도" min={0} max={360} value={gradient.angle}
+            disabled={disabled} onChange={(angle) => onChange({ ...plain, gradient: { ...gradient, angle } })} />
         </>}
       </div>
-      <h3>테두리</h3>
-      <div className={styles.paint}>
-        <ColorField label="테두리 색상" color={plain.stroke ?? '#000000'} disabled={disabled || plain.stroke === null}
+      <div role="group" aria-label="테두리" className={styles.formatGroup}>
+        <ColorField label="테두리 색상" text="테두리" color={plain.stroke ?? '#000000'} disabled={disabled || plain.stroke === null}
           onChange={(stroke) => onChange({ ...element.style, stroke })} />
-        <label className={styles.noStroke}><input type="checkbox" disabled={disabled} checked={plain.stroke === null}
-          onChange={(event) => onChange({ ...element.style, stroke: event.target.checked ? null : '#000000' })} />테두리 없음</label>
-        <div className={styles.position}>
-          <PositionField label="테두리 두께" min={0} value={plain.strokeWidth} disabled={disabled || plain.stroke === null}
-            onChange={(strokeWidth) => onChange({ ...element.style, strokeWidth })} />
-        </div>
+        <label><input type="checkbox" disabled={disabled} checked={plain.stroke === null}
+          onChange={(event) => pick({ ...element.style, stroke: event.target.checked ? null : '#000000' })} />테두리 없음</label>
+        <PositionField label="테두리 두께" min={0} value={plain.strokeWidth} disabled={disabled || plain.stroke === null}
+          onChange={(strokeWidth) => onChange({ ...element.style, strokeWidth })} />
       </div>
+      {element.content.shape === 'rect' && (
+        <PositionField label="모서리 반경" min={0} max={maxRadius}
+          value={Math.min(element.style.cornerRadius ?? 0, maxRadius)} disabled={disabled}
+          onChange={(cornerRadius) => onChange({ ...element.style, cornerRadius })} />
+      )}
     </>
   )
 }

@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { materialsApi } from '../../../entities/material/api.ts'
 import type { Element, ImageElement, Presentation, Slide } from '../../../entities/presentation/schema.ts'
@@ -13,14 +13,17 @@ import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
 import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } from '../coords.ts'
 import { describeElement, slideName } from '../describe.ts'
+import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import { placeGroup } from '../selection.ts'
 import type { EditorSession, InsertElement, SaveStatus, SessionState } from '../session.ts'
 import { ImagePicker } from './ImagePicker.tsx'
 import type { PickedImage } from './ImagePicker.tsx'
+import { ElementMenu } from './ElementMenu.tsx'
+import type { MenuAction } from './ElementMenu.tsx'
+import { FormatBar } from './FormatBar.tsx'
 import { PositionField } from './PositionField.tsx'
 import { normalAngle } from '../resize.ts'
-import { ShapeAppearance } from './ShapeAppearance.tsx'
 import { SlideStage } from './SlideStage.tsx'
 import { SlideRevision } from './SlideRevision.tsx'
 import { ScriptPanel } from './ScriptPanel.tsx'
@@ -60,6 +63,7 @@ const shortcuts: [string, string][] = [
   [`${mod} + A`, '슬라이드의 요소 모두 선택'],
   ['Shift + 클릭, Shift + Enter', '선택에 요소를 더하거나 빼기'],
   ['Delete, Backspace', '선택한 요소 삭제'],
+  ['Shift + F10, 메뉴 키', '선택한 요소의 메뉴 열기'],
   ['방향키', '선택한 요소 1px 이동, Shift를 함께 누르면 10px 이동'],
   ['Enter', '선택한 글상자 수정'],
   ['Esc', '글 수정 끝내기, 선택 해제'],
@@ -77,6 +81,9 @@ const shortcuts: [string, string][] = [
 
 // 붙여넣기에 쓰는 복사한 요소. 현재 탭에만 둔다
 let clipboard: Element[] = []
+const remember = (elements: Element[]) => {
+  clipboard = elements
+}
 
 const unsavedText = '저장하지 못한 입력이 있어요'
 // 여러 요소를 옮기지 못했을 때의 안내. 선택이 바뀌거나 다시 연결되면 지운다
@@ -85,6 +92,12 @@ const blockedText = { conflict: '충돌한 요소가 있어 옮기지 못했어�
 // 입력창, 선택 상자, 모달 안에서는 단축키를 쓰지 않고 기본 입력을 따른다
 function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"], dialog'))
+}
+
+// 버튼으로 연 메뉴는 버튼 바로 아래에 둔다
+const menuPlace = (button: HTMLElement) => {
+  const box = button.getBoundingClientRect()
+  return { x: box.left, y: box.bottom + 4 }
 }
 
 // 같은 자리에 겹치지 않게 옮기고 맨 위에 놓는다
@@ -397,6 +410,8 @@ function Workspace({
   const [picking, setPicking] = useState<{ replace?: ImageElement }>()
   // 이미지는 처음 크기를 바꿀 때의 비율을 지켜 입력 중 반올림이 쌓이지 않게 한다
   const ratios = useRef(new Map<string, number>())
+  // 요소 메뉴를 연 자리와 닫을 때 포커스를 돌려줄 곳
+  const [menu, setMenu] = useState<{ x: number; y: number; back: HTMLElement | null }>()
 
   useEffect(() => {
     if (!area) return
@@ -479,6 +494,7 @@ function Workspace({
   // 고른 요소. 다른 팀원이 지운 요소는 빼고 본다
   const chosen = slide.elements.filter((element) => selection.includes(element.id) && !element.deletedAt)
   const selected = chosen.length === 1 ? chosen[0] : undefined
+  const fonts = useFontChoices(projectId, selected?.type === 'text')
   const conflict = slide.elements.find((element) => statusOf(element.id) === 'conflict')
   const latest = conflict ? state.elements[conflict.id]?.serverLatest : undefined
 
@@ -524,7 +540,13 @@ function Workspace({
   function removeChosen(done = `삭제했어요. ${mod} + Z로 되돌릴 수 있어요`) {
     const ids = chosen.map((element) => element.id)
     if (ids.length === 0) return
-    run(session.deleteElements(ids).then(() => select([])), ids.length > 1 ? `${countLabel(ids.length)}를 ${done}` : done)
+    run(session.deleteElements(ids).then(() => {
+      select([])
+      // 지운 요소와 함께 빠진 포커스를 슬라이드의 첫 요소로 옮겨 키보드로 이어서 고르게 한다
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) area?.querySelector<HTMLElement>('[data-element]')?.focus()
+      })
+    }), ids.length > 1 ? `${countLabel(ids.length)}를 ${done}` : done)
   }
 
   function duplicate(sources: Element[], done: string) {
@@ -532,6 +554,46 @@ function Workspace({
     run(session.createElements(slide.id, (current) => placeGroup(sources, current))
       .then((created) => focusElements(created.map((element) => element.id))), done)
   }
+
+  function copyChosen(cut: boolean) {
+    if (hasUnknown(chosen)) return setMessage(notCopyable)
+    remember(chosen)
+    if (cut) return removeChosen('잘라냈어요')
+    setMessage(chosen.length > 1 ? `${countLabel(chosen.length)}를 복사했어요` : '복사했어요')
+  }
+
+  function openMenu(at: { x: number; y: number }, back: HTMLElement | null) {
+    setMenu({ ...at, back })
+  }
+
+  // 메뉴를 닫고 연 곳으로 돌아간다. 그 요소가 지워졌으면 고른 요소로 간다
+  function closeMenu(back: boolean) {
+    const target = menu?.back
+    setMenu(undefined)
+    if (!back) return
+    if (target?.isConnected) target.focus()
+    else area?.querySelector<HTMLElement>(`[data-element="${selectedRef.current[0]}"]`)?.focus()
+  }
+
+  // 요소나 빈 곳을 우클릭하면 그 요소를 골라 메뉴를 연다. 글을 고치는 입력창에서는 브라우저 메뉴를 둔다
+  function onStageMenu(event: ReactMouseEvent) {
+    if (typing(event.target)) return
+    event.preventDefault()
+    const target = event.target instanceof HTMLElement ? event.target : undefined
+    const id = target?.closest<HTMLElement>('[data-element]')?.dataset.element
+    if (id && !selectedRef.current.includes(id)) select([id])
+    // 무대 바깥 여백처럼 요소도 손잡이도 아닌 곳이면 선택을 푼다
+    if (!id && !target?.closest('[data-transform]')) select([])
+    openMenu({ x: event.clientX, y: event.clientY }, document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  }
+
+  const menuActions: MenuAction[] = [
+    { label: '잘라내기', keys: `${mod} + X`, disabled: !online || chosen.length === 0, run: () => copyChosen(true) },
+    { label: '복사', keys: `${mod} + C`, disabled: chosen.length === 0, run: () => copyChosen(false) },
+    { label: '붙여넣기', keys: `${mod} + V`, disabled: !online || clipboard.length === 0, run: () => duplicate(clipboard, '붙여넣었어요') },
+    { label: '복제', keys: `${mod} + D`, disabled: !online || chosen.length === 0, run: () => duplicate(chosen, '복제했어요') },
+    { label: '삭제', keys: 'Delete', disabled: !online || chosen.length === 0, run: () => removeChosen() },
+  ]
 
   function insert(kind: 'text' | 'rect' | 'ellipse') {
     const width = Math.min(canvas.width, kind === 'text' ? 360 : 200)
@@ -648,6 +710,15 @@ function Workspace({
       if (key === 'Home') return handle(() => onGo('first'))
       if (key === 'End') return handle(() => onGo('last'))
       if ((key === 'Delete' || key === 'Backspace') && chosen.length > 0) return handle(() => removeChosen())
+      // 무대에 포커스가 있을 때 메뉴 키나 Shift F10으로 요소 메뉴를 연다
+      const active = document.activeElement
+      if ((key === 'ContextMenu' || (event.shiftKey && key === 'F10')) && active instanceof HTMLElement && area?.contains(active)) {
+        // 브라우저가 이어 보내는 우클릭 이벤트는 포커스가 옮겨 간 메뉴가 받는다
+        return handle(() => {
+          const box = active.getBoundingClientRect()
+          openMenu({ x: box.left, y: box.bottom }, active)
+        })
+      }
       // 요소 밖에 포커스가 있어도 Esc로 선택을 푼다
       if (key === 'Escape' && chosen.length > 0) return select([])
       return
@@ -679,12 +750,7 @@ function Workspace({
       })
     }
     if ((key === 'KeyC' || key === 'KeyX') && chosen.length > 0 && !hasTextSelection) {
-      return handle(() => {
-        if (hasUnknown(chosen)) return setMessage(notCopyable)
-        clipboard = chosen
-        if (key === 'KeyX') return removeChosen('잘라냈어요')
-        setMessage(chosen.length > 1 ? `${countLabel(chosen.length)}를 복사했어요` : '복사했어요')
-      })
+      return handle(() => copyChosen(key === 'KeyX'))
     }
     if (key === 'KeyV' && clipboard.length > 0) {
       const sources = clipboard
@@ -719,14 +785,30 @@ function Workspace({
             )}
           </div>
         </div>
-        <div className={styles.insertTools} role="group" aria-label="요소 추가">
-          <Button variant="secondary" disabled={!online} onClick={() => insert('text')}>글상자 추가</Button>
-          <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>박스 추가</Button>
-          <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
-          <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
+        <div className={styles.tools}>
+          <div className={styles.insertTools} role="group" aria-label="요소 추가">
+            <Button variant="secondary" disabled={!online} onClick={() => insert('text')}>글상자 추가</Button>
+            <Button variant="secondary" disabled={!online} onClick={() => insert('rect')}>박스 추가</Button>
+            <Button variant="secondary" disabled={!online} onClick={() => insert('ellipse')}>타원 추가</Button>
+            <Button variant="secondary" disabled={!online} onClick={() => setPicking({})}>이미지 추가</Button>
+          </div>
+          <Button variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(menu)}
+            onClick={(event) => openMenu(menuPlace(event.currentTarget), event.currentTarget)}>더 보기</Button>
+        </div>
+        {/* 선택을 바꿔도 무대가 움직이지 않게 한 줄로 두고 넘치면 가로로 넘겨 본다. 칸을 떠나면 입력한 서식을 한 단계로 끝낸다 */}
+        <div className={styles.format} role="group" aria-label="서식" onBlur={() => selected && session.endEdit(selected.id)}>
+          {selected ? (
+            <FormatBar key={selected.id} element={selected} fonts={fonts} disabled={locked(selected.id)}
+              onEdit={(patch, input) => session.edit(selected.id, patch, input)}
+              onDone={() => session.endEdit(selected.id)}
+              onReplace={() => selected.type === 'image' && setPicking({ replace: selected })} />
+          ) : (
+            <p>{chosen.length > 1 ? `${countLabel(chosen.length)}를 골랐어요` : '요소를 고르면 여기에서 서식을 바꿀 수 있어요'}</p>
+          )}
         </div>
         <div
           ref={setArea}
+          onContextMenu={onStageMenu}
           className={styles.stageArea}
           // 영역은 맞춤 배율의 크기로 두고 키운 슬라이드는 이 안에서 스크롤한다
           style={{ height: areaSize.width ? canvas.height * fit + 24 : undefined }}
@@ -814,26 +896,15 @@ function Workspace({
               </div>
             )}
             {selected.type === 'text' && (
-              <>
-                <Button
-                  variant="secondary"
-                  disabled={locked(selected.id)}
-                  onClick={() => startEditing(selected.id)}
-                >
-                  슬라이드에서 글 수정
-                </Button>
-                <h3>글꼴</h3>
-                <ul className={styles.chips}>
-                  <li>{selected.style.fontFamily}</li>
-                  <li>{selected.style.fontWeight >= 600 ? '굵게' : '보통'}</li>
-                </ul>
-              </>
+              <Button
+                variant="secondary"
+                disabled={locked(selected.id)}
+                onClick={() => startEditing(selected.id)}
+              >
+                슬라이드에서 글 수정
+              </Button>
             )}
-            {selected.type === 'image' && (
-              <ImageDetails key={selected.id} projectId={projectId} element={selected} disabled={locked(selected.id)}
-                onAlt={(alt, composing) => session.edit(selected.id, { content: { ...selected.content, alt } }, { composing })}
-                onDone={() => session.endEdit(selected.id)} />
-            )}
+            {selected.type === 'image' && <ImageSource key={selected.id} projectId={projectId} element={selected} />}
             <h3>위치</h3>
             <div className={styles.position}>
               {(['x', 'y'] as const).map((axis) => (
@@ -862,22 +933,6 @@ function Workspace({
                 disabled={locked(selected.id)}
                 onChange={(value) => session.edit(selected.id, { geometry: { ...selected.geometry, rotation: value } })} />
             </div>
-            {selected.type === 'image' && (
-              <Button variant="secondary" disabled={locked(selected.id)} onClick={() => setPicking({ replace: selected })}>이미지 바꾸기</Button>
-            )}
-            {selected.type === 'text' && <>
-              <h3>글자 스타일</h3>
-              <div className={styles.position}>
-                <PositionField key={selected.id} label="글자 크기" value={selected.style.fontSize} min={1} max={400}
-                  disabled={locked(selected.id)} onChange={(fontSize) => session.edit(selected.id, { style: { ...selected.style, fontSize } })} />
-                <label>글자색<input type="color" disabled={locked(selected.id)} value={selected.style.color}
-                  onChange={(event) => session.edit(selected.id, { style: { ...selected.style, color: event.target.value } })} /></label>
-              </div>
-            </>}
-            {selected.type === 'shape' && (
-              <ShapeAppearance key={selected.id} element={selected} disabled={locked(selected.id)}
-                onChange={(style) => session.edit(selected.id, { style })} />
-            )}
           </>
         )}
       </aside>
@@ -902,6 +957,7 @@ function Workspace({
         <p className={styles.compare}>서버의 최신 내용: {summarize(latest, conflict)}</p>
         <p className={styles.compare}>내가 입력한 내용: {summarize(conflict, latest)}</p>
       </Modal>
+      {menu && <ElementMenu at={menu} actions={menuActions} onClose={closeMenu} />}
       {picking && (
         <ImagePicker projectId={projectId} replace={Boolean(picking.replace)} onClose={() => setPicking(undefined)} onPick={placeImage} />
       )}
@@ -950,13 +1006,9 @@ function MultiDetails({ count, conflicted, failed, onReview, onRetry, onDuplicat
 }
 
 // 이미지의 대체 텍스트와 근거 자료
-function ImageDetails({ projectId, element, disabled, onAlt, onDone }: {
-  projectId: string; element: ImageElement; disabled: boolean
-  onAlt: (alt: string, composing: boolean) => void; onDone: () => void
-}) {
-  const hint = useId()
-  const composing = useRef(false)
-  const { alt, materialId } = element.content
+// 발표를 만들 때 근거 자료에서 넣은 이미지면 그 자료로 가는 길을 보여 준다
+function ImageSource({ projectId, element }: { projectId: string; element: ImageElement }) {
+  const { materialId } = element.content
   // 지운 자료는 제목 대신 삭제된 자료로 보인다
   const [material, setMaterial] = useState<{ id: string; title?: string }>()
   useEffect(() => {
@@ -969,26 +1021,14 @@ function ImageDetails({ projectId, element, disabled, onAlt, onDone }: {
   }, [materialId])
   const shown = material?.id === materialId ? material : undefined
 
+  if (!materialId) return null
   return (
     <>
-      <label className={styles.alt}>
-        대체 텍스트
-        <textarea value={alt} maxLength={200} rows={2} disabled={disabled} aria-describedby={hint}
-          onChange={(event) => onAlt(event.target.value, composing.current)}
-          onCompositionStart={() => { composing.current = true }}
-          onCompositionEnd={(event) => { composing.current = false; onAlt(event.currentTarget.value, false) }}
-          onBlur={onDone} />
-      </label>
-      <p id={hint} className={alt.trim() ? styles.altHint : styles.altEmpty}>
-        {alt.trim() ? '이미지를 볼 수 없는 사람에게 읽어 줄 설명이에요. 내보낸 파일에도 들어가요' : '대체 텍스트가 비어 있어요'}
-      </p>
-      {materialId && <>
-        <h3>근거 자료</h3>
-        {shown && !shown.title
-          ? <p className={styles.altHint}>삭제된 자료</p>
-          : <Link to={`/projects/${projectId}/materials?material=${materialId}`}>{shown?.title ?? '자료 열기'}</Link>}
-        <p className={styles.altHint}>발표를 만들 때 근거 자료에서 넣은 이미지예요</p>
-      </>}
+      <h3>근거 자료</h3>
+      {shown && !shown.title
+        ? <p className={styles.altHint}>삭제된 자료</p>
+        : <Link to={`/projects/${projectId}/materials?material=${materialId}`}>{shown?.title ?? '자료 열기'}</Link>}
+      <p className={styles.altHint}>발표를 만들 때 근거 자료에서 넣은 이미지예요</p>
     </>
   )
 }
