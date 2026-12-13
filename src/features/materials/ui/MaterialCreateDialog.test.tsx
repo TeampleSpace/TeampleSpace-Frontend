@@ -23,7 +23,7 @@ import type { ProjectListener } from '../../presence/projectEvents.ts'
 // 화면은 실제 요청 클라이언트를 쓰고 전송만 자료 모킹 서버로 바꾼다. 실제 파일 처리와 서버 연동 검증이 아니다
 vi.mock('../../../entities/project/api.ts', () => ({ projectsApi: { get: vi.fn() } }))
 vi.mock('./MarkdownEditor.tsx', () => import('./MarkdownEditor.double.tsx'))
-// 모킹 서버는 이벤트 구독을 주지 않아 메모 조각 신호는 테스트가 직접 넣는다
+// 모킹 서버는 이벤트 구독을 주지 않아 노트 조각 신호는 테스트가 직접 넣는다
 const events: ProjectListener[] = []
 vi.mock('../../presence/projectEvents.ts', () => ({
   subscribeProjectEvents: (_projectId: string, listener: ProjectListener) => { events.push(listener); return () => { events.splice(events.indexOf(listener), 1) } },
@@ -63,7 +63,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   mock = createMaterialsMock()
   mock.faults.holdAnalysis = true
-  mock.seed('memo', '기존 메모')
+  mock.seed('memo', '기존 노트')
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => mock.fetchAs(mock.ownerId)(input, init))
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -256,7 +256,7 @@ test('PDF가 아니거나 허용 크기를 넘는 파일은 올리기 전에 막
   mount()
   await openAdd()
   const input = dialog().getByLabelText('자료 파일')
-  fireEvent.change(input, { target: { files: [new File(['text'], '메모.txt', { type: 'text/plain' })] } })
+  fireEvent.change(input, { target: { files: [new File(['text'], '노트.txt', { type: 'text/plain' })] } })
   expect(dialog().getByText('지원하지 않는 파일 형식이에요')).toBeTruthy()
   expect(dialog().getByRole('button', { name: '자료 추가' })).toHaveProperty('disabled', true)
   const big = pdf('큰 파일.pdf')
@@ -300,50 +300,50 @@ test('서버가 거절한 링크 주소는 입력란에 알리고 입력을 남�
   expect(mock.count()).toBe(1)
 })
 
-test('메모를 쓰다가 유형을 바꾸면 확인하고 계속 작성하면 내용과 커서를 남긴다', async () => {
+test('노트를 쓰다가 유형을 바꾸면 확인하고 계속 작성하면 내용과 커서를 남긴다', async () => {
   mount()
-  await openAdd('메모')
-  fireEvent.change(dialog().getByLabelText('메모 제목'), { target: { value: '인터뷰 메모' } })
-  const body = dialog().getByLabelText('메모 내용') as HTMLTextAreaElement
+  await openAdd('노트')
+  fireEvent.change(dialog().getByLabelText('노트 제목'), { target: { value: '인터뷰 노트' } })
+  const body = dialog().getByLabelText('노트 내용') as HTMLTextAreaElement
   fireEvent.change(body, { target: { value: '반납함이 멀다는 답이 많았다' } })
   expect(body.value).toBe('반납함이 멀다는 답이 많았다')
   body.focus(); body.setSelectionRange(3, 5)
   fireEvent.blur(body)
   fireEvent.click(dialog().getByRole('tab', { name: '링크' }))
-  const confirm = within(screen.getByRole('dialog', { name: '메모 작성을 중단할까요?' }))
-  expect(confirm.getByText('저장하지 않은 메모는 사라집니다. 링크 추가로 이동할까요?')).toBeTruthy()
+  const confirm = within(screen.getByRole('dialog', { name: '노트 작성을 중단할까요?' }))
+  expect(confirm.getByText('저장하지 않은 노트는 사라집니다. 링크 추가로 이동할까요?')).toBeTruthy()
   fireEvent.click(confirm.getByRole('button', { name: '계속 작성' }))
   await waitFor(() => expect(document.activeElement).toBe(body))
   expect([body.selectionStart, body.selectionEnd]).toEqual([3, 5])
-  expect((dialog().getByLabelText('메모 제목') as HTMLInputElement).value).toBe('인터뷰 메모')
-  expect(dialog().getByRole('tab', { name: '메모' })).toHaveProperty('ariaSelected', 'true')
+  expect((dialog().getByLabelText('노트 제목') as HTMLInputElement).value).toBe('인터뷰 노트')
+  expect(dialog().getByRole('tab', { name: '노트' })).toHaveProperty('ariaSelected', 'true')
   // 닫을 때도 확인한다
   fireEvent.click(dialog().getByRole('button', { name: '취소' }))
   fireEvent.click(within(screen.getByRole('dialog', { name: '작성 중인 내용을 닫을까요?' })).getByRole('button', { name: '계속 작성' }))
   expect(body.value).toBe('반납함이 멀다는 답이 많았다')
   // 명시적으로 버릴 때만 지우고 옮긴다
   fireEvent.click(dialog().getByRole('tab', { name: '파일 업로드' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: '메모 작성을 중단할까요?' })).getByRole('button', { name: '메모 버리고 이동' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: '노트 작성을 중단할까요?' })).getByRole('button', { name: '노트 버리고 이동' }))
   expect(dialog().getByRole('tab', { name: '파일 업로드' })).toHaveProperty('ariaSelected', 'true')
-  fireEvent.click(dialog().getByRole('tab', { name: '메모' }))
-  expect((dialog().getByLabelText('메모 내용') as HTMLTextAreaElement).value).toBe('')
+  fireEvent.click(dialog().getByRole('tab', { name: '노트' }))
+  expect((dialog().getByLabelText('노트 내용') as HTMLTextAreaElement).value).toBe('')
   expect(mock.count()).toBe(1)
 })
 
-test('메모를 추가하면 저장된 본문으로 공유 편집을 시작하고 고친 본문을 자동 저장한다', async () => {
+test('노트를 추가하면 저장된 본문으로 공유 편집을 시작하고 고친 본문을 자동 저장한다', async () => {
   mount()
-  await openAdd('메모')
-  fireEvent.change(dialog().getByLabelText('메모 제목'), { target: { value: '회의 정리' } })
-  fireEvent.change(dialog().getByLabelText('메모 내용'), { target: { value: '첫 내용' } })
-  submit('메모 추가')
+  await openAdd('노트')
+  fireEvent.change(dialog().getByLabelText('노트 제목'), { target: { value: '회의 정리' } })
+  fireEvent.change(dialog().getByLabelText('노트 내용'), { target: { value: '첫 내용' } })
+  submit('노트 추가')
   await screen.findByRole('heading', { level: 2, name: '회의 정리' })
   expect(calls('/materials/memo')).toHaveLength(1)
   const id = [...mock.calls].reverse().find((call) => call.path.startsWith('/v1/materials/'))!.path.split('/')[3].split('?')[0]
   // 원문 보기 없이 상세에서 본문을 바로 고친다
   expect(screen.queryByRole('button', { name: '원문 보기' })).toBeNull()
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(body.value).toBe('첫 내용'))
-  // 아직 조각이 없는 메모라 저장된 본문으로 처음 조각을 한 번 넣는다
+  // 아직 조각이 없는 노트라 저장된 본문으로 처음 조각을 한 번 넣는다
   expect(calls(`POST /v1/materials/${id}/memo-updates`).map((call) => (call.body as { initial?: boolean }).initial)).toEqual([true])
   fireEvent.change(body, { target: { value: '고친 내용' } })
   // 입력 조각을 먼저 팀원에게 보내고 멈추면 본문을 저장한다
@@ -358,10 +358,10 @@ test('메모를 추가하면 저장된 본문으로 공유 편집을 시작하�
 })
 
 test('조사 반영과 겹친 내 입력을 따로 보관하고 최신 본문으로 편집을 재개한다', async () => {
-  const id = mock.seed('memo', '조사 중인 메모', { markdown: '기존 본문' })
+  const id = mock.seed('memo', '조사 중인 노트', { markdown: '기존 본문' })
   mount()
-  fireEvent.click(await screen.findByRole('link', { name: /조사 중인 메모/ }))
-  const field = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('link', { name: /조사 중인 노트/ }))
+  const field = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(field.value).toBe('기존 본문'))
   fireEvent.change(field, { target: { value: '저장 전 내 입력' } })
   mock.editAs(id, '자동 반영된 본문')
@@ -369,9 +369,9 @@ test('조사 반영과 겹친 내 입력을 따로 보관하고 최신 본문으
   for (const listener of [...events]) listener.onMessage?.({ event: 'memo.reset', data: JSON.stringify({ materialId: id, epoch }) })
   const backup = await screen.findByRole('textbox', { name: '반영 전에 작성하던 내용' }) as HTMLTextAreaElement
   expect(backup.value).toBe('저장 전 내 입력')
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '메모 내용' })).toHaveProperty('value', '자동 반영된 본문'))
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '노트 내용' })).toHaveProperty('value', '자동 반영된 본문'))
   expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('자동 반영된 본문')
-  fireEvent.change(screen.getByRole('textbox', { name: '메모 내용' }), { target: { value: '두 번째 미저장 입력' } })
+  fireEvent.change(screen.getByRole('textbox', { name: '노트 내용' }), { target: { value: '두 번째 미저장 입력' } })
   mock.editAs(id, '다음 조사 결과')
   const secondEpoch = mock.resetMemo(id)
   for (const listener of [...events]) listener.onMessage?.({ event: 'memo.reset', data: JSON.stringify({ materialId: id, epoch: secondEpoch }) })
@@ -380,43 +380,43 @@ test('조사 반영과 겹친 내 입력을 따로 보관하고 최신 본문으
   expect(screen.getByRole('textbox', { name: '반영 전에 작성하던 내용 1' })).toHaveProperty('value', '저장 전 내 입력')
   fireEvent.click(screen.getAllByRole('button', { name: '이전 입력 닫기' })[0])
   expect(screen.getByRole('textbox', { name: '반영 전에 작성하던 내용' })).toHaveProperty('value', '두 번째 미저장 입력')
-  fireEvent.change(screen.getByRole('textbox', { name: '메모 내용' }), { target: { value: '다시 편집' } })
+  fireEvent.change(screen.getByRole('textbox', { name: '노트 내용' }), { target: { value: '다시 편집' } })
   await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('다시 편집'), { timeout: 3000 })
 })
 
-test('파일의 팀 메모는 이벤트 본문의 자료 식별자만 있어도 갱신된다', async () => {
+test('파일의 팀 노트는 이벤트 본문의 자료 식별자만 있어도 갱신된다', async () => {
   const id = mock.seed('file', '공유한 조사 자료')
   mount({ ...capabilities, featureFlags: { ...capabilities.featureFlags, materialResearch: true } })
   fireEvent.click(await screen.findByRole('link', { name: /공유한 조사 자료/ }))
-  await screen.findByText('아직 남긴 메모가 없어요. 팀원에게 첫 메모를 남겨 보세요.')
-  mock.saveNoteAs(id, mock.ownerId, '자동 반영된 팀 메모')
+  await screen.findByText('아직 남긴 노트가 없어요. 팀원에게 첫 노트를 남겨 보세요.')
+  mock.saveNoteAs(id, mock.ownerId, '자동 반영된 팀 노트')
   for (const listener of [...events]) listener.onMessage?.({
     event: 'material.note.updated', data: JSON.stringify({ payload: { materialId: id, noteVersion: 1 } }),
   })
-  expect(await screen.findByText('자동 반영된 팀 메모')).toBeTruthy()
+  expect(await screen.findByText('자동 반영된 팀 노트')).toBeTruthy()
 })
 
-test('메모를 고친 직후 다른 자료로 옮기면 저장을 마친 뒤 그대로 이동한다', async () => {
+test('노트를 고친 직후 다른 자료로 옮기면 저장을 마친 뒤 그대로 이동한다', async () => {
   mount()
-  fireEvent.click(await screen.findByRole('link', { name: /기존 메모/ }))
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('link', { name: /기존 노트/ }))
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   const id = [...mock.calls].reverse().find((call) => call.path.startsWith('/v1/materials/'))!.path.split('/')[3].split('?')[0]
   await waitFor(() => expect(body.disabled).toBe(false))
   fireEvent.change(body, { target: { value: '옮기기 직전에 쓴 내용' } })
   fireEvent.blur(body)
-  await openAdd('메모')
-  fireEvent.change(dialog().getByLabelText('메모 제목'), { target: { value: '다른 자료' } })
-  fireEvent.change(dialog().getByLabelText('메모 내용'), { target: { value: '본문' } })
-  submit('메모 추가')
+  await openAdd('노트')
+  fireEvent.change(dialog().getByLabelText('노트 제목'), { target: { value: '다른 자료' } })
+  fireEvent.change(dialog().getByLabelText('노트 내용'), { target: { value: '본문' } })
+  submit('노트 추가')
   await screen.findByRole('heading', { level: 2, name: '다른 자료' })
   expect(screen.queryByRole('dialog', { name: '저장하지 않은 변경이 있어요' })).toBeNull()
   expect(mock.get(id)!.revisions.at(-1)?.markdown).toBe('옮기기 직전에 쓴 내용')
 })
 
-test('메모 원문은 읽은 자료의 현재 개정으로 읽는다', async () => {
+test('노트 원문은 읽은 자료의 현재 개정으로 읽는다', async () => {
   mount()
-  fireEvent.click(await screen.findByRole('link', { name: /기존 메모/ }))
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('link', { name: /기존 노트/ }))
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(body.disabled).toBe(false))
   const read = calls('/source')
   expect(read.length).toBeGreaterThan(0)
@@ -425,8 +425,8 @@ test('메모 원문은 읽은 자료의 현재 개정으로 읽는다', async ()
 
 test('저장 요청이 끝나기 전에 저장된 내용으로 되돌려도 이동하기 전에 확인한다', async () => {
   const router = mount()
-  fireEvent.click(await screen.findByRole('link', { name: /기존 메모/ }))
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('link', { name: /기존 노트/ }))
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(body.disabled).toBe(false))
   const original = body.value
   mock.faults.delayMs = 2000
@@ -441,10 +441,10 @@ test('저장 요청이 끝나기 전에 저장된 내용으로 되돌려도 이�
 })
 
 test('본문을 저장한 뒤 팀원의 변경이 합쳐지면 합쳐진 본문을 다시 저장한다', async () => {
-  const id = mock.seed('memo', '함께 쓰는 메모', { markdown: '처음' })
+  const id = mock.seed('memo', '함께 쓰는 노트', { markdown: '처음' })
   mount()
-  fireEvent.click(await screen.findByRole('link', { name: /함께 쓰는 메모/ }))
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('link', { name: /함께 쓰는 노트/ }))
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(body.value).toBe('처음'))
   fireEvent.change(body, { target: { value: '처음 내 입력' } })
   await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('처음 내 입력'), { timeout: 3000 })
@@ -465,16 +465,16 @@ test('본문을 저장한 뒤 팀원의 변경이 합쳐지면 합쳐진 본문�
   await waitFor(() => expect(mock.get(id)?.revisions.at(-1)?.markdown).toBe('팀원 줄\n\n처음 내 입력'), { timeout: 3000 })
 })
 
-test('다른 팀원이 먼저 시작한 공유 메모는 쌓인 조각으로 열고 초기 내용을 다시 넣지 않는다', async () => {
-  const id = mock.seed('memo', '공유 메모', { markdown: '저장된 본문' })
+test('다른 팀원이 먼저 시작한 공유 노트는 쌓인 조각으로 열고 초기 내용을 다시 넣지 않는다', async () => {
+  const id = mock.seed('memo', '공유 노트', { markdown: '저장된 본문' })
   const doc = new Y.Doc()
   const editor = new Editor({ extensions: memoExtensions(doc) })
   editor.commands.setContent('팀원이 함께 쓴 본문', { contentType: 'markdown' })
   editor.destroy()
   mock.setMemoLog(id, [{ seq: 1, data: toBase64(Y.encodeStateAsUpdate(doc)) }])
   mount()
-  fireEvent.click(await screen.findByRole('link', { name: /공유 메모/ }))
-  const body = await screen.findByRole('textbox', { name: '메모 내용' }) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('link', { name: /공유 노트/ }))
+  const body = await screen.findByRole('textbox', { name: '노트 내용' }) as HTMLTextAreaElement
   await waitFor(() => expect(body.value).toBe('팀원이 함께 쓴 본문'))
   expect(calls(`POST /v1/materials/${id}/memo-updates`)).toHaveLength(0)
   expect(calls(`/materials/${id}/source`)).toHaveLength(0)
@@ -482,8 +482,8 @@ test('다른 팀원이 먼저 시작한 공유 메모는 쌓인 조각으로 열
 
 test('공유 문서를 열어 둔 팀원은 창 수와 관계없이 사람마다 한 번씩 보이고 내 다른 창은 빠진다', async () => {
   mount()
-  fireEvent.click(await screen.findByRole('link', { name: /기존 메모/ }))
-  await screen.findByRole('textbox', { name: '메모 내용' })
+  fireEvent.click(await screen.findByRole('link', { name: /기존 노트/ }))
+  await screen.findByRole('textbox', { name: '노트 내용' })
   const id = [...mock.calls].reverse().find((call) => call.path.startsWith('/v1/materials/'))!.path.split('/')[3].split('?')[0]
   expect(screen.queryByRole('list', { name: '지금 함께 편집 중인 팀원' })).toBeNull()
   const open = (userId: string, name: string, color: string) => {
@@ -504,21 +504,21 @@ test('공유 문서를 열어 둔 팀원은 창 수와 관계없이 사람마다
   expect(screen.getByText('2명과 함께 편집 중')).toBeTruthy()
 })
 
-test('추가한 자료로 뒤로가기할 때 다른 자료의 미저장 메모를 확인한다', async () => {
+test('추가한 자료로 뒤로가기할 때 다른 자료의 미저장 노트를 확인한다', async () => {
   const router = mount()
-  await openAdd('메모')
-  fireEvent.change(dialog().getByLabelText('메모 제목'), { target: { value: '새 자료' } })
-  fireEvent.change(dialog().getByLabelText('메모 내용'), { target: { value: '원문' } })
-  submit('메모 추가')
+  await openAdd('노트')
+  fireEvent.change(dialog().getByLabelText('노트 제목'), { target: { value: '새 자료' } })
+  fireEvent.change(dialog().getByLabelText('노트 내용'), { target: { value: '원문' } })
+  submit('노트 추가')
   await screen.findByRole('heading', { level: 2, name: '새 자료' })
-  fireEvent.click(screen.getByRole('link', { name: /기존 메모/ }))
-  await screen.findByRole('heading', { level: 2, name: '기존 메모' })
-  fireEvent.change(await screen.findByLabelText('메모 남기기'), { target: { value: '아직 저장하지 않은 내용' } })
+  fireEvent.click(screen.getByRole('link', { name: /기존 노트/ }))
+  await screen.findByRole('heading', { level: 2, name: '기존 노트' })
+  fireEvent.change(await screen.findByLabelText('노트 남기기'), { target: { value: '아직 저장하지 않은 내용' } })
   void router.navigate(-1)
   const guard = within(await screen.findByRole('dialog', { name: '저장하지 않은 변경이 있어요' }))
   fireEvent.click(guard.getByRole('button', { name: '계속 작성' }))
-  expect(screen.getByLabelText('메모 남기기')).toHaveProperty('value', '아직 저장하지 않은 내용')
-  expect(screen.getByRole('heading', { level: 2, name: '기존 메모' })).toBeTruthy()
+  expect(screen.getByLabelText('노트 남기기')).toHaveProperty('value', '아직 저장하지 않은 내용')
+  expect(screen.getByRole('heading', { level: 2, name: '기존 노트' })).toBeTruthy()
 })
 
 test.each(['REQUEST_IN_PROGRESS', 'RATE_LIMITED', 'SERVICE_UNAVAILABLE'])('%s의 Retry-After 동안 재시도와 원래 제출을 막는다', async (code) => {

@@ -20,7 +20,7 @@ beforeAll(() => {
 test('마크다운을 서식이 적용된 모습으로 보여 주고 서식 도구로 바꾼 결과를 마크다운으로 내보낸다', async () => {
   const onChange = vi.fn()
   const { rerender } = render(<MarkdownEditor id="memo" value={'## 설문 결과\n\n**반납함**이 멀다'} onChange={onChange} />)
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   await waitFor(() => expect(body.querySelector('h2')?.textContent).toBe('설문 결과'))
   expect(body.querySelector('strong')?.textContent).toBe('반납함')
 
@@ -46,7 +46,7 @@ test('마크다운을 서식이 적용된 모습으로 보여 주고 서식 도�
 test('표를 넣고 표 편집 메뉴로 행과 열을 고친 뒤 표를 지운다', async () => {
   const onChange = vi.fn()
   render(<MarkdownEditor id="memo" value="" onChange={onChange} page />)
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   fireEvent.focus(body)
   const size = () => [body.querySelectorAll('tr').length, body.querySelector('tr')?.children.length]
   const menu = () => screen.queryByRole('menu')
@@ -113,7 +113,7 @@ test('표 편집 메뉴가 도구 줄 오른쪽을 넘으면 메뉴를 열 때 �
     return new DOMRect(0, 0, this.getAttribute('role') === 'menu' ? 400 : 375, 32)
   })
   render(<MarkdownEditor id="memo" value={'| 항목 | 비고 |\n| --- | --- |\n| 설문 | 민지 |'} onChange={vi.fn()} page />)
-  fireEvent.focus(await screen.findByRole('textbox', { name: '메모 내용' }))
+  fireEvent.focus(await screen.findByRole('textbox', { name: '노트 내용' }))
   fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
   expect(screen.getByRole('menu').style.left).toBe('-25px')
   rect.mockRestore()
@@ -126,7 +126,7 @@ test('표 편집 메뉴가 자르는 상자의 아래를 넘으면 메뉴를 열
     return new DOMRect(0, 0, 375, this.style.overflowY === 'auto' ? 300 : 32)
   })
   render(<div style={{ overflowY: 'auto' }}><MarkdownEditor id="memo" value={'| 항목 | 비고 |\n| --- | --- |\n| 설문 | 민지 |'} onChange={vi.fn()} /></div>)
-  fireEvent.focus(await screen.findByRole('textbox', { name: '메모 내용' }))
+  fireEvent.focus(await screen.findByRole('textbox', { name: '노트 내용' }))
   fireEvent.click(await screen.findByRole('button', { name: '표 편집' }))
   expect(screen.getByRole('menu').style.maxHeight).toBe('92px')
   rect.mockRestore()
@@ -134,7 +134,7 @@ test('표 편집 메뉴가 자르는 상자의 아래를 넘으면 메뉴를 열
 
 test('여러 칸을 고르면 고른 범위 전체로 머리글과 남는 행과 열을 판단한다', async () => {
   render(<MarkdownEditor id="memo" value={'| 항목 | 비고 |\n| --- | --- |\n| 설문 | 민지 |\n| 인터뷰 | 준호 |'} onChange={vi.fn()} />)
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   const editor = (body as unknown as { editor: Editor }).editor
   // 칸 위치를 표의 순서대로 모은다. 머리글 두 칸, 본문 네 칸이다
   const cells: number[] = []
@@ -176,7 +176,7 @@ test('이미지는 올리기 전에 형식과 크기를 안내하고 실패하�
     .mockRejectedValueOnce(new TransportError('network'))
     .mockResolvedValue({ fileObjectId: 'f1', url: '/v1/projects/p1/images/f1' })
   const onChange = renderWithImages('설문 결과')
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   await waitFor(() => expect(body.textContent).toBe('설문 결과'))
   // 글 끝에 커서를 두고 고른다
   act(() => { (body as unknown as { editor: Editor }).editor.commands.focus('end') })
@@ -209,7 +209,7 @@ test('이미지는 올리기 전에 형식과 크기를 안내하고 실패하�
 
 test('프로젝트 이미지가 아닌 주소는 그리지 않고 이미지를 고르면 설명을 고친다', async () => {
   const onChange = renderWithImages('![팀 사진](/v1/projects/p1/images/f1)\n\n![바깥 사진](https://example.com/a.png)')
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   // 줄 끝의 보조 요소를 빼고 주소가 있는 이미지만 센다
   await waitFor(() => expect(body.querySelectorAll('img[src]')).toHaveLength(1))
   expect(body.textContent).toContain('이미지를 불러오지 못했어요 바깥 사진')
@@ -233,7 +233,7 @@ test('붙여 넣은 이미지는 기본 설명으로 올려 넣는다', async ()
   vi.spyOn(materialsApi, 'sendFile').mockResolvedValue()
   vi.spyOn(materialsApi, 'createImage').mockResolvedValue({ fileObjectId: 'f2', url: '/v1/projects/p1/images/f2' })
   const onChange = renderWithImages('')
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   const file = new File(['png'], 'image.png', { type: 'image/png' })
   fireEvent.paste(body, { clipboardData: { files: [file], types: ['Files'], getData: () => '' } })
   await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining('![붙여 넣은 이미지](/v1/projects/p1/images/f2)')))
@@ -246,7 +246,7 @@ test('등록 응답을 기다리는 동안 취소하거나 다른 이미지를 �
   const late: ((image: { fileObjectId: string; url: string }) => void)[] = []
   vi.spyOn(materialsApi, 'createImage').mockImplementation(() => new Promise((resolve) => { late.push(resolve) }))
   const onChange = renderWithImages('설문 결과')
-  const body = await screen.findByRole('textbox', { name: '메모 내용' })
+  const body = await screen.findByRole('textbox', { name: '노트 내용' })
   await waitFor(() => expect(body.textContent).toBe('설문 결과'))
 
   pickImage(new File(['png'], '첫 사진.png', { type: 'image/png' }))

@@ -69,7 +69,7 @@ def check(owner, member, project, requests):
     owner_context = owner.context
     for page in (owner, member):
         page.goto(url)
-        expect(page.get_by_role("textbox", name="메모 내용")).to_contain_text("스택은 마지막에")
+        expect(page.get_by_role("textbox", name="노트 내용")).to_contain_text("스택은 마지막에")
     job = start(owner, "스택 연산 조사")
     request, reply = requests.get(timeout=30)
     assert request["topic"] == "스택 연산 조사"
@@ -77,17 +77,17 @@ def check(owner, member, project, requests):
     reply.put("스택에서 제거할 원소는 맨 위에 있다.")
     result = open_result(member, project, job)
     result.get_by_role("button", name="자료 열기").click()
-    expect(member.get_by_role("textbox", name="메모 내용")).to_contain_text("제거할 원소는 맨 위에 있다.")
+    expect(member.get_by_role("textbox", name="노트 내용")).to_contain_text("제거할 원소는 맨 위에 있다.")
     saved = member.request.get(f"{ORIGIN}/v1/jobs/{job}").json()
     assert saved["research"]["appliedMaterialId"] == item["id"]
     member.reload()
-    expect(member.get_by_role("textbox", name="메모 내용")).to_contain_text("스택은 마지막에")
-    expect(member.get_by_role("textbox", name="메모 내용")).to_contain_text("제거할 원소는 맨 위에 있다.")
+    expect(member.get_by_role("textbox", name="노트 내용")).to_contain_text("스택은 마지막에")
+    expect(member.get_by_role("textbox", name="노트 내용")).to_contain_text("제거할 원소는 맨 위에 있다.")
     print("요청한 탭을 닫은 뒤 팀원이 조사 결과와 저장된 원문을 확인", flush=True)
 
     owner = owner_context.new_page()
     owner.goto(url)
-    editor = owner.get_by_role("textbox", name="메모 내용")
+    editor = owner.get_by_role("textbox", name="노트 내용")
     expect(editor).to_contain_text("제거할 원소는 맨 위에 있다.")
     job = start(member, "스택 충돌 검사", "organize")
     _, reply = requests.get(timeout=30)
@@ -103,20 +103,20 @@ def check(owner, member, project, requests):
     actual = member.request.get(f"{ORIGIN}/v1/jobs/{job}").json()
     assert actual["research"].get("applicationConflict") is True
     owner.reload()
-    expect(owner.get_by_role("textbox", name="메모 내용")).to_have_text("팀원이 조사 중 작성한 원문")
+    expect(owner.get_by_role("textbox", name="노트 내용")).to_have_text("팀원이 조사 중 작성한 원문")
     print("팀원이 수정한 본문을 유지하고 미반영 정리 결과를 조사 탭 대화에서 확인", flush=True)
 
     markdown = "기존 자료의 설명을 보존한다. " * 650 + "원문 마지막 문장"
     long_memo = post(owner, f"/projects/{project}/materials/memo", {"title": "긴 자료", "markdown": markdown}).json()["material"]
     owner.goto(f"{ORIGIN}/projects/{project}/materials?material={long_memo['id']}")
-    expect(owner.get_by_role("textbox", name="메모 내용")).to_contain_text("원문 마지막 문장")
+    expect(owner.get_by_role("textbox", name="노트 내용")).to_contain_text("원문 마지막 문장")
     job = start(owner, "긴 원문 수정", "revise")
     _, reply = requests.get(timeout=30)
     reply.put("근거를 보강한 서론")
     result = owner.get_by_role("dialog", name="자료 조사")
     result.get_by_role("button", name="반영한 자료 열기").click()
-    expect(owner.get_by_role("textbox", name="메모 내용")).to_contain_text("근거를 보강한 서론")
-    expect(owner.get_by_role("textbox", name="메모 내용")).to_contain_text("원문 마지막 문장")
+    expect(owner.get_by_role("textbox", name="노트 내용")).to_contain_text("근거를 보강한 서론")
+    expect(owner.get_by_role("textbox", name="노트 내용")).to_contain_text("원문 마지막 문장")
     actual = owner.request.get(f"{ORIGIN}/v1/jobs/{job}").json()
     assert actual["research"]["appliedMaterialId"] == long_memo["id"]
     assert len(actual["resultRef"]["markdown"]) > 8000

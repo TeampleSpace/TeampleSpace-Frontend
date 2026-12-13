@@ -19,7 +19,7 @@ vi.mock('../../../entities/request/api.ts', async (importOriginal) => ({
 
 const projectId = '10000000-0000-4000-8000-000000000001'
 const source: MaterialSummary = {
-  id: '10000000-0000-4000-8000-000000000003', projectId, title: '팀 회의 메모', status: 'ready', kind: 'memo',
+  id: '10000000-0000-4000-8000-000000000003', projectId, title: '팀 회의 노트', status: 'ready', kind: 'memo',
   version: 1, pageCount: null, createdBy: { userId: 'user', name: '팀원' }, createdAt: '', updatedAt: '',
 }
 const queued: Job = {
@@ -93,7 +93,7 @@ test('생성 응답이 끊겨도 같은 키와 본문으로 재시도하고 완�
 })
 
 test('구성이 있으면 기존 구성에 새 자료 반영을 기본으로 하고 연결하지 않은 자료를 골라 둔다', async () => {
-  const added = { ...source, id: '10000000-0000-4000-8000-000000000004', title: '새 회의 메모' }
+  const added = { ...source, id: '10000000-0000-4000-8000-000000000004', title: '새 회의 노트' }
   vi.mocked(materialsApi.list).mockResolvedValue({ items: [source, added], nextCursor: null, counts: { all: 2, file: 0, link: 0, memo: 2 } })
   const create = vi.spyOn(outlineGenerationApi, 'create').mockResolvedValue(queued)
   vi.spyOn(materialsApi, 'job').mockResolvedValue(succeeded)
@@ -161,7 +161,7 @@ test('결과 조회 중에 시작한 편집 때문에 결과 적용을 보류하
 })
 
 test('생성에 사용할 수 없어진 자료만 제외하고 입력과 나머지 선택을 유지한다', async () => {
-  const kept = { ...source, id: 'kept', title: '발표 개요 메모' }
+  const kept = { ...source, id: 'kept', title: '발표 개요 노트' }
   const counts = { all: 2, file: 0, link: 0, memo: 2 }
   vi.mocked(materialsApi.list).mockResolvedValueOnce({ items: [source, kept], nextCursor: null, counts })
     .mockResolvedValueOnce({ items: [kept], nextCursor: null, counts })
@@ -218,7 +218,7 @@ test.each([[429, 'RATE_LIMITED'], [409, 'REQUEST_IN_PROGRESS']])('응답 %s의 �
 test('분석 중인 자료는 고를 수 없게 보여 주고 창을 열어 둔 동안 새 자료와 분석 결과를 반영한다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const pdf: MaterialSummary = { ...source, id: 'pdf', title: '설문 결과 PDF', kind: 'file', status: 'processing' }
-  const added: MaterialSummary = { ...source, id: 'added', title: '새로 추가한 메모' }
+  const added: MaterialSummary = { ...source, id: 'added', title: '새로 추가한 노트' }
   const unread: MaterialSummary = { ...source, id: 'unread', title: '로그인 화면 링크', kind: 'link', status: 'failed' }
   const counts = { all: 3, file: 1, link: 1, memo: 1 }
   vi.mocked(materialsApi.list).mockReset()
@@ -244,7 +244,7 @@ test('분석 중인 자료는 고를 수 없게 보여 주고 창을 열어 둔 
 
 test('다시 읽는 동안 추가 페이지의 분석 상태를 갱신하고 그 페이지에서 고른 자료를 유지한다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  const later: MaterialSummary = { ...source, id: 'later', title: '두 번째 페이지 메모' }
+  const later: MaterialSummary = { ...source, id: 'later', title: '두 번째 페이지 노트' }
   const pdf: MaterialSummary = { ...source, id: 'pdf', title: '두 번째 페이지 PDF', kind: 'file', status: 'processing' }
   const counts = { all: 3, file: 1, link: 0, memo: 2 }
   const first = { items: [source], nextCursor: 'page-2', counts }

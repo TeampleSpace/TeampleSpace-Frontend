@@ -62,7 +62,7 @@ test('목록과 유형별 개수, 선택한 자료의 작성자와 출처, 링�
   expect(filters.getByRole('link', { name: '파일 1' })).toBeTruthy()
   // 주소에 선택이 없으면 가장 최근 자료를 보여 준다
   await detailTitle('다회용컵 인터뷰')
-  expect(screen.getByText(/메모 · 팀원 2 님이 추가/)).toBeTruthy()
+  expect(screen.getByText(/노트 · 팀원 2 님이 추가/)).toBeTruthy()
   fireEvent.click(await row('교내 일회용품 조사.pdf'))
   await detailTitle('교내 일회용품 조사.pdf')
   expect(screen.getByText(/PDF · 6쪽 · 팀원 1 님이 추가/)).toBeTruthy()
@@ -78,12 +78,12 @@ test('목록과 유형별 개수, 선택한 자료의 작성자와 출처, 링�
   expect(screen.getByText('본문 읽음')).toBeTruthy()
   expect(screen.getByRole('button', { name: '원문 보기' })).toBeTruthy()
   // 유형 필터는 주소에 남는다
-  fireEvent.click(filters.getByRole('link', { name: '메모 1' }))
+  fireEvent.click(filters.getByRole('link', { name: '노트 1' }))
   await waitFor(() => expect(screen.queryByRole('link', { name: /감축 사례/ })).toBeNull())
   expect(await row('다회용컵 인터뷰')).toBeTruthy()
 })
 
-test('자료 조사로 저장한 메모는 메모 탭이 아니라 조사 탭에 모인다', async () => {
+test('자료 조사로 저장한 노트는 노트 탭이 아니라 조사 탭에 모인다', async () => {
   mock.seed('memo', '직접 쓴 회의록', { markdown: '회의 내용' })
   mock.seed('memo', '대학생 AI 활용 조사', { markdown: '조사 결과', createdFrom: 'research' })
   const router = mount()
@@ -91,7 +91,7 @@ test('자료 조사로 저장한 메모는 메모 탭이 아니라 조사 탭에
   expect(filters.getByRole('link', { name: '전체 2' })).toBeTruthy()
   await detailTitle('대학생 AI 활용 조사')
   expect(screen.getByText(/^조사 · 팀원 1 님이 추가/)).toBeTruthy()
-  fireEvent.click(filters.getByRole('link', { name: '메모 1' }))
+  fireEvent.click(filters.getByRole('link', { name: '노트 1' }))
   await waitFor(() => expect(screen.queryByRole('link', { name: /대학생 AI 활용 조사/ })).toBeNull())
   expect(await row('직접 쓴 회의록')).toBeTruthy()
   // 탭 이름만 조사로 부르고 주소의 유형 값은 그대로다
@@ -175,7 +175,7 @@ test('분석 실패는 파일을 다시 올리지 않고 같은 키로 다시 �
   expect(mock.calls.some((call) => call.path.includes('/uploads'))).toBe(false)
 })
 
-test('본문이 없는 링크는 읽지 못한 링크로 표시하고 원본과 메모로 붙여 넣기를 안내한다', async () => {
+test('본문이 없는 링크는 읽지 못한 링크로 표시하고 원본과 노트로 붙여 넣기를 안내한다', async () => {
   mock.faults.failAnalysisCode = 'LINK_NO_CONTENT'
   mock.seed('link', '인스타그램 게시물', { status: 'processing', url: 'https://www.instagram.com/natgeo/' })
   mount()
@@ -189,18 +189,18 @@ test('본문이 없는 링크는 읽지 못한 링크로 표시하고 원본과 
   expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
   expect(screen.queryByRole('button', { name: '원문 보기' })).toBeNull()
   expect(screen.queryByText(/자료를 삭제하고 다른 자료로 추가해 주세요/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '메모로 붙여 넣기' }))
+  fireEvent.click(screen.getByRole('button', { name: '노트로 붙여 넣기' }))
   expect(await screen.findByRole('dialog', { name: /자료 추가/ })).toBeTruthy()
-  expect(screen.getByRole('button', { name: '메모 추가' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '노트 추가' })).toBeTruthy()
 })
 
-test('가져오지 못한 링크는 다시 읽기와 메모로 붙여 넣기를 함께 보여 준다', async () => {
+test('가져오지 못한 링크는 다시 읽기와 노트로 붙여 넣기를 함께 보여 준다', async () => {
   mock.faults.failAnalysisCode = 'LINK_FETCH_FAILED'
   mock.seed('link', '상품 페이지', { status: 'processing' })
   mount()
   expect(await screen.findByText('링크 본문을 읽지 못했어요')).toBeTruthy()
   expect(screen.getByText(/사이트에서 문서를 받지 못했어요/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: '메모로 붙여 넣기' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '노트로 붙여 넣기' })).toBeTruthy()
   mock.faults.holdAnalysis = true
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
   expect(await screen.findByText('본문 읽기 대기 중')).toBeTruthy()
@@ -308,23 +308,23 @@ test('이름 변경이 충돌하면 입력을 남기고 최신 정보를 확인�
 })
 
 test('삭제는 소유자와 작성자만 할 수 있고 삭제하면 목록에서 사라진다', async () => {
-  const owned = mock.seed('memo', '소유자의 메모')
-  mock.seed('memo', '팀원의 메모', { createdBy: member })
+  const owned = mock.seed('memo', '소유자의 노트')
+  mock.seed('memo', '팀원의 노트', { createdBy: member })
   actor = member
   mount(`?material=${owned}`)
-  await detailTitle('소유자의 메모')
+  await detailTitle('소유자의 노트')
   fireEvent.click(screen.getByRole('button', { name: '자료 관리' }))
   expect(screen.getByRole('menuitem', { name: '삭제' })).toHaveProperty('disabled', true)
   expect(screen.getByText('소유자와 자료를 추가한 사람만 삭제할 수 있어요')).toBeTruthy()
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
   // 자기가 추가한 자료는 지울 수 있다
-  fireEvent.click(await row('팀원의 메모'))
-  await detailTitle('팀원의 메모')
+  fireEvent.click(await row('팀원의 노트'))
+  await detailTitle('팀원의 노트')
   await manage('삭제')
   fireEvent.click(screen.getByRole('button', { name: '삭제' }))
-  await waitFor(() => expect(screen.queryByRole('link', { name: /팀원의 메모/ })).toBeNull())
-  await detailTitle('소유자의 메모')
+  await waitFor(() => expect(screen.queryByRole('link', { name: /팀원의 노트/ })).toBeNull())
+  await detailTitle('소유자의 노트')
   expect(mock.count()).toBe(1)
 })
 
@@ -339,35 +339,35 @@ test('서버가 삭제를 거절하면 이유를 알리고 자료를 남긴다',
   expect(mock.get(id)?.deleted).toBe(false)
 })
 
-// 남긴 메모 목록에 보이는 본문 순서
+// 남긴 노트 목록에 보이는 본문 순서
 function shownComments() {
-  const list = screen.getByRole('list', { name: '남긴 메모' })
+  const list = screen.getByRole('list', { name: '남긴 노트' })
   return within(list).getAllByRole('listitem').map((item) => item.querySelector('p:last-of-type')?.textContent)
 }
 
-test('팀 메모는 댓글처럼 남기고 다른 팀원의 메모를 새로고침 없이 보여 주며 내 메모만 지운다', async () => {
+test('팀 노트는 댓글처럼 남기고 다른 팀원의 노트를 새로고침 없이 보여 주며 내 노트만 지운다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const id = mock.seed('file', '보고서.pdf')
-  mock.saveNoteAs(id, member, '예전에 함께 쓰던 메모')
+  mock.saveNoteAs(id, member, '예전에 함께 쓰던 노트')
   mock.commentAs(id, member, '12쪽 표를 2장에 넣어요')
   mount()
-  expect(await screen.findByText('예전에 함께 쓰던 메모')).toBeTruthy()
-  expect(screen.getByText(/자료 메모/)).toBeTruthy()
+  expect(await screen.findByText('예전에 함께 쓰던 노트')).toBeTruthy()
+  expect(screen.getByText(/자료 노트/)).toBeTruthy()
   expect(await screen.findByText('12쪽 표를 2장에 넣어요')).toBeTruthy()
-  const input = screen.getByLabelText('메모 남기기') as HTMLTextAreaElement
+  const input = screen.getByLabelText('노트 남기기') as HTMLTextAreaElement
   fireEvent.change(input, { target: { value: '  출처도 같이 적을게요  ' } })
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(await screen.findByText('출처도 같이 적을게요')).toBeTruthy()
   expect(input.value).toBe('')
   expect(mock.get(id)?.comments.map((comment) => comment.body)).toEqual(['12쪽 표를 2장에 넣어요', '출처도 같이 적을게요'])
 
-  // 다른 팀원이 남긴 메모가 새로고침 없이 나타난다
+  // 다른 팀원이 남긴 노트가 새로고침 없이 나타난다
   mock.commentAs(id, member, '좋아요, 그렇게 해요')
   await vi.advanceTimersByTimeAsync(5000)
   expect(await screen.findByText('좋아요, 그렇게 해요')).toBeTruthy()
 
-  // 내 메모에만 삭제가 있고 확인한 뒤에 지운다
-  const comments = screen.getAllByRole('listitem').filter((item) => item.closest('[aria-label="남긴 메모"]'))
+  // 내 노트에만 삭제가 있고 확인한 뒤에 지운다
+  const comments = screen.getAllByRole('listitem').filter((item) => item.closest('[aria-label="남긴 노트"]'))
   expect(within(comments[0]).queryByRole('button', { name: '삭제' })).toBeNull()
   fireEvent.click(within(comments[1]).getByRole('button', { name: '삭제' }))
   fireEvent.click(within(comments[1]).getByRole('button', { name: '삭제' }))
@@ -376,92 +376,92 @@ test('팀 메모는 댓글처럼 남기고 다른 팀원의 메모를 새로고�
   vi.useRealTimers()
 })
 
-test('다른 팀원이 쓴 직후 내가 써도 그 사이 남의 메모를 건너뛰지 않고 더 보기 실패를 알린다', async () => {
+test('다른 팀원이 쓴 직후 내가 써도 그 사이 남의 노트를 건너뛰지 않고 더 보기 실패를 알린다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const id = mock.seed('file', '보고서.pdf')
   mount()
-  const input = await screen.findByLabelText('메모 남기기') as HTMLTextAreaElement
+  const input = await screen.findByLabelText('노트 남기기') as HTMLTextAreaElement
   // 다음 주기 조회 전에 팀원이 먼저 쓰고 이어서 내가 쓴다
-  mock.commentAs(id, member, '팀원이 먼저 쓴 메모')
-  fireEvent.change(input, { target: { value: '내가 이어서 쓴 메모' } })
+  mock.commentAs(id, member, '팀원이 먼저 쓴 노트')
+  fireEvent.change(input, { target: { value: '내가 이어서 쓴 노트' } })
   fireEvent.click(screen.getByRole('button', { name: '남기기' }))
-  expect(await screen.findByText('내가 이어서 쓴 메모')).toBeTruthy()
+  expect(await screen.findByText('내가 이어서 쓴 노트')).toBeTruthy()
   await vi.advanceTimersByTimeAsync(5000)
-  expect(await screen.findByText('팀원이 먼저 쓴 메모')).toBeTruthy()
-  // 나중에 읽었어도 먼저 쓴 메모가 앞에 온다
-  expect(shownComments()).toEqual(['팀원이 먼저 쓴 메모', '내가 이어서 쓴 메모'])
+  expect(await screen.findByText('팀원이 먼저 쓴 노트')).toBeTruthy()
+  // 나중에 읽었어도 먼저 쓴 노트가 앞에 온다
+  expect(shownComments()).toEqual(['팀원이 먼저 쓴 노트', '내가 이어서 쓴 노트'])
   vi.useRealTimers()
 
   // 50개가 넘어 더 보기가 실패하면 이유를 보여 준다
-  for (let index = 0; index < 51; index++) mock.commentAs(id, member, `쌓인 메모 ${index}`)
+  for (let index = 0; index < 51; index++) mock.commentAs(id, member, `쌓인 노트 ${index}`)
   cleanup()
   mount()
-  // 남은 페이지를 읽기 전에 쓴 내 메모는 나중에 읽은 메모들보다 뒤에 둔다
-  const next = await screen.findByLabelText('메모 남기기') as HTMLTextAreaElement
-  fireEvent.change(next, { target: { value: '더 보기 전에 쓴 메모' } })
+  // 남은 페이지를 읽기 전에 쓴 내 노트는 나중에 읽은 노트들보다 뒤에 둔다
+  const next = await screen.findByLabelText('노트 남기기') as HTMLTextAreaElement
+  fireEvent.change(next, { target: { value: '더 보기 전에 쓴 노트' } })
   fireEvent.click(screen.getByRole('button', { name: '남기기' }))
-  expect(await screen.findByText('더 보기 전에 쓴 메모')).toBeTruthy()
-  fireEvent.click(await screen.findByRole('button', { name: '메모 더 보기' }))
-  await waitFor(() => expect(screen.getByText('쌓인 메모 50')).toBeTruthy())
-  expect(screen.queryByRole('button', { name: '메모 더 보기' })).toBeNull()
-  expect(shownComments().slice(-2)).toEqual(['쌓인 메모 50', '더 보기 전에 쓴 메모'])
+  expect(await screen.findByText('더 보기 전에 쓴 노트')).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: '노트 더 보기' }))
+  await waitFor(() => expect(screen.getByText('쌓인 노트 50')).toBeTruthy())
+  expect(screen.queryByRole('button', { name: '노트 더 보기' })).toBeNull()
+  expect(shownComments().slice(-2)).toEqual(['쌓인 노트 50', '더 보기 전에 쓴 노트'])
 })
 
-test('다른 팀원이 지운 메모는 다음 조회에서 빠지고 내가 지운 메모는 늦게 온 조회 응답에도 다시 보이지 않는다', async () => {
+test('다른 팀원이 지운 노트는 다음 조회에서 빠지고 내가 지운 노트는 늦게 온 조회 응답에도 다시 보이지 않는다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const id = mock.seed('file', '보고서.pdf')
-  mock.commentAs(id, member, '팀원이 지울 메모')
-  mock.commentAs(id, mock.ownerId, '내가 지울 메모')
+  mock.commentAs(id, member, '팀원이 지울 노트')
+  mock.commentAs(id, mock.ownerId, '내가 지울 노트')
   mount()
-  expect(await screen.findByText('팀원이 지울 메모')).toBeTruthy()
-  mock.get(id)!.comments.find((comment) => comment.body === '팀원이 지울 메모')!.deleted = true
+  expect(await screen.findByText('팀원이 지울 노트')).toBeTruthy()
+  mock.get(id)!.comments.find((comment) => comment.body === '팀원이 지울 노트')!.deleted = true
   await vi.advanceTimersByTimeAsync(5000)
-  await waitFor(() => expect(screen.queryByText('팀원이 지울 메모')).toBeNull())
+  await waitFor(() => expect(screen.queryByText('팀원이 지울 노트')).toBeNull())
 
   // 지우기 전에 시작한 조회 응답이 삭제 응답보다 늦게 온다
   const stale = await materialsApi.comments(id)
   let release: () => void = () => {}
   vi.spyOn(materialsApi, 'comments').mockImplementationOnce(() => new Promise((done) => { release = () => done(stale) }))
   await vi.advanceTimersByTimeAsync(5000)
-  const mine = screen.getAllByRole('listitem').find((item) => item.textContent?.includes('내가 지울 메모'))!
+  const mine = screen.getAllByRole('listitem').find((item) => item.textContent?.includes('내가 지울 노트'))!
   fireEvent.click(within(mine).getByRole('button', { name: '삭제' }))
   fireEvent.click(within(mine).getByRole('button', { name: '삭제' }))
-  await waitFor(() => expect(screen.queryByText('내가 지울 메모')).toBeNull())
+  await waitFor(() => expect(screen.queryByText('내가 지울 노트')).toBeNull())
   release()
   await vi.advanceTimersByTimeAsync(0)
-  expect(screen.queryByText('내가 지울 메모')).toBeNull()
+  expect(screen.queryByText('내가 지울 노트')).toBeNull()
   vi.useRealTimers()
 })
 
-test('주기적으로 메모를 읽다가 접근 권한을 잃으면 자료와 메모를 가린다', async () => {
+test('주기적으로 노트를 읽다가 접근 권한을 잃으면 자료와 노트를 가린다', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const id = mock.seed('file', '보고서.pdf')
-  mock.commentAs(id, member, '가려야 할 메모')
+  mock.commentAs(id, member, '가려야 할 노트')
   mount()
-  expect(await screen.findByText('가려야 할 메모')).toBeTruthy()
+  expect(await screen.findByText('가려야 할 노트')).toBeTruthy()
   mock.faults.failNext = { match: `GET /v1/materials/${id}/comments`, code: 'ACCESS_DENIED' }
   await vi.advanceTimersByTimeAsync(5000)
   expect(await screen.findByText('이 프로젝트에 더 이상 접근할 수 없어요')).toBeTruthy()
-  expect(screen.queryByText('가려야 할 메모')).toBeNull()
+  expect(screen.queryByText('가려야 할 노트')).toBeNull()
   vi.useRealTimers()
 })
 
-test('메모 더 보기가 실패하면 목록 아래에 이유를 보여 준다', async () => {
+test('노트 더 보기가 실패하면 목록 아래에 이유를 보여 준다', async () => {
   const id = mock.seed('file', '보고서.pdf')
-  for (let index = 0; index < 51; index++) mock.commentAs(id, member, `쌓인 메모 ${index}`)
+  for (let index = 0; index < 51; index++) mock.commentAs(id, member, `쌓인 노트 ${index}`)
   mount()
-  const more = await screen.findByRole('button', { name: '메모 더 보기' })
+  const more = await screen.findByRole('button', { name: '노트 더 보기' })
   mock.faults.failNext = { match: 'GET /v1/materials', code: 'SERVICE_UNAVAILABLE' }
   fireEvent.click(more)
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect(screen.getByRole('button', { name: '메모 더 보기' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '노트 더 보기' })).toBeTruthy()
 })
 
-test('메모 삭제 확인은 취소에 포커스를 두고 닫으면 원래 버튼이나 입력란으로 포커스를 돌려준다', async () => {
+test('노트 삭제 확인은 취소에 포커스를 두고 닫으면 원래 버튼이나 입력란으로 포커스를 돌려준다', async () => {
   const id = mock.seed('file', '보고서.pdf')
-  mock.commentAs(id, mock.ownerId, '지울 메모')
+  mock.commentAs(id, mock.ownerId, '지울 노트')
   mount()
-  await screen.findByText('지울 메모')
+  await screen.findByText('지울 노트')
   const remove = screen.getByRole('button', { name: '삭제' })
   fireEvent.click(remove)
   expect(document.activeElement).toBe(screen.getByRole('button', { name: '취소' }))
@@ -469,46 +469,46 @@ test('메모 삭제 확인은 취소에 포커스를 두고 닫으면 원래 버
   await waitFor(() => expect(document.activeElement?.textContent).toBe('삭제'))
   fireEvent.click(screen.getByRole('button', { name: '삭제' }))
   fireEvent.click(screen.getAllByRole('button', { name: '삭제' })[0])
-  await waitFor(() => expect(screen.queryByText('지울 메모')).toBeNull())
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('메모 남기기')))
+  await waitFor(() => expect(screen.queryByText('지울 노트')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('노트 남기기')))
 })
 
-test('메모 전송 응답을 못 받으면 같은 키로 다시 보내 한 번만 남기고 한글 조합 중의 Enter로는 보내지 않는다', async () => {
+test('노트 전송 응답을 못 받으면 같은 키로 다시 보내 한 번만 남기고 한글 조합 중의 Enter로는 보내지 않는다', async () => {
   const id = mock.seed('file', '보고서.pdf')
   mount()
-  const input = await screen.findByLabelText('메모 남기기') as HTMLTextAreaElement
-  fireEvent.change(input, { target: { value: '한 번만 남길 메모' } })
+  const input = await screen.findByLabelText('노트 남기기') as HTMLTextAreaElement
+  fireEvent.change(input, { target: { value: '한 번만 남길 노트' } })
   fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
   expect(mock.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/comments'))).toHaveLength(0)
   mock.faults.dropNextResponse = 'POST /v1/materials'
   fireEvent.click(screen.getByRole('button', { name: '남기기' }))
   fireEvent.click(await screen.findByRole('button', { name: '다시 보내기' }))
-  expect(await screen.findByText('한 번만 남길 메모')).toBeTruthy()
+  expect(await screen.findByText('한 번만 남길 노트')).toBeTruthy()
   const posts = mock.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/comments'))
   expect(posts).toHaveLength(2)
   expect(mock.get(id)?.comments).toHaveLength(1)
 })
 
-test('팀 메모를 쓰는 중에는 다른 자료로 옮기기 전에 확인한다', async () => {
-  mock.seed('memo', '첫 메모')
-  mock.seed('memo', '둘째 메모')
+test('팀 노트를 쓰는 중에는 다른 자료로 옮기기 전에 확인한다', async () => {
+  mock.seed('memo', '첫 노트')
+  mock.seed('memo', '둘째 노트')
   const router = mount()
-  await detailTitle('둘째 메모')
-  const input = await screen.findByLabelText('메모 남기기') as HTMLTextAreaElement
-  fireEvent.change(input, { target: { value: '저장하지 않은 메모' } })
+  await detailTitle('둘째 노트')
+  const input = await screen.findByLabelText('노트 남기기') as HTMLTextAreaElement
+  fireEvent.change(input, { target: { value: '저장하지 않은 노트' } })
   // 검색어를 바꾸는 것은 입력을 잃지 않으므로 막지 않는다
-  fireEvent.change(screen.getByRole('searchbox', { name: '자료 검색' }), { target: { value: '메모' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: '자료 검색' }), { target: { value: '노트' } })
   await waitFor(() => expect(router.state.location.search).toContain('q='))
   // 닫힌 확인 모달의 버튼은 접근성 트리에 없다
   expect(screen.queryByRole('button', { name: '계속 작성' })).toBeNull()
-  fireEvent.click(await row('첫 메모'))
+  fireEvent.click(await row('첫 노트'))
   fireEvent.click(await screen.findByRole('button', { name: '계속 작성' }))
-  await detailTitle('둘째 메모')
-  expect(input.value).toBe('저장하지 않은 메모')
+  await detailTitle('둘째 노트')
+  expect(input.value).toBe('저장하지 않은 노트')
   // 명시적으로 이동을 고르면 옮긴다
-  fireEvent.click(await row('첫 메모'))
+  fireEvent.click(await row('첫 노트'))
   fireEvent.click(await screen.findByRole('button', { name: '이동' }))
-  await detailTitle('첫 메모')
+  await detailTitle('첫 노트')
 })
 
 test('접근 권한이 사라지면 기존 내용을 가리고 안내한다', async () => {
@@ -524,13 +524,13 @@ test('접근 권한이 사라지면 기존 내용을 가리고 안내한다', as
 })
 
 test('삭제된 자료의 주소로 들어오면 삭제됐다고 안내한다', async () => {
-  const id = mock.seed('memo', '지운 메모')
-  mock.seed('memo', '남은 메모')
+  const id = mock.seed('memo', '지운 노트')
+  mock.seed('memo', '남은 노트')
   mock.get(id)!.deleted = true
   mount(`?material=${id}`)
   expect(await screen.findByText('삭제된 자료예요')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '자료 목록 보기' }))
-  await detailTitle('남은 메모')
+  await detailTitle('남은 노트')
 })
 
 test.each([
@@ -575,7 +575,7 @@ test.each([
 test('추가 페이지의 처리 중 자료도 갱신하고 더 이상 불필요하게 조회하지 않는다', async () => {
   mock.faults.holdAnalysis = true
   mock.seed('file', '오래된 분석 보고서.pdf', { status: 'processing' })
-  for (let index = 0; index < 31; index++) mock.seed('memo', `새 메모 ${index}`)
+  for (let index = 0; index < 31; index++) mock.seed('memo', `새 노트 ${index}`)
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   mount()
   fireEvent.click(await screen.findByRole('button', { name: '더 보기' }))
@@ -584,30 +584,30 @@ test('추가 페이지의 처리 중 자료도 갱신하고 더 이상 불필요
   mock.faults.holdAnalysis = false
   await vi.advanceTimersByTimeAsync(2100)
   await waitFor(() => expect(target.textContent).not.toContain('처리 중'))
-  expect(screen.getAllByRole('link').filter((link) => link.textContent?.includes('새 메모'))).toHaveLength(31)
-  // 팀 메모의 새 댓글 확인과 메모 공동 편집 신호는 자기 시각에 따로 오가니 자료 요청만 센다
+  expect(screen.getAllByRole('link').filter((link) => link.textContent?.includes('새 노트'))).toHaveLength(31)
+  // 팀 노트의 새 댓글 확인과 노트 공동 편집 신호는 자기 시각에 따로 오가니 자료 요청만 센다
   const materialCalls = () => mock.calls.filter((call) => !call.path.includes('/comments') && !call.path.includes('/memo-'))
   const requests = materialCalls().length
   await vi.advanceTimersByTimeAsync(4200)
   expect(materialCalls()).toHaveLength(requests)
 })
 
-test('열어 둔 자료가 외부에서 삭제되면 복귀 시 본문과 편집 중인 메모를 가린다', async () => {
+test('열어 둔 자료가 외부에서 삭제되면 복귀 시 본문과 편집 중인 노트를 가린다', async () => {
   const id = mock.seed('memo', '삭제될 회의록', { markdown: '더 이상 표시하면 안 되는 본문' })
   mount(`?material=${id}`)
-  fireEvent.change(await screen.findByLabelText('메모 남기기'), { target: { value: '미저장 팀 메모' } })
+  fireEvent.change(await screen.findByLabelText('노트 남기기'), { target: { value: '미저장 팀 노트' } })
   mock.get(id)!.deleted = true
   fireEvent(window, new Event('focus'))
   expect(await screen.findByText('삭제된 자료예요')).toBeTruthy()
   expect(screen.queryByText('더 이상 표시하면 안 되는 본문')).toBeNull()
-  expect(screen.queryByLabelText('메모 남기기')).toBeNull()
+  expect(screen.queryByLabelText('노트 남기기')).toBeNull()
   expect(screen.queryByRole('button', { name: '자료 관리' })).toBeNull()
 })
 
-test('조사로 만든 메모는 목록에서 확인 전만 배지로 띄우고 확인 완료는 글로 두며 상세 머리글에도 표시한다', async () => {
+test('조사로 만든 노트는 목록에서 확인 전만 배지로 띄우고 확인 완료는 글로 두며 상세 머리글에도 표시한다', async () => {
   mock.seed('memo', '확인한 조사', { markdown: '조사 결과', createdFrom: 'research' })
   mock.seed('memo', '확인 전 조사', { markdown: '조사 결과', createdFrom: 'research' })
-  mock.seed('memo', '직접 쓴 메모', { markdown: '메모' })
+  mock.seed('memo', '직접 쓴 노트', { markdown: '노트' })
   // 자료 모킹 서버에 확인 상태가 아직 없어 응답에 계약 초안의 값을 더한다
   const mark = <T extends { title: string; createdFrom?: string }>(item: T) => ({ ...item, verification: item.createdFrom !== 'research' ? null
     : item.title === '확인한 조사' ? { status: 'verified' as const, verifiedBy: { userId: 'member-2', name: '팀원 2' }, verifiedAt: '2026-11-20T05:20:00Z' }
@@ -616,8 +616,8 @@ test('조사로 만든 메모는 목록에서 확인 전만 배지로 띄우고 
   vi.spyOn(materialsApi, 'list').mockImplementation(async (...args) => { const page = await list(...args); return { ...page, items: page.items.map(mark) } })
   vi.spyOn(materialsApi, 'get').mockImplementation(async (...args) => mark(await get(...args)))
   mount()
-  await detailTitle('직접 쓴 메모')
-  expect(within(await row('직접 쓴 메모')).queryByText(/확인/)).toBeNull()
+  await detailTitle('직접 쓴 노트')
+  expect(within(await row('직접 쓴 노트')).queryByText(/확인/)).toBeNull()
   expect(screen.queryByRole('heading', { name: '내용 확인' })).toBeNull()
   expect(within(await row('확인 전 조사')).getByText('확인 전')).toBeTruthy()
   const done = await row('확인한 조사')

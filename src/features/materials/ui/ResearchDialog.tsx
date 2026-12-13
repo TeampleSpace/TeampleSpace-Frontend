@@ -162,7 +162,7 @@ export function ResearchDialog({ project, material, initialOperation = 'new', in
           maxLength={topicMax} value={topic} disabled={busy} onChange={event => setTopic(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void start() }} />
         <p className={styles.guide}>{targeted
-          ? `선택한 자료의 내용과 요청을 AI에 보내요. 조사가 끝나면 결과를 ${(metadata?.materialKind ?? material?.kind) === 'memo' ? '메모 본문' : '원본에 딸린 팀 메모'}에 자동으로 반영해요.`
+          ? `선택한 자료의 내용과 요청을 AI에 보내요. 조사가 끝나면 결과를 ${(metadata?.materialKind ?? material?.kind) === 'memo' ? '노트 본문' : '원본에 딸린 팀 노트'}에 자동으로 반영해요.`
           : '입력한 주제로 웹에서 자료를 찾아 출처와 함께 정리해요.'}</p>
       </div>}
       {job && <p className={own.heading}>{researchTopic(job) || topic || '자료 조사'}{targeted && targetTitle && ` · ${targetTitle}에 ${operationLabels[operation]}`}</p>}

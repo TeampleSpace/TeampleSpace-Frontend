@@ -21,7 +21,7 @@ export function MarkdownEditor({ id, value, disabled, onChange, doc }: {
     current.on('update', () => { const next = read(); setShared(next); onChangeRef.current(next) })
     return () => current.destroy()
   }, [doc])
-  return <textarea id={id} aria-label="메모 내용" value={doc ? shared : value} disabled={disabled}
+  return <textarea id={id} aria-label="노트 내용" value={doc ? shared : value} disabled={disabled}
     onChange={(event) => {
       if (editor.current) editor.current.commands.setContent(event.target.value, { contentType: 'markdown' })
       else onChange(event.target.value)

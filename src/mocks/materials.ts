@@ -505,7 +505,7 @@ export function createMaterialsMock(options: {
       if (item.status === 'ready') {
         const revision: Revision = {
           id: crypto.randomUUID(), sourceVersion: 1, pageCount: fields.pageCount ?? (item.mimeType === 'application/pdf' ? 6 : null),
-          markdown: kind === 'memo' ? fields.markdown ?? '메모 본문' : null, text: fields.text ?? fields.markdown ?? '원문에서 뽑은 발췌입니다.',
+          markdown: kind === 'memo' ? fields.markdown ?? '노트 본문' : null, text: fields.text ?? fields.markdown ?? '원문에서 뽑은 발췌입니다.',
           createdBy: actor, createdAt: iso(),
         }
         item.revisions.push(revision)

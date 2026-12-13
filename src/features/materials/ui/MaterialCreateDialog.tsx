@@ -17,8 +17,8 @@ import type { UploadProgress, UploadStep } from '../upload.ts'
 import styles from './Materials.module.css'
 
 export type InputType = 'file' | 'link' | 'memo'
-const typeLabels: Record<InputType, string> = { file: '파일 업로드', link: '링크', memo: '메모' }
-const targetLabels: Record<InputType, string> = { file: '파일 추가', link: '링크 추가', memo: '메모 작성' }
+const typeLabels: Record<InputType, string> = { file: '파일 업로드', link: '링크', memo: '노트' }
+const targetLabels: Record<InputType, string> = { file: '파일 추가', link: '링크 추가', memo: '노트 작성' }
 // 고른 파일마다 확인 결과와 이어 쓸 업로드 진행 상태를 둔다
 type Picked = { file: File; error: string | null; progress: UploadProgress; added?: boolean; failure?: unknown }
 
@@ -215,7 +215,7 @@ export function MaterialCreateDialog({ project, initial, onClose, onDone, onAdde
     <Modal open size="form" minHeight={type === 'memo' ? 760 : type === 'link' ? 584 : 640} title="자료 추가" description={`${project.name} · 팀원들과 함께 사용할 자료`} onClose={requestClose}
       footer={<>
         <Button variant="secondary" onClick={requestClose}>취소</Button>
-        <Button loading={busy} disabled={!ready || !!retryDelay} onClick={submit}>{type === 'memo' ? '메모 추가' : '자료 추가'}</Button>
+        <Button loading={busy} disabled={!ready || !!retryDelay} onClick={submit}>{type === 'memo' ? '노트 추가' : '자료 추가'}</Button>
       </>}>
       <div className={styles.tabs} role="tablist" aria-label="자료 유형">
         {(Object.keys(typeLabels) as InputType[]).map((value) => <Button key={value} variant="text" role="tab" aria-selected={type === value}
@@ -270,7 +270,7 @@ export function MaterialCreateDialog({ project, initial, onClose, onDone, onAdde
       </div>}
 
       {type === 'memo' && <div className={styles.form}>
-        <Field id={ids.memoTitle} label="메모 제목" maxLength={limits.title} value={memoTitle} disabled={busy} error={fieldErrors.title}
+        <Field id={ids.memoTitle} label="노트 제목" maxLength={limits.title} value={memoTitle} disabled={busy} error={fieldErrors.title}
           onChange={(event) => setMemoTitle(event.target.value)} onBlur={remember} />
         <div onBlur={(event) => { if (event.target instanceof HTMLTextAreaElement) rememberField(event.target) }}>
           <MarkdownEditor id={ids.markdown} value={markdown} disabled={busy} onChange={setMarkdown} projectId={project.id} />
@@ -282,15 +282,15 @@ export function MaterialCreateDialog({ project, initial, onClose, onDone, onAdde
     </Modal>
 
     <Modal open={pending !== null} size={pending === 'close' ? 'dialog' : 'confirm'} onClose={keepWriting}
-      title={pending === 'close' ? '작성 중인 내용을 닫을까요?' : '메모 작성을 중단할까요?'}
+      title={pending === 'close' ? '작성 중인 내용을 닫을까요?' : '노트 작성을 중단할까요?'}
       description={pending === 'close'
-        ? (memoDirty ? '저장하지 않은 메모가 있습니다.' : '입력한 내용이 사라집니다.')
-        : `저장하지 않은 메모는 사라집니다. ${pending ? targetLabels[pending as InputType] : ''}로 이동할까요?`}
+        ? (memoDirty ? '저장하지 않은 노트가 있습니다.' : '입력한 내용이 사라집니다.')
+        : `저장하지 않은 노트는 사라집니다. ${pending ? targetLabels[pending as InputType] : ''}로 이동할까요?`}
       footer={<>
         <Button onClick={keepWriting} data-autofocus>계속 작성</Button>
         {pending === 'close'
           ? <Button variant="secondary" className={styles.dangerText} onClick={onClose}>저장하지 않고 닫기</Button>
-          : <Button variant="secondary" className={styles.dangerText} onClick={() => { if (pending) discardMemo(pending as InputType) }}>메모 버리고 이동</Button>}
+          : <Button variant="secondary" className={styles.dangerText} onClick={() => { if (pending) discardMemo(pending as InputType) }}>노트 버리고 이동</Button>}
       </>} />
 
     <Modal open={!!failure} size="dialog" title="자료를 추가하지 못했어요" onClose={() => setFailure(undefined)}
