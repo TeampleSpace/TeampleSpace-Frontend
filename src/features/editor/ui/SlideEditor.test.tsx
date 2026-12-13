@@ -1262,6 +1262,9 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
 
   fireEvent.keyDown(placeholder, { key: ' ' })
   expect(screen.getByRole('heading', { name: '표시하지 못하는 요소' })).toBeTruthy()
+  const inspector = screen.getByRole('complementary', { name: '요소 정보' })
+  expect(inspector.textContent).toContain('아직 표시하지 못하는 요소예요')
+  expect(within(inspector).getByRole('listitem').textContent).toBe('표')
   fireEvent.keyDown(placeholder, { key: 'ArrowRight' })
   await waitFor(() => expect(stored()!.geometry.x).toBeGreaterThan(table.geometry.x))
   expect(stored()).toMatchObject({ type: 'table', content: table.content, style: table.style })
@@ -1275,7 +1278,8 @@ test('표시하지 못하는 요소는 자리만 보이고 옮기기와 삭제�
   }
   expect(sent.filter((request) => request.method === 'POST' && request.body.element)).toHaveLength(0)
 
-  fireEvent.keyDown(placeholder, { key: 'Delete' })
+  // 요소 정보의 삭제 버튼으로 지운다
+  fireEvent.click(within(screen.getByRole('complementary', { name: '요소 정보' })).getByRole('button', { name: '삭제' }))
   await waitFor(() => expect(stored()).toBeUndefined())
   fireEvent.keyDown(document.body, { key: 'z', code: 'KeyZ', ctrlKey: true })
   await waitFor(() => expect(live().filter((element) => (element.type as string) === 'table')).toHaveLength(1))

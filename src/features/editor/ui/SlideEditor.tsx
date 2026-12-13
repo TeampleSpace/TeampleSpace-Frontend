@@ -12,7 +12,7 @@ import { RequestError } from '../../../shared/ui/RequestError.tsx'
 import { StatusPanel } from '../../../shared/ui/StatusPanel.tsx'
 import { UnsavedGuard } from '../../../shared/ui/UnsavedGuard.tsx'
 import { anchorShift, clampZoom, fitScale, stepZoom, zoomRange, zoomShortcut } from '../coords.ts'
-import { slideName, summarize } from '../describe.ts'
+import { kindName, slideName, summarize } from '../describe.ts'
 import { useFontChoices } from '../fontChoices.ts'
 import { useProjectFonts } from '../projectFonts.ts'
 import { placeGroup } from '../selection.ts'
@@ -894,6 +894,14 @@ function Workspace({
               >
                 슬라이드에서 글 수정
               </Button>
+            )}
+            {selected.type === 'unknown' && (
+              <>
+                <p>아직 표시하지 못하는 요소예요. 옮기거나 지울 수 있어요</p>
+                <h3>원래 종류</h3>
+                <ul className={styles.chips}><li>{kindName(selected)}</li></ul>
+                <Button variant="secondary" disabled={locked(selected.id)} onClick={() => removeChosen()}>삭제</Button>
+              </>
             )}
             {selected.type === 'image' && <ImageSource key={selected.id} projectId={projectId} element={selected} />}
             <h3>위치</h3>
