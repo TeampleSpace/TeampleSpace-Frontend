@@ -26,6 +26,11 @@
   overflow: hidden;
 }
 
+/* 화살촉과 뾰족한 꼭짓점은 상자 밖으로 조금 나갈 수 있어 자르지 않는다 */
+.shape {
+  overflow: visible;
+}
+
 /* 세로 정렬을 위해 블록을 세로로 쌓는다 */
 .text {
   display: flex;

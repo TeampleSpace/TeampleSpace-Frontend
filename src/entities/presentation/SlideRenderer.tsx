@@ -4,6 +4,7 @@ import type { Element, ImageElement, Presentation, ShapeElement, Slide, TextElem
 import styles from './SlideRenderer.module.css'
 import { textBlocks, textStyle, verticalJustify } from './textStyle.ts'
 import { strokeBox } from './strokeBox.ts'
+import { bubblePath, dashArray, lineShape, pointList, polygonPoints, starPoints, trianglePoints } from './shapes.ts'
 
 type Props = {
   canvas: Presentation['canvas']
@@ -96,9 +97,41 @@ function gradientLine(width: number, height: number, angle: number) {
 function ShapeView({ element }: { element: ShapeElement }) {
   const gradientId = useId()
   const { width, height } = element.geometry
-  const { fill, gradient, stroke, strokeWidth, cornerRadius } = element.style
+  const { content } = element
+  const { fill, gradient, stroke, strokeWidth, cornerRadius = 0, strokeDash } = element.style
+  if (content.shape === 'line') {
+    // 선은 상자 높이와 상관없이 굵기 전체를 긋는다
+    const w = stroke && strokeWidth > 0 ? strokeWidth : 0
+    const line = lineShape(width, height, w, element.style.lineStart === 'arrow', element.style.lineEnd === 'arrow')
+    return (
+      <svg className={styles.shape} style={boxStyle(element)} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        {w > 0 && stroke && <>
+          <line x1={line.x1} y1={line.y} x2={line.x2} y2={line.y} stroke={stroke} strokeWidth={w} strokeDasharray={dashArray(strokeDash, w)} />
+          {line.heads.map((head, index) => <polygon key={index} points={pointList(head)} fill={stroke} />)}
+        </>}
+      </svg>
+    )
+  }
   const box = strokeBox(width, height, stroke, strokeWidth, cornerRadius)
-  const paint = { fill: gradient ? `url(#${gradientId})` : fill ?? 'none', stroke: box.w ? stroke ?? 'none' : 'none', strokeWidth: box.w, strokeLinejoin: 'miter' as const }
+  const paint = {
+    fill: gradient ? `url(#${gradientId})` : fill ?? 'none',
+    stroke: box.w ? stroke ?? 'none' : 'none',
+    strokeWidth: box.w,
+    strokeLinejoin: 'miter' as const,
+    strokeMiterlimit: 4,
+    strokeDasharray: dashArray(strokeDash, box.w),
+  }
+  const outline = () => {
+    switch (content.shape) {
+      case 'ellipse': return <ellipse cx={width / 2} cy={height / 2} rx={box.width / 2} ry={box.height / 2} {...paint} />
+      case 'triangle': return <polygon points={pointList(trianglePoints(box))} {...paint} />
+      case 'star': return <polygon points={pointList(starPoints(box, content.points, content.innerRatio))} {...paint} />
+      case 'polygon': return <polygon points={pointList(polygonPoints(box, content.sides))} {...paint} />
+      // 모서리 반경은 사각형처럼 바깥 가장자리 기준이다
+      case 'bubble': return <path d={bubblePath(box, Math.max(0, cornerRadius - box.w / 2))} {...paint} />
+      default: return <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} {...paint} />
+    }
+  }
   return (
     <svg
       className={styles.shape}
@@ -112,11 +145,7 @@ function ShapeView({ element }: { element: ShapeElement }) {
           <stop offset="100%" stopColor={gradient.endColor} />
         </linearGradient>
       </defs>}
-      {element.content.shape === 'ellipse' ? (
-        <ellipse cx={width / 2} cy={height / 2} rx={box.width / 2} ry={box.height / 2} {...paint} />
-      ) : (
-        <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} {...paint} />
-      )}
+      {outline()}
     </svg>
   )
 }
