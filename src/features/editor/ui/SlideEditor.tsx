@@ -939,7 +939,9 @@ function Workspace({
         <div className={styles.format} role="group" aria-label="서식" data-keep-editing onBlur={(event) => {
           // 글을 고치다 서식 막대로 왔으면 입력창이나 서식 막대로 돌아가지 않을 때 편집을 끝낸다
           const next = event.relatedTarget
-          if (editingId && !(next instanceof Element && next.closest('[data-keep-editing], [aria-label="텍스트 편집"]'))) {
+          // 편집을 이어 가면 편집 한 번이 되돌리기 한 단계가 되게 묶음을 닫지 않는다
+          if (editingId && next instanceof Element && next.closest('[data-keep-editing], [aria-label="텍스트 편집"]')) return
+          if (editingId) {
             setEditingId(undefined)
             select(selectedRef.current)
           }
