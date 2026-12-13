@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import type { Element, ImageElement, Presentation, ShapeElement, Slide } from './schema.ts'
+import type { Element, ImageElement, Presentation, ShapeElement, Slide, TextElement } from './schema.ts'
 import styles from './SlideRenderer.module.css'
-import { textStyle } from './textStyle.ts'
+import { textBlocks, textStyle, verticalJustify } from './textStyle.ts'
 import { strokeBox } from './strokeBox.ts'
 import { bubblePath, dashArray, lineShape, pointList, polygonPoints, starPoints, trianglePoints } from './shapes.ts'
 
@@ -31,14 +31,27 @@ function boxStyle(element: Element): CSSProperties {
 function ElementView({ element }: { element: Element }) {
   if (element.type === 'text') {
     return (
-      <div className={styles.text} style={{ ...boxStyle(element), ...textStyle(element) }}>
-        {element.content.text}
+      <div className={styles.text} style={{ ...boxStyle(element), ...textStyle(element), justifyContent: verticalJustify[element.style.verticalAlign ?? 'top'] }}>
+        <TextBody element={element} />
       </div>
     )
   }
   if (element.type === 'image') return <ImageView element={element} />
   if (element.type === 'unknown') return <div className={styles.missing} style={boxStyle(element)}>아직 표시하지 못하는 요소예요</div>
   return <ShapeView element={element} />
+}
+
+// 목록은 줄마다 표식을 단다. plain이면 구간 서식 없이 표식만 보여 편집 중인 입력창 밑에 깐다
+export function TextBody({ element, plain }: { element: TextElement; plain?: boolean }) {
+  const blocks = plain ? textBlocks({ ...element, content: { text: element.content.text } }) : textBlocks(element)
+  return blocks.map((block, index) => (
+    <div key={index} className={block.marker ? styles.item : undefined} style={block.indent ? { paddingLeft: `${block.indent}em` } : undefined}>
+      {block.marker && <span className={styles.marker} style={{ width: `${block.indent}em`, marginLeft: `-${block.indent}em` }}>{block.marker}</span>}
+      {block.runs.map((run, at) => plain
+        ? <span key={at} className={styles.hidden}>{run.text}</span>
+        : run.style ? <span key={at} style={run.style}>{run.text}</span> : run.text)}
+    </div>
+  ))
 }
 
 // 주소가 없거나 받지 못한 이미지는 같은 자리에 안내를 그린다

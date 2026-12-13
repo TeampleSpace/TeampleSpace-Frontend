@@ -227,7 +227,8 @@ test('대표 색상 코드와 선택기가 같은 값을 편집하고 미리보�
   const code = screen.getByLabelText<HTMLInputElement>('대표 색상')
   const picker = screen.getByLabelText<HTMLInputElement>('색상 선택')
   const region = screen.getByRole('region', { name: '슬라이드 미리보기' })
-  const heading = () => within(region).getByText('팀 과제', { selector: 'div' })
+  // 글은 세로 정렬용 블록 안에 들어 있어 서식은 그 바깥 글상자에 있다
+  const heading = () => within(region).getByText('팀 과제', { selector: 'div' }).parentElement!
 
   const forest = screen.getByRole('button', { name: '포레스트' })
   fireEvent.click(forest)

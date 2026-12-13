@@ -595,6 +595,33 @@ test('글상자를 고르면 서식 막대에서 글꼴, 굵기, 정렬, 줄 간
   await waitFor(() => expect(styleOf(server).fontFamily).toBe('Pretendard'))
 })
 
+test('글상자에 기울임, 목록, 세로 정렬, 자간을 주면 줄마다 표식을 그리고 하나씩 되돌린다', async () => {
+  const { server } = setup()
+  mount(open(server.fetchAs(userA)))
+  fireEvent.keyDown(await body(), { key: ' ' })
+  const format = screen.getByRole('group', { name: '서식' })
+  fireEvent.click(within(format).getByRole('button', { name: '기울임' }))
+  fireEvent.change(within(format).getByRole('combobox', { name: '목록' }), { target: { value: 'bullet' } })
+  fireEvent.change(within(format).getByRole('combobox', { name: '세로 정렬' }), { target: { value: 'middle' } })
+  fireEvent.change(within(format).getByRole('combobox', { name: '자간' }), { target: { value: '0.1' } })
+  await waitFor(() => expect(styleOf(server)).toMatchObject({ italic: true, list: 'bullet', verticalAlign: 'middle', letterSpacing: 0.1 }))
+  expect(within(format).getByRole('button', { name: '기울임' }).getAttribute('aria-pressed')).toBe('true')
+  // 높이를 재는 숨은 칸은 빼고 슬라이드에 그린 표식만 센다
+  const markers = () => screen.queryAllByText('\u2022').filter((node) => !node.closest('[aria-hidden="true"]'))
+  expect(markers().length).toBeGreaterThan(0)
+
+  undo()
+  await waitFor(() => expect(styleOf(server).letterSpacing).toBeUndefined())
+  expect(styleOf(server).verticalAlign).toBe('middle')
+  undo()
+  await waitFor(() => expect(styleOf(server).verticalAlign).toBeUndefined())
+  undo()
+  await waitFor(() => expect(styleOf(server).list).toBeUndefined())
+  await waitFor(() => expect(markers()).toHaveLength(0))
+  undo()
+  await waitFor(() => expect(styleOf(server).italic).toBeUndefined())
+})
+
 test('선택을 바꾸면 서식 막대가 요소 종류에 맞게 바뀐다', async () => {
   const { server } = setup()
   mount(open(server.fetchAs(userA)))

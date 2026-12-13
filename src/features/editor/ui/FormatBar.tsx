@@ -16,6 +16,12 @@ const weights = [
 const aligns = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] as const
 // 생성한 발표가 쓰는 1에서 2 사이 값을 모두 고를 수 있게 0.1씩 둔다
 const spacings = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2, 2.5, 3]
+// 글자 모양은 짧은 글자 단추로 두고 이름은 읽어 준다
+const shapes = [['italic', '기울임', 'I'], ['underline', '밑줄', 'U'], ['strike', '취소선', 'S']] as const
+const lists = [['none', '목록 없음'], ['bullet', '\u2022 글머리 기호'], ['number', '1. 번호 목록']] as const
+const verticals = [['top', '세로 위쪽'], ['middle', '세로 가운데'], ['bottom', '세로 아래쪽']] as const
+// 글자 크기에 대한 배수다. 계약은 -0.2에서 2까지 받는다
+const letters = [-0.1, -0.05, 0, 0.05, 0.1, 0.2, 0.5]
 
 // 선택한 요소 하나의 서식. 고르는 값은 바로 한 단계로 끝내고 입력하는 값은 칸을 떠날 때 끝낸다
 export function FormatBar({ element, fonts, disabled, onEdit, onDone, onReplace }: {
@@ -50,6 +56,8 @@ function TextFormat({ element, fonts, disabled, onEdit, onDone }: {
     ? fonts
     : [{ family: style.fontFamily, label: style.fontFamily.startsWith(projectFont) ? '프로젝트 글꼴' : style.fontFamily }, ...fonts]
   const heights = spacings.includes(style.lineHeight) ? spacings : [...spacings, style.lineHeight].sort((a, b) => a - b)
+  const letter = style.letterSpacing ?? 0
+  const gaps = letters.includes(letter) ? letters : [...letters, letter].sort((a, b) => a - b)
   return <>
     <select aria-label="글꼴" value={style.fontFamily} disabled={disabled} onChange={(event) => pick({ fontFamily: event.target.value })}>
       {families.map((font) => <option key={font.family} value={font.family}>{font.label}</option>)}
@@ -68,6 +76,23 @@ function TextFormat({ element, fonts, disabled, onEdit, onDone }: {
     </div>
     <select aria-label="줄 간격" value={style.lineHeight} disabled={disabled} onChange={(event) => pick({ lineHeight: Number(event.target.value) })}>
       {heights.map((value) => <option key={value} value={value}>{`줄 간격 ${value}배`}</option>)}
+    </select>
+    <div role="group" aria-label="글자 모양" className={styles.formatGroup}>
+      {shapes.map(([key, label, mark]) => (
+        <Button key={key} variant="secondary" aria-label={label} title={label} aria-pressed={Boolean(style[key])} disabled={disabled}
+          className={styles[key]} onClick={() => pick({ [key]: !style[key] })}>{mark}</Button>
+      ))}
+    </div>
+    <select aria-label="목록" value={style.list ?? 'none'} disabled={disabled}
+      onChange={(event) => pick({ list: event.target.value as (typeof lists)[number][0] })}>
+      {lists.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    <select aria-label="세로 정렬" value={style.verticalAlign ?? 'top'} disabled={disabled}
+      onChange={(event) => pick({ verticalAlign: event.target.value as (typeof verticals)[number][0] })}>
+      {verticals.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    <select aria-label="자간" value={letter} disabled={disabled} onChange={(event) => pick({ letterSpacing: Number(event.target.value) })}>
+      {gaps.map((value) => <option key={value} value={value}>{`자간 ${Math.round(value * 100)}%`}</option>)}
     </select>
   </>
 }

@@ -25,7 +25,7 @@ const titles: Record<Phase, string> = {
 }
 
 const descriptions: Record<Phase, string> = {
-  request: '선택한 슬라이드만 수정합니다.',
+  request: '선택한 슬라이드만 수정합니다. 글 일부에 준 굵게, 기울임 같은 서식은 빠질 수 있어요.',
   working: '창을 닫아도 슬라이드는 바뀌지 않아요.',
   preview: '적용하기 전에는 팀의 슬라이드가 바뀌지 않습니다.',
   failed: '현재 슬라이드와 요청 내용은 유지됩니다.',

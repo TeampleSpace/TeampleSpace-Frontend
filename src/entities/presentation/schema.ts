@@ -65,6 +65,14 @@ export const textElementSchema = z.object({
     align: z.enum(['left', 'center', 'right']),
     // 글자 크기에 대한 배수
     lineHeight: z.number().positive(),
+    italic: z.boolean().optional(),
+    underline: z.boolean().optional(),
+    strike: z.boolean().optional(),
+    // 줄 하나가 항목 하나다
+    list: z.enum(['none', 'bullet', 'number']).optional(),
+    verticalAlign: z.enum(['top', 'middle', 'bottom']).optional(),
+    // 글자 크기에 대한 배수
+    letterSpacing: z.number().optional(),
   }),
 })
 
@@ -130,11 +138,19 @@ export type ShapeElement = z.infer<typeof shapeElementSchema>
 export type TextElement = z.infer<typeof textElementSchema>
 export type ImageElement = z.infer<typeof imageElementSchema>
 
-// 글을 바꾸면 서식 구간을 새 길이에 맞춰 자르고 빈 구간은 뺀다. 대리 쌍 가운데에 걸린 경계는 앞으로 당긴다
+// 글을 바꾸면 앞뒤로 같은 부분을 뺀 가운데를 고친 자리로 보고 서식 구간을 옮긴다
+// 고친 자리 끝에 닿은 구간은 새 글까지 늘리고 빈 구간은 뺀다. 대리 쌍 가운데에 걸린 경계는 앞으로 당긴다
 export function withText(content: TextElement['content'], text: string): TextElement['content'] {
   if (!content.ranges) return { ...content, text }
+  const old = content.text
+  let head = 0
+  while (head < old.length && head < text.length && old[head] === text[head]) head++
+  let tail = 0
+  while (tail < old.length - head && tail < text.length - head && old[old.length - 1 - tail] === text[text.length - 1 - tail]) tail++
+  const cut = old.length - tail
+  const moved = (index: number) => index < head ? index : index < cut ? head : index + text.length - old.length
   const at = (index: number) => {
-    const end = Math.min(index, text.length)
+    const end = Math.min(moved(index), text.length)
     return /[\uDC00-\uDFFF]/.test(text.charAt(end)) && /[\uD800-\uDBFF]/.test(text.charAt(end - 1)) ? end - 1 : end
   }
   const ranges = content.ranges

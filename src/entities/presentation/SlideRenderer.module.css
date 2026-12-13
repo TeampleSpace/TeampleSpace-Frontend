@@ -31,12 +31,35 @@
   overflow: visible;
 }
 
+/* 세로 정렬을 위해 블록을 세로로 쌓는다 */
 .text {
+  display: flex;
+  flex-direction: column;
   white-space: pre-wrap;
   /* 서버 배치 계산처럼 띄어쓰기에서 줄을 바꾸고 한 줄보다 긴 낱말만 글자 단위로 나눈다 */
   word-break: keep-all;
   overflow-wrap: anywhere;
   letter-spacing: 0;
+}
+
+/* 상자가 글보다 낮아도 블록을 줄이지 않는다. 줄이면 여러 줄 항목이 다음 항목과 겹친다 */
+.text > * {
+  flex-shrink: 0;
+}
+
+/* 목록 항목은 들여쓰기만큼 안쪽 여백을 두고, 같은 너비의 표식 칸을 첫 줄 앞으로 당긴다
+   표식이 글과 함께 움직여 가운데와 오른쪽 정렬에서도 글 시작 자리 앞에 온다 */
+.item {
+  min-height: 1lh;
+}
+
+.marker {
+  display: inline-block;
+  text-align: left;
+}
+
+.hidden {
+  visibility: hidden;
 }
 
 .image {
