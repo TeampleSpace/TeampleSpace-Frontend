@@ -225,6 +225,23 @@ test('Tab으로 옮겨 가며 고른 요소도 Shift와 Enter로 앞서 고른 �
   expect(onSelect).toHaveBeenLastCalledWith([target.id])
 })
 
+test('Tab으로 고른 뒤 전체 선택하고 Shift와 Enter를 누르면 그 요소만 뺀다', () => {
+  const onSelect = vi.fn()
+  const stage = (selectedIds: string[]) => (
+    <SlideStage canvas={presentation.canvas} slide={slide} scale={1} selectedIds={selectedIds} locked={() => false}
+      onSelect={onSelect} onEditingChange={vi.fn()} onChange={vi.fn()} onChangeMany={vi.fn()} onCommit={vi.fn()} />
+  )
+  const view = render(stage([]))
+  const other = view.container.querySelector<HTMLElement>(`[data-element="${title.id}"]`)!
+  fireEvent.focus(other)
+  expect(onSelect).toHaveBeenLastCalledWith([title.id])
+  // 포커스는 그대로 두고 전체 선택으로 선택만 바뀐다
+  const all = slide.elements.map((element) => element.id)
+  view.rerender(stage(all))
+  fireEvent.keyDown(other, { key: 'Enter', shiftKey: true })
+  expect(onSelect).toHaveBeenLastCalledWith(all.filter((id) => id !== title.id))
+})
+
 test('정수와 소수 좌표가 섞인 묶음을 끌어도 모든 요소를 같은 거리만큼 옮겨 간격을 지킨다', () => {
   const a = { ...target, id: 'a', geometry: { ...target.geometry, x: 0.5 } }
   const b = { ...title, id: 'b', geometry: { ...title.geometry, x: 100 } }
