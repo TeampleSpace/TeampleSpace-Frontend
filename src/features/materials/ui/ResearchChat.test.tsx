@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { materialsApi } from '../../../entities/material/api.ts'
 import { ApiError } from '../../../shared/api/client.ts'
@@ -115,7 +115,8 @@ test('대화를 열면 맨 아래에 두고 위를 읽는 중에 답변이 와�
     mount('root')
     expect(screen.getByRole('status').textContent).toBe('대화를 불러오고 있어요.')
     expect(await screen.findByText('웹에서 자료를 찾고 정리하는 중이에요')).toBeTruthy()
-    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' })
+    // 맨 아래로 옮기는 일은 그린 뒤의 효과에서 한다
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' }))
     const log = screen.getByRole('log')
     const set = (name: string, value: number) => Object.defineProperty(log, name, { configurable: true, value })
     set('scrollHeight', 1000); set('clientHeight', 300); set('scrollTop', 700)
@@ -126,6 +127,8 @@ test('대화를 열면 맨 아래에 두고 위를 읽는 중에 답변이 와�
     scrollTo.mockClear()
     await act(() => vi.advanceTimersByTimeAsync(2000))
     expect(await screen.findByText('원형 큐 정리')).toBeTruthy()
+    // 답변을 그린 뒤의 효과까지 끝낸 다음에 끌어내리지 않았는지 본다
+    await act(async () => {})
     expect(scrollTo).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '맨 아래로' }))
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000 })
