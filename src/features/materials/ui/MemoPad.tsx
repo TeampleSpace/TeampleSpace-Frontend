@@ -220,7 +220,7 @@ function coEditors(states: Map<number, Record<string, unknown>>, self: number, m
     const user = state.user as Partial<CaretUser> | undefined
     if (client === self || typeof user?.id !== 'string' || typeof user.name !== 'string' || typeof user.color !== 'string') return
     if (user.id === me?.id) return
-    found.set(user.id, { id: user.id, name: user.name, color: user.color })
+    found.set(user.id, { id: user.id, name: user.name, color: colorOf(user.id) })
   })
   return [...found.values()]
 }

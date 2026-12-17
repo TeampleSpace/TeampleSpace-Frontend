@@ -8,18 +8,26 @@ import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type * as Y from 'yjs'
 import type { Awareness } from 'y-protocols/awareness'
+import { colorOf } from '../presence/viewers.ts'
 import { isProjectImage } from './upload.ts'
 import styles from './ui/Materials.module.css'
 
 // id는 함께 편집 중인 팀원을 사람 단위로 구분할 때 쓴다
 export type CaretUser = { id?: string; name: string; color: string }
 
+// 팀원이 보낸 색은 쓰지 않고 사용자 ID로 이 화면에서 다시 정한다. ID가 없는 예전 화면은 #RRGGBB만 받는다
+export function caretColor(user: { id?: unknown; color?: unknown }) {
+  if (typeof user.id === 'string') return colorOf(user.id)
+  return typeof user.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(user.color) ? user.color : '#868e96'
+}
+
 // 다른 팀원의 커서. 이름표를 커서 위에 붙인다
 function caret(user: Record<string, string>) {
+  const color = caretColor(user)
   const cursor = document.createElement('span')
-  cursor.setAttribute('style', `position: relative; margin: 0 -1px; border-left: 2px solid ${user.color}; pointer-events: none; word-break: normal;`)
+  cursor.setAttribute('style', `position: relative; margin: 0 -1px; border-left: 2px solid ${color}; pointer-events: none; word-break: normal;`)
   const label = document.createElement('span')
-  label.setAttribute('style', `position: absolute; bottom: 100%; left: -2px; padding: 1px 6px; border-radius: 4px 4px 4px 0; background: ${user.color}; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; user-select: none;`)
+  label.setAttribute('style', `position: absolute; bottom: 100%; left: -2px; padding: 1px 6px; border-radius: 4px 4px 4px 0; background: ${color}; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; user-select: none;`)
   label.textContent = user.name
   cursor.append(label)
   return cursor
@@ -101,6 +109,6 @@ export function memoExtensions(doc?: Y.Doc, cursors?: { awareness: Awareness; us
     ...(doc ? [Collaboration.configure({ document: doc })] : []),
     ...(doc && cursors ? [CollaborationCaret.configure({
       provider: { awareness: cursors.awareness }, user: cursors.user, render: caret,
-      selectionRender: (user: Record<string, string>) => ({ nodeName: 'span', style: `background-color: ${user.color}33`, 'data-user': user.name }),
+      selectionRender: (user: Record<string, string>) => ({ nodeName: 'span', style: `background-color: ${caretColor(user)}33`, 'data-user': user.name }),
     })] : [])]
 }
