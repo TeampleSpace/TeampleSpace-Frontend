@@ -1,28 +1,59 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": false },
+  "git": {
+    "deploymentEnabled": false
+  },
   "routes": [
     {
       "src": "/(.*)",
-      "has": [{ "type": "host", "value": "www.teamplespace.com" }],
+      "continue": true,
+      "headers": {
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.teamplespace.com"
+        }
+      ],
       "status": 308,
-      "headers": { "Location": "https://teamplespace.com/$1" }
+      "headers": {
+        "Location": "https://teamplespace.com/$1"
+      }
     },
     {
       "src": "/v1/(.*)",
       "dest": "https://api.teamplespace.com/v1/$1",
-      "headers": { "x-vercel-enable-rewrite-caching": "0" },
+      "headers": {
+        "x-vercel-enable-rewrite-caching": "0"
+      },
       "transforms": [
         {
           "type": "request.headers",
           "op": "set",
-          "target": { "key": "x-origin-secret" },
+          "target": {
+            "key": "x-origin-secret"
+          },
           "args": "$ORIGIN_SECRET",
-          "env": ["ORIGIN_SECRET"]
+          "env": [
+            "ORIGIN_SECRET"
+          ]
         }
       ]
     },
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.html"
+    }
   ]
 }
