@@ -201,16 +201,7 @@
 }
 
 .slideTitleBlock { display: grid; align-content: start; gap: 1.4cqw; min-width: 0; }
-.slideContext, .slideTitle, .slideBody { margin: 0; }
-.slideContext {
-  overflow: hidden;
-  color: var(--slide-heading);
-  font-size: 1.9cqw;
-  font-weight: 600;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.slideTitle, .slideBody { margin: 0; }
 .slideTitle { color: var(--slide-heading); font-size: 4.4cqw; font-weight: 700; line-height: 1.15; }
 .slideBody { display: grid; gap: 1.5cqw; padding-left: 2.6cqw; color: var(--slide-body); font-size: 2.4cqw; line-height: 1.45; }
 
@@ -336,5 +327,5 @@ p.notice + p.notice { margin-top: var(--space-16); }
 .palette button { transition: background-color var(--motion-fast) var(--motion-ease-out); }
 .palette button:not(:disabled):active { background: var(--color-muted); }
 .slide { transition: background-color var(--motion-normal) var(--motion-ease-out); }
-.slideContext, .slideTitle, .slideBody { transition: color var(--motion-normal) var(--motion-ease-out); }
+.slideTitle, .slideBody { transition: color var(--motion-normal) var(--motion-ease-out); }
 .returnLink { transition: background-color var(--motion-fast) var(--motion-ease-out); }

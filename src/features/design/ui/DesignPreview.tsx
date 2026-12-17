@@ -10,8 +10,7 @@ const sample: SlideExample = {
   lines: ['학생 설문과 현장 조사로 교내 사용 실태를 살펴봅니다.', '일회용품을 많이 쓰는 장소와 이유를 정리합니다.', '줄일 수 있는 방법과 실행 계획을 제안합니다.'],
 }
 
-export function DesignPreview({ projectName, slide = sample, preview, variant = 'full' }: {
-  projectName?: string
+export function DesignPreview({ slide = sample, preview, variant = 'full' }: {
   slide?: SlideExample
   preview: PreviewStyle
   variant?: 'full' | 'thumbnail' | 'detail'
@@ -24,7 +23,6 @@ export function DesignPreview({ projectName, slide = sample, preview, variant = 
   return <div className={`${styles.slideFrame} ${styles[variant]}`} aria-hidden={variant === 'thumbnail' || undefined}>
     <div className={styles.slide} data-template={preview.templateKey} style={palette}>
       <div className={styles.slideTitleBlock}>
-        {projectName && <p className={styles.slideContext}>{projectName}</p>}
         <p className={styles.slideTitle}>{slide.title}</p>
       </div>
       {!!slide.lines.length && <ul className={styles.slideBody}>{slide.lines.slice(0, 3).map((line, index) => <li key={index}>{line}</li>)}</ul>}

@@ -13,11 +13,10 @@ import styles from './TemplateGallery.module.css'
 const categories = ['전체', '보고서', '제안서', '수업 발표', '세미나']
 
 // 카드를 누르면 바로 그 템플릿으로 바꾸고, 미리보기 버튼으로 자세히 본다
-export function TemplateGallery({ items, selected, disabled, projectName, modes, action, onSelect, onDetail }: {
+export function TemplateGallery({ items, selected, disabled, modes, action, onSelect, onDetail }: {
   items: DesignTemplate[]
   selected?: DesignTemplate
   disabled: boolean
-  projectName?: string
   modes: ReactNode
   action: ReactNode
   onSelect: (item: DesignTemplate) => void
@@ -58,7 +57,7 @@ export function TemplateGallery({ items, selected, disabled, projectName, modes,
             onClick={() => { if (!disabled) onSelect(item) }}>
             {studioCover ? <StudioPreview slide={studioCover.document} />
               : templateCovers[item.key] ? <TemplateCover templateKey={item.key} />
-              : <DesignPreview preview={{ ...item.preview, font: item.fonts[0], templateKey: item.key }} projectName={projectName} variant="thumbnail" />}
+              : <DesignPreview preview={{ ...item.preview, font: item.fonts[0], templateKey: item.key }} variant="thumbnail" />}
             <span className={styles.name}>{item.name}{active && <span className={styles.selected}>선택됨</span>}</span>
             <span className={styles.caption}>{purposes[item.key] ?? item.preview.description} / 16:9</span>
           </button>
