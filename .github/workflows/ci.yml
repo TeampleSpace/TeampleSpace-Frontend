@@ -5,12 +5,18 @@ on:
   push:
     branches: [main]
 
+# 작업 토큰은 읽기만 한다
+permissions:
+  contents: read
+
 jobs:
   check:
     needs: contracts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -49,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -60,6 +68,7 @@ jobs:
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           repository: TeampleSpace/TeampleSpace-Backend
           ref: ${{ steps.contract.outputs.ref }}
           path: backend
@@ -71,8 +80,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           repository: TeampleSpace/TeampleSpace-Backend
           ref: ${{ needs.contracts.outputs.backend_ref }}
           path: backend
