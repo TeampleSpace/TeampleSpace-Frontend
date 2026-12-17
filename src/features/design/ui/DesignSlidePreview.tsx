@@ -26,7 +26,7 @@ function SlidePicker({ slides, canvas }: { slides: Labeled[]; canvas?: Presentat
 }
 
 // 선택한 템플릿의 실제 배치를 보여 준다. 시안이 따로 있는 템플릿은 상세 미리보기처럼 시안을 쓴다
-export function TemplateSlidePreview({ template, projectName }: { template?: DesignTemplate; projectName?: string }) {
+export function TemplateSlidePreview({ template }: { template?: DesignTemplate }) {
   const studio = template && studioPreview(template.key)
   const { state, retry } = useTemplateSlides(studio ? undefined : template)
   if (!template) return <p className={styles.notice}>템플릿을 고르면 여기에서 슬라이드를 미리 볼 수 있어요.</p>
@@ -38,7 +38,7 @@ export function TemplateSlidePreview({ template, projectName }: { template?: Des
       <Button variant="secondary" onClick={retry}>다시 시도</Button>
     </div>}
     <div aria-busy={state.status === 'loading'}>
-      <DesignPreview projectName={projectName} variant="detail"
+      <DesignPreview variant="detail"
         preview={{ ...template.preview, font: template.fonts[0], templateKey: template.key }} />
     </div>
   </>

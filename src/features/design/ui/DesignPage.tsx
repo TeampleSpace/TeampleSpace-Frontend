@@ -408,7 +408,7 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, shared,
           {!items.length && <p className={styles.notice}>선택할 수 있는 템플릿이 없어요. 직접 입력으로 디자인을 설정할 수 있어요.</p>}
           <div id={`${formId}-template`} tabIndex={-1} role="group" aria-label="템플릿 선택">
             <TemplateGallery items={items} selected={template} disabled={inputLocked || uploadingFont || conflict || !!waitingUntil}
-              projectName={projectName} modes={modes} onSelect={chooseTemplate} onDetail={setDetail}
+              modes={modes} onSelect={chooseTemplate} onDetail={setDetail}
               action={pending || readyToSave ? saveButton : null} />
           </div>
           {inputErrors.template && <p className={styles.fieldError}>{inputErrors.template}</p>}
@@ -446,7 +446,7 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, shared,
         <section className={`${styles.preview} ${styles.sidePreview}`} aria-labelledby={`${formId}-preview`}>
           <h2 id={`${formId}-preview`}>슬라이드 미리보기</h2>
           {previewName && <p className={styles.previewName}>{previewName}</p>}
-          <TemplateSlidePreview template={template} projectName={projectName} />
+          <TemplateSlidePreview template={template} />
           {template && <p className={styles.previewCaption}>생성한 발표에 쓰이는 배치예요. 작은 슬라이드를 누르면 다른 배치를 볼 수 있어요.</p>}
         </section>
         <Link className={styles.returnLink} to={back.path}>{back.label}</Link>
@@ -464,11 +464,11 @@ function DesignSettingsForm({ settings, catalog, projectId, projectName, shared,
         {studioPreview(detail.key)?.map(({ label, document }) =>
           <StudioPreview key={document.id} slide={document} label={label} />) ?? <TemplateSlides key={detail.id} template={detail} fallback={<>
         {templateCovers[detail.key] ? <TemplateCover templateKey={detail.key} />
-          : <DesignPreview projectName={projectName} preview={previewOf(detail)} variant="detail" />}
+          : <DesignPreview preview={previewOf(detail)} variant="detail" />}
         <div className={styles.detailsGrid}>
           {templateArtwork(detail.key)?.map(({ document }) => <StudioPreview key={document.id} slide={document} />) ?? <>
-          <DesignPreview projectName={projectName} preview={previewOf(detail)} variant="detail" />
-          <DesignPreview projectName={projectName} preview={previewOf(detail)} variant="detail" slide={secondExample} />
+          <DesignPreview preview={previewOf(detail)} variant="detail" />
+          <DesignPreview preview={previewOf(detail)} variant="detail" slide={secondExample} />
           </>}
         </div>
         </>} />}
